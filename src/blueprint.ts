@@ -2,6 +2,7 @@ import { type H, ui, stageIcon } from "./ui.ts";
 import { Msg, set, projectOf, type Model } from "./model.ts";
 import {
   type Factory,
+  type Edge,
   type Run,
   type Stage,
   providerName,
@@ -36,7 +37,9 @@ export function pipeline(
   const graph =
     nodes.some(
       (s, i) =>
-        s.edges.length !== 1 || s.edges[0].to !== (nodes[i + 1]?.id ?? "end"),
+        s.edges.length !== 1 ||
+        !!s.edges[0].when ||
+        s.edges[0].to !== (nodes[i + 1]?.id ?? "end"),
     ) ||
     f.start.length !== 1 ||
     f.start.some((e) => e.when);
@@ -44,12 +47,36 @@ export function pipeline(
     r?.entries.findLast(
       (e) => e.stage === s.id && ["gate", "answer"].includes(e.kind),
     );
-  const route = (when: string, to: string) =>
-    h.button
-      .class("route")
-      .disabled(to === "end")
-      .on("click", set("detail", to))
-      .children(when || "Always", icon("ArrowUpRight", 12), h.b(label(to)));
+  const decisions =
+    r?.entries
+      .slice(r.entries.findLastIndex((e) => e.kind === "request"))
+      .filter((e) => e.kind === "route") ?? [];
+  const routes = (from: string, edges: readonly Edge[]) =>
+    edges.map(({ when, to }, index) => {
+      const target = f.steps.find((s) => s.id === to);
+      const count = decisions.filter(
+        (e) => e.stage === from && e.decision?.index === index,
+      ).length;
+      return h.button
+        .class("route", count > 0 && "chosen-route")
+        .disabled(to === "end")
+        .on("click", set("detail", to))
+        .children(
+          when && h.span.class("route-index").children(String(index + 1)),
+          h.span.class("rule-text").children(when || "Always"),
+          count > 0 &&
+            h.span
+              .class("line")
+              .children(icon("Check", 13), count > 1 ? "×" + count : "Taken"),
+          icon("ArrowUpRight", 12),
+          h.span
+            .class("route-target")
+            .children(
+              h.b(target?.label ?? label(to)),
+              target && target.label !== label(to) && h.small(to),
+            ),
+        );
+    });
   return h.div.class("flow", full && "full").children(
     h.div
       .class("flow-name")
@@ -101,7 +128,7 @@ export function pipeline(
               h.p(step.gate.question + " " + step.gate.answers),
             ),
           h.h4("Transitions"),
-          step.edges.map((e) => route(e.when, e.to)),
+          routes(step.id, step.edges),
           visits.map((e, i) =>
             h.div(
               h.h4(
@@ -120,7 +147,7 @@ export function pipeline(
       : h.div.class("canvas scroll").children(
           h.div.class("graph", graph && "branched").children(
             h.div.class("endpoint").children(h.span.class("tiny-dot"), "Start"),
-            graph && f.start.map((e) => route(e.when, e.to)),
+            graph && routes("", f.start),
             nodes.map((s) => {
               const status =
                 r?.stage === s.id &&
@@ -149,7 +176,14 @@ export function pipeline(
                         .children(icon(stageIcon(s.id), 17)),
                       h.span
                         .class("node-text")
-                        .children(h.strong(s.label), h.small(s.worker)),
+                        .children(
+                          h.strong(s.label),
+                          h.small(
+                            s.label !== label(s.id)
+                              ? s.id + " · " + s.worker
+                              : s.worker,
+                          ),
+                        ),
                       h.span
                         .class("node-state")
                         .children(
@@ -189,7 +223,7 @@ export function pipeline(
                               : "Human approval",
                         ),
                     ),
-                  graph && s.edges.map((e) => route(e.when, e.to)),
+                  graph && routes(s.id, s.edges),
                 );
             }),
             !graph &&

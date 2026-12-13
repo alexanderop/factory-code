@@ -11,6 +11,9 @@ import {
   set,
   type Model,
 } from "./model.ts";
+import { environments } from "./environments.ts";
+import { usesDirect } from "./model.ts";
+import { cloudConfirmation } from "./cloud.ts";
 import { providerName, label } from "./contracts.ts";
 
 export function dialog(h: H, m: Model) {
@@ -38,6 +41,119 @@ export function dialog(h: H, m: Model) {
   const provider = r?.provider ?? m.provider;
   function body() {
     switch (modal) {
+      case "Run on":
+      case "Environments":
+      case "Add environment":
+      case "Manage environment":
+      case "Disconnect environment":
+      case "Confirm remote run":
+      case "GitHub setup":
+        return environments(h, m);
+      case "Design with agent": {
+        const global = m.scope === "global";
+        const target = global
+          ? defaults.factory
+          : p.inherited
+            ? p.localFactory
+            : p.factory;
+        const blocked =
+          !m.online ||
+          m.busy ||
+          !m.idea.trim() ||
+          !m.data.providers.includes(m.designer) ||
+          !!p.problem;
+        return h.div.class("designer").children(
+          h.label.class("field").children(
+            "Target",
+            h.select
+              .attr("aria-label", "Factory target")
+              .value(m.scope)
+              .on("change", (e) => set("scope", e.value))
+              .children(
+                h.option
+                  .attr("value", "project")
+                  .selected(!global)
+                  .children("Project · " + p.name),
+                h.option
+                  .attr("value", "global")
+                  .selected(global)
+                  .children("Global factory"),
+              ),
+          ),
+          row(
+            target ? "Update" : "Create",
+            target?.path ?? "factory/factory.yaml",
+          ),
+          h.label.class("field").children(
+            "Agent",
+            h.select
+              .attr("aria-label", "Design agent")
+              .value(m.designer)
+              .on("change", (e) => set("designer", e.value))
+              .children(
+                ["codex", "claude-code"].map((v) =>
+                  h.option
+                    .attr("value", v)
+                    .selected(v === m.designer)
+                    .disabled(!m.data.providers.includes(v))
+                    .children(providerName(v)),
+                ),
+              ),
+          ),
+          h.label.class("field").children(
+            "What should the factory do?",
+            h.textarea
+              .attrs({
+                rows: "4",
+                "aria-label": "Factory brief",
+                placeholder:
+                  "Plan the fix, ask for my approval, implement it and run regression tests.",
+              })
+              .onMount(focus({}))
+              .value(m.idea)
+              .on("input", (e) => set("idea", e.value)),
+          ),
+          h.p(
+            global
+              ? "Only save a global change if it should apply to every project using this factory."
+              : "New factories include the starter workers. You can edit the proposal before saving.",
+          ),
+          h.p
+            .class("muted")
+            .children(
+              "Starts a separate design thread in a new worktree for " +
+                p.name +
+                ". The agent sees the saved definition and instructions. Your provider may charge for usage. No stages run and the proposal stays unsaved until you review it.",
+            ),
+          !m.data.providers.length &&
+            h.p
+              .class("error")
+              .children(
+                "Install Codex or Claude Code to design with an agent.",
+              ),
+          p.problem && h.p.class("error").children(p.problem),
+          h.div.class("actions").children(
+            button("Cancel", Msg.Close()),
+            button(
+              "Start design",
+              send({
+                _tag: "Start",
+                project: p.id,
+                design: global ? "global" : "project",
+                prompt: m.idea,
+                provider:
+                  m.designer === "claude-code" ? "claude-code" : "codex",
+                revision: p.revision,
+                from: "",
+                model: "",
+              }),
+              "ArrowUp",
+              "btn primary",
+              blocked,
+            ),
+          ),
+        );
+      }
       case "Keyboard shortcuts":
         return keyboard(h, m);
       case "Command palette":
@@ -84,7 +200,9 @@ export function dialog(h: H, m: Model) {
                         (project) => project.id === run.project,
                       )?.name ?? "") +
                         " · " +
-                        providerName(run.provider) +
+                        (run.cloud
+                          ? "GitHub Actions"
+                          : (run.remote?.name ?? providerName(run.provider))) +
                         " · " +
                         new Date(run.created).toLocaleString(),
                     ),
@@ -131,6 +249,8 @@ export function dialog(h: H, m: Model) {
               primary("Add project", add),
             ),
         );
+      case "Confirm GitHub Actions":
+        return m.cloudPlan && cloudConfirmation(h, m, m.cloudPlan);
       case "Confirm run":
         return h.div(
           row("Project", p.name),
@@ -140,13 +260,23 @@ export function dialog(h: H, m: Model) {
           ),
           row(
             "Workflow",
-            (scope.inherited ? "Global · " : "") + (f?.name ?? "Direct thread"),
+            usesDirect(m)
+              ? "Direct agent · No factory stages or gates"
+              : r?.design
+                ? "Design · " + r.design + " factory"
+                : (scope.inherited ? "Global · " : "") +
+                  (f?.name ?? "Direct thread"),
           ),
           row(
             "CLAUDE.md",
             scope.instructionSource || "None added by Factory Code",
           ),
           row("Provider", providerName(provider)),
+          usesDirect(m) &&
+            p.factory &&
+            h.p(
+              "This runs outside the factory. Its network policy, secrets, playbooks and approval gates will not apply.",
+            ),
           provider === "factory" &&
             f?.workers.map((w) =>
               row(
@@ -200,8 +330,11 @@ export function dialog(h: H, m: Model) {
         return h.div(
           row("Project", p.path),
           row("Branch", r?.branch ?? p.branch),
-          r && row("Worktree", r.cwd),
-          r && row("Base", r.base),
+          r?.remote &&
+            row("Remote runner", r.remote.name + " · " + r.remote.project),
+          r?.cloud && row("GitHub Actions", r.cloud.repo),
+          r && !r.cloud && !r.remote && row("Worktree", r.cwd),
+          r && !r.cloud && !r.remote && row("Base", r.base),
           r && row("Run", r.id),
           row(
             "Factory",
@@ -213,6 +346,7 @@ export function dialog(h: H, m: Model) {
             "CLAUDE.md",
             scope.instructionSource || "None added by Factory Code",
           ),
+          button("Project factory", Msg.EditLocal(), "Workflow", "plain"),
           button(
             "Global defaults",
             set("modal", "Global defaults"),
@@ -220,23 +354,31 @@ export function dialog(h: H, m: Model) {
             "plain",
           ),
           window.factoryCodeDesktop &&
-            h.div
-              .class("actions")
-              .children(
-                button(
-                  "Open folder",
-                  Msg.Native({ id: r?.id ?? p.id, terminal: false }),
-                  "Folder",
-                ),
-                window.factoryCodeDesktop.mac &&
-                  button(
-                    "Open Terminal",
-                    Msg.Native({ id: r?.id ?? p.id, terminal: true }),
-                    "Terminal",
-                  ),
+            h.div.class("actions").children(
+              button(
+                "Open folder",
+                Msg.Native({
+                  id: r?.cloud || r?.remote ? p.id : (r?.id ?? p.id),
+                  terminal: false,
+                }),
+                "Folder",
               ),
+              window.factoryCodeDesktop.mac &&
+                button(
+                  "Open Terminal",
+                  Msg.Native({
+                    id: r?.cloud || r?.remote ? p.id : (r?.id ?? p.id),
+                    terminal: true,
+                  }),
+                  "Terminal",
+                ),
+            ),
           h.p(
-            "Worktrees remain on disk. Inspect, commit or discard their changes with Git.",
+            r?.remote
+              ? "Files are on the runner. Folder controls open your local project."
+              : r?.cloud
+                ? "This run uses the repository on GitHub. Folder controls open your local project."
+                : "Worktrees remain on disk. Inspect, commit or discard their changes with Git.",
           ),
           button(
             "Refresh project",
@@ -299,6 +441,22 @@ export function dialog(h: H, m: Model) {
                   modes[defaults.mode] +
                     " · CLAUDE.md " +
                     (defaults.enabled ? "on" : "off"),
+                ),
+              ),
+              icon("ChevronRight"),
+            ),
+          h.button
+            .class("defaults-entry")
+            .attr("aria-label", "Environments")
+            .on("click", set("modal", "Environments"))
+            .children(
+              icon("Server", 18),
+              h.span(
+                h.strong("Environments"),
+                h.small(
+                  "Local · " +
+                    m.data.environments.length +
+                    " custom connections",
                 ),
               ),
               icon("ChevronRight"),

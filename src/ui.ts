@@ -5,6 +5,10 @@ import {
   SlidersHorizontal,
   Pencil,
   Archive,
+  ArrowRight,
+  ArrowDown,
+  ChevronLeft,
+  RotateCcw,
   ArrowUp,
   ArrowUpRight,
   Box,
@@ -14,6 +18,7 @@ import {
   Circle,
   CircleAlert,
   CircleCheck,
+  Cloud,
   CodeXml,
   FileCode2,
   FileDiff,
@@ -28,11 +33,13 @@ import {
   LoaderCircle,
   MessageSquare,
   Monitor,
+  Server,
   MoreHorizontal,
   PanelLeft,
   PanelRight,
   Pause,
   Play,
+  Minus,
   Plus,
   RefreshCw,
   Search,
@@ -54,6 +61,10 @@ const icons = {
   SlidersHorizontal,
   Pencil,
   Archive,
+  ArrowRight,
+  ArrowDown,
+  ChevronLeft,
+  RotateCcw,
   ArrowUp,
   ArrowUpRight,
   Box,
@@ -63,6 +74,7 @@ const icons = {
   Circle,
   CircleAlert,
   CircleCheck,
+  Cloud,
   CodeXml,
   FileCode2,
   FileDiff,
@@ -77,11 +89,13 @@ const icons = {
   LoaderCircle,
   MessageSquare,
   Monitor,
+  Server,
   MoreHorizontal,
   PanelLeft,
   PanelRight,
   Pause,
   Play,
+  Minus,
   Plus,
   RefreshCw,
   Search,
@@ -179,9 +193,11 @@ export const stageIcon = (id: string): Icon =>
   )[id] ?? "Box";
 export const active = (run: Run) => ["waiting", "running"].includes(run.status);
 export const statusLabel = (run: Run) =>
-  run.status === "waiting"
-    ? "Needs approval"
-    : run.status.charAt(0).toUpperCase() + run.status.slice(1);
+  run.cloud
+    ? run.cloud.phase
+    : run.status === "waiting"
+      ? "Needs approval"
+      : run.status.charAt(0).toUpperCase() + run.status.slice(1);
 export function projectMark(h: H, name: string) {
   const initials = name.split(/[^a-z0-9]+/i).filter(Boolean);
   const short =
@@ -235,8 +251,17 @@ export function threadList(h: H, m: Model, runs: readonly Run[]) {
         h.span
           .class("thread-branch")
           .children(
-            icon("GitBranch", 13),
-            h.span.class("truncate").children(r.branch),
+            icon(r.cloud ? "Cloud" : r.remote ? "Server" : "GitBranch", 13),
+            h.span
+              .class("truncate")
+              .children(
+                r.cloud
+                  ? "GitHub Actions" +
+                      (r.cloud.issue ? " · #" + r.cloud.issue : "")
+                  : r.remote
+                    ? r.remote.name + " · " + r.branch
+                    : r.branch,
+              ),
             r.factory.path &&
               h.span
                 .class("thread-mode")

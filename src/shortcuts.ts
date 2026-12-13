@@ -11,6 +11,7 @@ export const shortcuts = [
   ["preview", "HTML preview", "mod+shift+j"],
   ["blueprint", "Blueprint", "mod+shift+b"],
   ["studio", "Edit factory", "mod+shift+e"],
+  ["design", "Design with agent", "mod+alt+e"],
   ["defaults", "Global defaults", "mod+alt+g"],
   ["previous", "Previous thread", "mod+shift+["],
   ["next", "Next thread", "mod+shift+]"],
@@ -113,9 +114,10 @@ export function availableCommands(m: Model) {
     m.data.projects.find((p) => p.id === (r?.project || m.project)) ??
     m.data.projects[0];
   return shortcuts.filter(([id]) => {
-    if (id === "studio") return !!p?.factory;
+    if (id === "studio") return !!p;
     if (id === "blueprint" || id === "panel")
       return !!(r?.factory ?? p?.factory)?.path;
+    if (id === "preview" && r?.remote) return r.entries.some((e) => !!e.card);
     if (id === "changes" || id === "preview") return !!r;
     return true;
   });

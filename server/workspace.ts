@@ -1,3 +1,5 @@
+import { harnessInstructions } from "./harness.ts";
+import { actionsRepo } from "./github.ts";
 import { attachments } from "./attachments.ts";
 import { providerOutput } from "./provider-output.ts";
 import { execFileSync, spawn } from "node:child_process";
@@ -15,6 +17,7 @@ import { join, basename, resolve, delimiter } from "node:path";
 import { readFactory, revision } from "./factory.ts";
 import type {
   HtmlCard,
+  Proposal,
   Project,
   Run,
   Stage,
@@ -81,6 +84,7 @@ export function inspect(id: string, dir: string, example = false): Project {
   } catch (e) {
     problem = explain(e);
   }
+  const factoryProblem = problem;
   if (!branch) {
     if (!factory && !problem)
       throw Error("Choose a factory folder or a Git repository with a commit.");
@@ -88,7 +92,31 @@ export function inspect(id: string, dir: string, example = false): Project {
       "Preview only. Execution needs a Git repository with an initial commit.";
     branch = "Preview";
   }
+  let cloud: string | undefined;
+  if (
+    factory &&
+    branch !== "Preview" &&
+    existsSync(
+      join(
+        path,
+        ".github/workflows",
+        factory.dispatch?.workflow ?? "factory.yml",
+      ),
+    )
+  ) {
+    try {
+      cloud = actionsRepo(
+        path,
+        git(path, "remote", "get-url", "origin"),
+        factory.dispatch,
+      );
+    } catch {
+      /* No origin. */
+    }
+  }
   return {
+    ...(cloud ? { actionsRepo: cloud } : {}),
+    ...(factoryProblem && branch !== "Preview" ? { factoryProblem } : {}),
     id,
     name: basename(path),
     path,
@@ -101,7 +129,7 @@ export function inspect(id: string, dir: string, example = false): Project {
 }
 export function checkout(home: string, project: Project, id: string) {
   const cwd = join(home, "worktrees", id),
-    branch = "factory-code/" + id.slice(0, 8);
+    branch = "factory-code/" + id.replace(/^remote-/, "").slice(0, 8);
   mkdirSync(join(home, "worktrees"), { recursive: true });
   const base = git(project.path, "rev-parse", "HEAD").trim();
   git(project.path, "worktree", "add", "-b", branch, cwd, base);
@@ -256,7 +284,8 @@ export type Agent = (
   worker: Worker,
   instruction: string,
   signal: AbortSignal,
-  progress: (text: string, card?: HtmlCard) => void,
+  progress: (text: string, card?: HtmlCard, proposal?: Proposal) => void,
+  target: string,
 ) => Promise<string>;
 export const agent: Agent = async (
   run,
@@ -264,6 +293,7 @@ export const agent: Agent = async (
   instruction,
   signal,
   progress,
+  target,
 ) => {
   const provider = run.provider === "factory" ? worker.provider : run.provider;
   const model = run.provider === "factory" ? worker.model : run.model;
@@ -271,18 +301,17 @@ export const agent: Agent = async (
     .filter((e) => ["request", "result", "answer", "route"].includes(e.kind))
     .map((e) => [e.stage, e.kind, e.text].join(" · "))
     .join("\n");
+  const guidance = harnessInstructions(provider, run.design);
   const input = [
     ...(run.instructions ? [run.instructions] : []),
     worker.body,
-    "Work within this Git worktree. Do not push or publish. Do not delegate or launch other agents.",
-    "When the user requests a chart, mockup or interactive visual in this thread, use factory_code html_preview for self-contained HTML, then html_render with its title. Use inline CSS, scripts and data images only. Keep the final written report concise.",
     "Conversation and prior handoffs:",
     context.slice(-30000),
     "Current task:",
     instruction,
   ].join("\n\n");
   const flags = model ? ["--model", model] : [];
-  const tools = attachments(run.cwd, progress);
+  const tools = attachments(run.cwd, progress, target, run.design ?? "project");
   try {
     if (provider === "claude-code")
       return await command(
@@ -290,8 +319,19 @@ export const agent: Agent = async (
         "claude",
         [
           "-p",
+          "--append-system-prompt",
+          guidance,
           "--permission-mode",
-          "acceptEdits",
+          ...(run.design
+            ? [
+                "default",
+                "--disallowedTools",
+                "Edit",
+                "Write",
+                "Bash",
+                "NotebookEdit",
+              ]
+            : ["acceptEdits"]),
           "--output-format",
           "stream-json",
           "--verbose",
@@ -312,8 +352,10 @@ export const agent: Agent = async (
           "--json",
           "--ephemeral",
           ...tools.codex,
+          "-c",
+          "developer_instructions=" + JSON.stringify(guidance),
           "--sandbox",
-          "workspace-write",
+          run.design ? "read-only" : "workspace-write",
           "--color",
           "never",
           ...flags,

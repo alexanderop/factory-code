@@ -1,3 +1,5 @@
+import { remoteRunner, runnerClient } from "./remote.ts";
+import { cloudRunner } from "./cloud.ts";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -5,10 +7,12 @@ import { Effect, Context, Layer, Fiber, Schema, Scope } from "effect";
 import {
   type Action,
   type HtmlCard,
+  type Proposal,
   type Run,
   type Entry,
   type Edge,
   promptExample,
+  permitted,
 } from "../src/contracts.ts";
 import { createGlobal, effective, writeInstructions } from "./defaults.ts";
 import { checked } from "./html.ts";
@@ -50,7 +54,10 @@ export function makeEngine(
   store: Store,
   scope: Scope.Scope,
   invoke: Agent = agent,
+  tokens: ReadonlyMap<string, string> = new Map(),
 ) {
+  const cloud = cloudRunner(store, scope);
+  const remote = remoteRunner(store, scope, runnerClient(tokens));
   const active = new Map<string, Fiber.Fiber<void, never>>();
   const call = (task: (signal: AbortSignal) => Promise<string>) =>
     Effect.tryPromise({
@@ -63,15 +70,28 @@ export function makeEngine(
   ) {
     let run = store.get(id);
     const { factory } = run;
-    const reportActivity = (line: string, card?: HtmlCard) => {
+    const target =
+      run.design === "global"
+        ? store.state().defaults.root
+        : store.state().projects.find((p) => p.id === run.project)!.path;
+    const reportActivity = (
+      line: string,
+      card?: HtmlCard,
+      proposal?: Proposal,
+    ) => {
       if (!active.has(id)) return;
       const current = store.get(id);
       if (current.status !== "running") return;
       run = append(
         current,
-        card
-          ? { ...entry(current.stage, "html", card.title), card: checked(card) }
-          : entry(current.stage, "log", line),
+        proposal
+          ? { ...entry(current.stage, "proposal", proposal.summary), proposal }
+          : card
+            ? {
+                ...entry(current.stage, "html", card.title),
+                card: checked(card),
+              }
+            : entry(current.stage, "log", line),
       );
       store.save(run);
     };
@@ -82,33 +102,76 @@ export function makeEngine(
     for (let turn = 0; turn < 32; turn++) {
       let edge = routes[0];
       if (routes.some((e) => e.when)) {
+        const gate = factory.steps.find((s) => s.id === run.stage)?.gate;
         const choice = yield* call((signal) =>
           invoke(
             run,
             foreman,
-            "Choose the FIRST matching transition, in this order. Return ONLY the exact stage id, or NONE if no match.\n" +
-              routes.map((e) => e.to + " when " + e.when).join("\n"),
+            [
+              "Evaluate the outgoing conditions for " +
+                (run.stage || "start") +
+                " in order, using the request, latest stage result and any gate answer. Do not execute tasks or modify files.",
+              gate?.name
+                ? "The latest human answer is for gate " + gate.name + "."
+                : "",
+              "Return ONLY a JSON array of matching route numbers. The earliest match wins. Use [] if none match. For example, [2] means the second route.",
+              ...routes.map((e, i) => i + 1 + ". " + e.to + " when " + e.when),
+            ]
+              .filter(Boolean)
+              .join("\n"),
             signal,
             reportActivity,
+            target,
           ),
         );
-        const found = routes.find((e) => e.to === choice.trim());
-        if (!found)
+        let matches: unknown;
+        try {
+          matches = JSON.parse(choice);
+        } catch {
+          matches = null;
+        }
+        if (
+          !Array.isArray(matches) ||
+          !matches.every(
+            (n) => Number.isSafeInteger(n) && n >= 1 && n <= routes.length,
+          )
+        )
           return yield* Effect.fail(
             new WorkerError({
               message:
-                "Foreman did not select a valid route: " + choice.slice(0, 200),
+                "Invalid route selection at " +
+                (run.stage || "start") +
+                ": " +
+                choice.slice(0, 200),
             }),
           );
-        edge = found;
-        run = append(
-          run,
-          entry(run.stage, "route", edge.to + " · " + edge.when),
-        );
+        const index = routes.findIndex((_, i) => matches.includes(i + 1));
+        if (index < 0)
+          return yield* Effect.fail(
+            new WorkerError({
+              message:
+                "No route matched at " +
+                (run.stage || "start") +
+                ". Check the ordered conditions.",
+            }),
+          );
+        edge = routes[index];
+        run = append(run, {
+          ...entry(
+            run.stage,
+            "route",
+            (run.stage || "start") + " → " + edge.to + " · " + edge.when,
+          ),
+          decision: { index, ...edge },
+        });
         store.save(run);
       }
       if (edge.to === "end") {
-        store.save({ ...run, status: "completed", updated: Date.now() });
+        store.save({
+          ...run,
+          status: "completed",
+          updated: Math.max(run.updated + 1, Date.now()),
+        });
         return;
       }
       const step = factory.steps.find((s) => s.id === edge.to)!;
@@ -128,7 +191,7 @@ export function makeEngine(
       const report = yield* call((signal) =>
         run.provider === "example"
           ? demo(run, step, signal)
-          : invoke(run, worker, task, signal, reportActivity),
+          : invoke(run, worker, task, signal, reportActivity, target),
       );
       run = store.get(id);
       if (!report.trim())
@@ -183,7 +246,7 @@ export function makeEngine(
     fiber.addObserver(() => active.delete(run.id));
     return run.id;
   }
-  function act(action: Action): string {
+  function act(action: Action, hostedId?: string): string {
     const { projects, runs, providers } = store.state();
     function project(id: string) {
       const p = projects.find((p) => p.id === id);
@@ -191,8 +254,20 @@ export function makeEngine(
       return p;
     }
     switch (action._tag) {
+      case "ConnectRunner":
+      case "BindRunner":
+      case "DeleteRunner":
+      case "CheckRunner":
+      case "StartRunner":
+      case "RefreshRunner":
+        throw Error("Use the remote handler.");
+      case "StartCloud":
+      case "CheckCloud":
+      case "RefreshCloud":
+        throw Error("Use the asynchronous GitHub Actions handler.");
       case "AttachHtml": {
         const run = store.get(action.id);
+        if (run.remote) throw Error("Add previews on the runner.");
         if (run.status === "running")
           throw Error("Wait for the current stage to finish.");
         const card = checked(action.card);
@@ -249,18 +324,16 @@ export function makeEngine(
         if (action.id === "global") {
           const d = store.currentDefaults();
           try {
-            if (!d.factory) throw Error(d.problem || "Missing global factory.");
-            editFactory({ path: d.root, factory: d.factory }, action);
+            if (d.problem) throw Error(d.problem);
+            editFactory(d.root, action);
           } finally {
             store.reloadDefaults();
           }
           return action.id;
         }
         const p = project(action.id);
-        if (p.inherited)
-          throw Error("Open the global factory to edit this workflow.");
         try {
-          editFactory(p, action);
+          editFactory(p.path, action);
         } finally {
           store.put(inspect(p.id, p.path, p.example));
         }
@@ -297,6 +370,8 @@ export function makeEngine(
           const prev = store.get(action.from);
           if (
             prev.project !== action.project ||
+            prev.cloud ||
+            prev.remote ||
             prev.provider === "example" ||
             ["running", "waiting"].includes(prev.status)
           )
@@ -319,7 +394,7 @@ export function makeEngine(
           p = offline ? local : current;
         if (
           current.revision !== action.revision ||
-          p.problem ||
+          (p.problem && !(action.direct && p.factoryProblem === p.problem)) ||
           p.branch !== old.branch
         ) {
           store.put(local);
@@ -328,8 +403,28 @@ export function makeEngine(
               "Project changed. Review the refreshed settings before launching.",
           );
         }
-        if (p.factory?.warning) throw Error(p.factory.warning);
-        const factory = p.factory ?? chatFactory(action.provider);
+        if (action.design && (offline || action.provider === "factory"))
+          throw Error("Choose Codex or Claude Code to design a factory.");
+        if (
+          action.direct &&
+          (offline || action.design || action.provider === "factory")
+        )
+          throw Error("Choose an agent for a direct thread.");
+        if (
+          !action.direct &&
+          !action.design &&
+          !hostedId &&
+          !permitted(p.factory, "local")
+        )
+          throw Error(
+            "Choose an allowed factory environment or a direct agent.",
+          );
+        if (!action.design && !action.direct && p.factory?.warning)
+          throw Error(p.factory.warning);
+        const factory =
+          action.design || action.direct
+            ? chatFactory(action.provider)
+            : (p.factory ?? chatFactory(action.provider));
         if (action.provider === "example") {
           if (
             !p.example ||
@@ -350,14 +445,16 @@ export function makeEngine(
             if (!providers.includes(name))
               throw Error("Missing CLI for " + name);
         }
-        const id = randomUUID(),
+        const id = hostedId ?? randomUUID(),
           now = Date.now();
         const workspace = checkout(store.home, p, id);
         return launch({
           id,
           ...workspace,
           project: p.id,
-          inherited: p.inherited ?? false,
+          ...(action.design ? { design: action.design } : {}),
+          inherited:
+            action.design || action.direct ? false : (p.inherited ?? false),
           instructions: offline ? "" : instructions,
           instructionSource: p.instructionSource ?? "",
           provider: action.provider,
@@ -378,6 +475,7 @@ export function makeEngine(
       }
       case "Answer": {
         const run = store.get(action.id);
+        if (run.remote) throw Error("Use the remote handler.");
         if (run.status !== "waiting" || run.updated !== action.version)
           throw Error("This approval is no longer pending.");
         const next = append(
@@ -396,6 +494,8 @@ export function makeEngine(
       }
       case "Stop": {
         const run = store.get(action.id);
+        if (run.remote) throw Error("Use the remote handler.");
+        if (run.cloud) throw Error("Cancel the workflow on GitHub.");
         if (!["running", "waiting"].includes(run.status))
           throw Error("This run has already stopped.");
         store.save(
@@ -423,8 +523,25 @@ export function makeEngine(
     }
   }
   function initialize() {
+    for (const p of store.state().projects) {
+      if (!p.example) {
+        try {
+          const latest = inspect(p.id, p.path);
+          if (
+            latest.actionsRepo !== p.actionsRepo ||
+            latest.revision !== (p.factoryRevision ?? p.revision) ||
+            latest.factoryProblem !== p.factoryProblem
+          )
+            store.put(latest);
+        } catch {
+          /* Offline projects remain available in history. */
+        }
+      }
+    }
     for (const run of store.state().runs)
-      if (run.status === "running")
+      if (run.remote && run.status === "running") remote.watch(run.id);
+      else if (run.cloud && run.status === "running") cloud.resume(run);
+      else if (run.status === "running")
         store.save(
           append(
             run,
@@ -450,13 +567,35 @@ export function makeEngine(
       });
     }
   }
-  return { store, act, initialize };
+  async function handle(action: Action) {
+    switch (action._tag) {
+      case "StartCloud":
+      case "CheckCloud":
+      case "RefreshCloud":
+        return cloud.handle(action);
+      case "ConnectRunner":
+      case "BindRunner":
+      case "DeleteRunner":
+      case "CheckRunner":
+      case "StartRunner":
+      case "RefreshRunner":
+        return remote.handle(action);
+      case "Answer":
+      case "Stop":
+        if (store.get(action.id).remote) return remote.handle(action);
+    }
+    return { id: act(action) };
+  }
+  return { store, act, initialize, cloud, handle };
 }
 export class Engine extends Context.Service<
   Engine,
   ReturnType<typeof makeEngine>
 >()("Engine") {
-  static layer = (home: string) =>
+  static layer = (
+    home: string,
+    tokens: ReadonlyMap<string, string> = new Map(),
+  ) =>
     Layer.effect(
       Engine,
       Effect.gen(function* () {
@@ -464,7 +603,7 @@ export class Engine extends Context.Service<
           Effect.sync(() => openStore(home)),
           (s) => Effect.sync(() => s.close()),
         );
-        return makeEngine(store, yield* Effect.scope);
+        return makeEngine(store, yield* Effect.scope, agent, tokens);
       }),
     );
 }

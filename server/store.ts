@@ -2,8 +2,15 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
-import { Preferences, Project, Run, type State } from "../src/contracts.ts";
+import {
+  Environment,
+  Preferences,
+  Project,
+  Run,
+  type State,
+} from "../src/contracts.ts";
 import { effective, readDefaults } from "./defaults.ts";
+import { starter } from "./studio.ts";
 import { available } from "./workspace.ts";
 
 // Keep existing worktrees at their original absolute paths.
@@ -53,6 +60,21 @@ export function openStore(home: string, providers = installed()) {
   let cached: State | undefined;
   let projects: State["projects"] | undefined;
   const row = db.prepare("SELECT doc FROM settings WHERE key='defaults'").get();
+  const connections = db
+    .prepare("SELECT doc FROM settings WHERE key='environments'")
+    .get();
+  let environments = connections
+    ? Schema.decodeUnknownSync(Schema.Array(Environment))(
+        JSON.parse(String(connections.doc)),
+      )
+    : [];
+  function setEnvironments(next: readonly Environment[]) {
+    db.prepare("INSERT OR REPLACE INTO settings VALUES ('environments',?)").run(
+      JSON.stringify(next),
+    );
+    environments = next;
+    changed();
+  }
   let prefs: Preferences = row
     ? Schema.decodeUnknownSync(Preferences)(JSON.parse(String(row.doc)))
     : { mode: "off", enabled: false };
@@ -83,7 +105,9 @@ export function openStore(home: string, providers = installed()) {
     });
   function state(): State {
     return (cached ??= {
+      starter,
       database,
+      environments,
       providers,
       defaults,
       projects: (projects ??= db
@@ -137,12 +161,21 @@ export function openStore(home: string, providers = installed()) {
   function remove(id: string) {
     db.prepare("DELETE FROM projects WHERE id=?").run(id);
     projects = undefined;
-    changed();
+    setEnvironments(
+      environments.map((env) => {
+        const projects = { ...env.projects },
+          capabilities = { ...env.capabilities };
+        delete capabilities[id];
+        delete projects[id];
+        return { ...env, projects, capabilities };
+      }),
+    );
   }
   return {
     home,
     currentDefaults,
     reloadDefaults,
+    setEnvironments,
     state,
     get,
     save,

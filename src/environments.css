@@ -1,0 +1,130 @@
+.target-row,
+.target-button,
+.target-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.target-row {
+  font-size: 12px;
+  padding-bottom: 12px;
+  flex-wrap: wrap;
+  color: var(--dim);
+}
+.target-button {
+  border: 1px solid #39393e;
+  border-radius: 8px;
+  background: #232325;
+  font-size: 12px;
+  color: #eee;
+  padding: 6px 9px;
+  max-width: 48%;
+}
+.target-button.away,
+.target-entry.current {
+  background: #152540;
+  border-color: #2d4d7b;
+  color: #bdd7ff;
+}
+.target-row select {
+  max-width: 45%;
+  background: transparent;
+  color: #ccc;
+  padding: 5px;
+}
+.target-row option {
+  background: #171719;
+}
+.target-row small {
+  max-width: 35%;
+  font: 11px var(--mono);
+}
+.target-entry {
+  width: 100%;
+  text-align: left;
+  gap: 13px;
+  border: 1px solid transparent;
+  padding: 12px;
+  white-space: normal;
+  margin-top: 5px;
+  border-radius: 10px;
+}
+.target-entry:hover,
+.target-help {
+  background: #ffffff09;
+}
+.target-entry span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.target-entry strong {
+  font-weight: 550;
+}
+.target-entry small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+.target-help {
+  padding: 12px;
+  border-radius: 10px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+.target-help p {
+  margin: 4px 0;
+}
+.targets .actions {
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.targets .field {
+  display: block;
+  margin: 14px 0 5px;
+}
+.targets .field input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.targets .property code {
+  overflow-wrap: anywhere;
+}
+.direct-info {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dim);
+  margin-top: 12px;
+  max-width: 440px;
+}
+.direct-info button {
+  font-size: 13px;
+  color: #9ebdfb;
+}
+.remote-line {
+  font-size: 12px;
+  gap: 10px;
+  color: #a6c8fb;
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.remote-line button {
+  margin-left: auto;
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .target-row small {
+    display: none;
+  }
+  .target-row {
+    gap: 4px;
+  }
+  .targets .actions {
+    gap: 5px;
+  }
+  .toolbar {
+    flex-wrap: wrap;
+  }
+}

@@ -1,0 +1,62 @@
+import { Effect, Config, Schema, Redacted } from "effect";
+import { runnerHost } from "./runner-host.ts";
+import { Engine } from "./engine.ts";
+import { join } from "node:path";
+import { homedir } from "node:os";
+
+const run = Effect.gen(function* () {
+  const port = yield* Config.Int("FACTORY_CODE_RUNNER_PORT").pipe(
+    Config.withDefault(4548),
+  );
+  const token = yield* Config.Redacted("FACTORY_CODE_RUNNER_TOKEN");
+  const paths = yield* Config.String("FACTORY_CODE_RUNNER_PROJECTS");
+  const projects = yield* Schema.decodeUnknownEffect(
+    Schema.Record(Schema.String, Schema.String),
+  )(JSON.parse(paths));
+  const bedrock = yield* Config.String("CLAUDE_CODE_USE_BEDROCK").pipe(
+    Config.withDefault("0"),
+  );
+  delete process.env.FACTORY_CODE_RUNNER_TOKEN;
+  const engine = yield* Engine;
+  const host = runnerHost(
+    engine,
+    projects,
+    Redacted.value(token),
+    bedrock === "1",
+  );
+  engine.initialize();
+  yield* Effect.acquireRelease(
+    Effect.tryPromise(
+      () =>
+        new Promise<void>((ok, fail) => {
+          host.once("error", fail);
+          host.listen(port, "127.0.0.1", ok);
+        }),
+    ),
+    () =>
+      Effect.sync(() => {
+        host.close();
+        host.closeAllConnections();
+      }),
+  );
+  const address = host.address();
+  if (address && typeof address !== "string")
+    console.log("Runner listening at http://127.0.0.1:" + address.port);
+  yield* Effect.callback<void>((resume) => {
+    const stop = () => resume(Effect.void);
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+  });
+});
+await Effect.runPromise(
+  Effect.scoped(
+    run.pipe(
+      Effect.provide(
+        Engine.layer(
+          process.env.FACTORY_CODE_RUNNER_HOME ||
+            join(homedir(), ".factory-code-runner"),
+        ),
+      ),
+    ),
+  ),
+);

@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  cpSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -8,9 +7,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import type { Defaults, Preferences, Project } from "../src/contracts.ts";
 import { readFactory, revision } from "./factory.ts";
+import { editFactory, starter } from "./studio.ts";
 import { explain } from "./workspace.ts";
 
 function directory(root: string) {
@@ -71,22 +71,7 @@ export function createGlobal(current: Defaults) {
   directory(root);
   if (current.factory || current.problem)
     throw Error(current.problem || "Global factory already exists.");
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  const dest = join(root, "factory");
-  if (lstatSync(dest, { throwIfNoEntry: false }))
-    throw Error(
-      "The global factory directory already exists. Check its contents.",
-    );
-  const temp = join(root, randomUUID());
-  try {
-    cpSync(resolve(import.meta.dirname, "../starter"), temp, {
-      recursive: true,
-    });
-    readFactory(temp);
-    renameSync(temp, dest);
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
+  editFactory(root, { revision: "new", source: starter.source, save: true });
 }
 export function writeInstructions(current: Defaults, text: string) {
   if (text === current.text) return;
@@ -114,7 +99,10 @@ export function effective(local: Project, defaults: Defaults) {
     defaults.mode === "all" ||
     (defaults.mode === "fallback" && !local.factory && !local.problem);
   const factory = inherited ? defaults.factory : local.factory;
-  let problem = inherited && local.branch !== "Preview" ? "" : local.problem;
+  let problem =
+    (inherited || local.factoryProblem) && local.branch !== "Preview"
+      ? ""
+      : local.problem;
   if (inherited && !factory)
     problem ||=
       defaults.problem || "Global factory missing. Check Global defaults.";
@@ -143,10 +131,12 @@ export function effective(local: Project, defaults: Defaults) {
   const factoryRevision = inherited ? defaults.factoryRevision : local.revision;
   const project: Project = {
     ...local,
+    ...(inherited ? { localFactory: local.factory } : {}),
     inherited,
     factory,
-    factoryRevision,
-    problem,
+    factoryRevision: local.revision,
+    problem: problem || (!inherited ? (local.factoryProblem ?? "") : ""),
+    ...(problem ? { factoryProblem: "" } : {}),
     instructionSource,
     revision:
       inherited || text

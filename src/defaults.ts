@@ -50,6 +50,13 @@ export function defaultsPanel(h: H, m: Model) {
             .children(
               "Start with a plan, an approval, implementation and review. Customize the stages in Studio.",
             ),
+    button(
+      "Design with agent",
+      Msg.Design({ scope: "global" }),
+      "MessageSquare",
+      "plain",
+      dirty || locked,
+    ),
     problem && h.p.class("error").children(problem),
     dirty &&
       d.factory &&

@@ -1,3 +1,4 @@
+import { setupSkill } from "./harness.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -5,8 +6,9 @@ import { writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { checked, documentFor, policy, readHtml } from "./html.ts";
 
-const [root, output] = process.argv.slice(2);
-if (!root || !output) throw Error("Start this tool through Factory Code.");
+const [root, output, target, scope] = process.argv.slice(2);
+if (!root || !output || !target || (scope !== "project" && scope !== "global"))
+  throw Error("Start this tool through Factory Code.");
 const server = new McpServer({ name: "factory_code", version: "1.0.0" });
 const source = { html: z.string().optional(), path: z.string().optional() };
 function load(input: { html?: string | undefined; path?: string | undefined }) {
@@ -102,7 +104,6 @@ server.registerTool(
     },
   },
   async (input) => {
-    if (count >= 5) throw Error("Limit of five visuals per stage.");
     const html =
       input.html !== undefined || input.path !== undefined
         ? load(input)
@@ -113,16 +114,85 @@ server.registerTool(
       title: input.title,
       height: input.height ?? (last?.html === html ? last.height : 360),
     });
-    const file = join(output, String(count) + ".json");
-    writeFileSync(file + ".tmp", JSON.stringify(card), {
-      flag: "wx",
-      mode: 0o600,
-    });
-    renameSync(file + ".tmp", file);
-    count++;
+    attach(card);
     return {
       content: [
         { type: "text", text: "Attached " + card.title + " to this thread." },
+      ],
+    };
+  },
+);
+function attach(card: unknown) {
+  if (count >= 5) throw Error("Limit of five attachments per stage.");
+  const file = join(output, String(count) + ".json");
+  writeFileSync(file + ".tmp", JSON.stringify(card), {
+    flag: "wx",
+    mode: 0o600,
+  });
+  renameSync(file + ".tmp", file);
+  count++;
+}
+server.registerTool(
+  "factory_inspect",
+  {
+    description:
+      "Read the " +
+      scope +
+      " factory definition and available worker IDs. If absent, get a complete starter to customize. Use before factory_propose. No files are modified.",
+    inputSchema: {},
+  },
+  async () => {
+    const { inspectTarget } = await import("./studio.ts");
+    const { factory, revision } = inspectTarget(target);
+    const info = {
+      scope,
+      ...(scope === "project"
+        ? { setupInstructions: setupSkill.instructions }
+        : {}),
+      revision,
+      creating: revision === "new",
+      path: factory.path,
+      source: factory.source,
+      workers: factory.workers.map((w) => ({
+        id: w.id,
+        role: w.role,
+        provider: w.provider,
+        model: w.model,
+      })),
+      rules:
+        "Open Factory Spec 0.1. Use repositories: [] and workerDefaults.harness with type codex or claude-code and model (empty for CLI default). Preserve blueprint.worker. Use named flat stages with worker, inline prompt and to. Routes are target strings or ordered lists of {stage, when}, first match wins. Start must target a stage. Allow rework loops and disconnected stages, with a path from start to end. Preserve route order and x- extensions. One optional gates.approval per stage with prompt and outputs describing approval. No external servers, secrets, setup or nested workflows. New factories install the starter workers automatically.",
+    };
+    return { content: [{ type: "text", text: JSON.stringify(info) }] };
+  },
+);
+server.registerTool(
+  "factory_propose",
+  {
+    description:
+      "Validate a complete " +
+      scope +
+      " factory.yaml against its workers, schema and routes. Attach it to the conversation for the user to review and save in Studio. This never saves or enables a factory.",
+    inputSchema: {
+      revision: z.string().max(64),
+      source: z.string().min(1).max(262144),
+      summary: z.string().trim().min(1).max(400),
+    },
+  },
+  async (input) => {
+    const { validateDraft } = await import("./studio.ts");
+    const current = validateDraft(target, input.revision, input.source);
+    if (input.revision !== "new" && current.source === input.source)
+      throw Error("No changes to propose.");
+    attach({ ...input, scope });
+    return {
+      content: [
+        {
+          type: "text",
+          text:
+            "Validated " +
+            scope +
+            " factory proposal. The user must review and save it in Factory Studio.",
+        },
       ],
     };
   },

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import {
   readFileSync,
+  existsSync,
   mkdtempSync,
   writeFileSync,
   mkdirSync,
@@ -35,6 +36,17 @@ for (const cli of ["codex", "claude"])
     `#!/bin/sh
 data=$(cat)
 printf '%s' "$data" > "${home}/${cli}-input"
+if printf '%s' "$data" | grep -q "You are running inside Factory Code"; then exit 6; fi
+if printf '%s' "$@" | grep -q "You are designing the"; then
+ "${process.execPath}" "${join(import.meta.dirname, "tool-client.ts")}" --design-test "$@" || exit 4
+ printf '%s\\n' '{"type":"result","result":"Proposed factory"}'
+ exit 0
+fi
+if printf '%s' "$data" | grep -q "Evaluate the outgoing conditions for plan"; then
+ printf '%s' "$data" | grep -q "Approved" || exit 5
+ printf '%s\\n' '{"type":"item.completed","item":{"type":"agent_message","text":"[2]"}}'
+ exit 0
+fi
 if printf '%s' "$data" | grep -q "create widget" && ! test -f proof.md; then
  "${process.execPath}" "${join(import.meta.dirname, "tool-client.ts")}" "$@" || exit 3
 fi
@@ -142,14 +154,80 @@ try {
   await gate.click();
   await gate.click();
   await page.getByRole("textbox", { name: "Approval question" }).fill(question);
+  await click("Insert between Review and Verify");
+  await page.getByRole("textbox", { name: "Stage name" }).fill("Check docs");
+  await click("Insert stage");
+  await button("Edit Check docs").waitFor();
+  await click("Add condition");
+  await page.getByRole("textbox", { name: "Condition 1" }).fill("Code changed");
+  await page
+    .getByRole("combobox", { name: "Destination 2" })
+    .selectOption("review");
+  await click("YAML");
+  const edited = page.getByRole("textbox", { name: "Factory YAML" });
+  await edited.press("ControlOrMeta+End");
+  await edited.getByText(/Code changed/).waitFor();
+  assert.match(await edited.innerText(), /stage: ["']?review/);
+  await click("Stages");
+  await click("Remove route 2");
+  await click("Make unconditional");
+  await click("Remove stage");
+  await button("Edit Check docs").waitFor({ state: "hidden" });
+  await click("Start");
+  await page
+    .getByRole("combobox", { name: "Default harness" })
+    .selectOption("claude-code");
   await click("YAML");
   const source = page.getByRole("textbox", { name: "Factory YAML" });
-  assert.match(await source.inputValue(), /Ready to test/);
-  const valid = await source.inputValue();
-  await source.fill(valid.replace("to: verify", "to: nonexistent"));
+  await source.press("ControlOrMeta+End");
+  await source.getByText(/Ready to test/).waitFor();
+  await source.press("ControlOrMeta+Home");
+  assert.match(await source.innerText(), /claude-code/);
+  const version = source.getByText("schemaVersion", { exact: true });
+  const route = source
+    .locator(".yaml-reference")
+    .filter({ hasText: /^verify$/ });
+  assert.notEqual(
+    await version.evaluate((el) => getComputedStyle(el).color),
+    await source
+      .getByText("0.1", { exact: false })
+      .first()
+      .evaluate((el) => getComputedStyle(el).color),
+  );
+  await version.hover();
+  const help = page.getByRole("tooltip");
+  await help.getByText("Required").waitFor();
+  assert.match(await help.innerText(), /Open Factory Spec version/);
+  await version.click();
+  await page.keyboard.press("Escape");
+  await help.waitFor({ state: "hidden" });
+  await source.getByText("investigator", { exact: true }).first().dblclick();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Control+Space");
+  const option = (name: string) =>
+    page.getByRole("option").filter({ hasText: name });
+  await option("reviewer").waitFor();
+  await option("investigator").click();
+  await route.click();
+  await page.keyboard.press("F1");
+  await help.getByText(/Go to line/).waitFor();
+  const targetLine = (await help.getByRole("button").innerText()).match(
+    /\d+/,
+  )?.[0];
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("F12");
+  await page
+    .getByText("Ln " + targetLine + ", Col 5", { exact: true })
+    .waitFor();
+  await route.dblclick();
+  await page.keyboard.insertText("nonexistent");
   await click("Review changes");
   await page.getByText(/Unknown stage: nonexistent/).waitFor();
-  await source.fill(valid);
+  await source.getByText("nonexistent", { exact: true }).dblclick();
+  await page.keyboard.type("ver");
+  await option("verify").waitFor();
+  await page.keyboard.press("Tab");
+  await route.waitFor();
   await click("Review changes");
   await button("Save factory").waitFor();
   assert.equal(readFileSync(manifest, "utf8"), original);
@@ -219,6 +297,44 @@ try {
     .click();
   await see("This repository opens in direct agent mode.");
   const message = page.getByRole("textbox", { name: "Message" });
+  const brief = page.getByRole("textbox", { name: "Factory brief" });
+  await message.fill("$set");
+  await page.getByRole("button", { name: /\$setup-factory/ }).click();
+  assert.equal(await brief.inputValue(), "");
+  await click("Cancel");
+  await message.fill("/setup-factory Run checks before review");
+  await message.press("Enter");
+  assert.equal(await brief.inputValue(), "Run checks before review");
+  await click("Cancel");
+  assert.equal(
+    await message.inputValue(),
+    "/setup-factory Run checks before review",
+  );
+  await message.fill("");
+  await click("Create project factory");
+  await see("New factory");
+  await click("Start");
+  await page
+    .getByRole("textbox", { name: "Factory name" })
+    .fill("Manual factory");
+  await click("Global factory");
+  await see("Shared workflow");
+  await click("YAML");
+  await source.getByText("developer", { exact: true }).first().dblclick();
+  await page.keyboard.press("Backspace");
+  await page.getByRole("button", { name: /Suggestions/ }).click();
+  await option("reviewer").waitFor();
+  assert.equal(await option("investigator").count(), 0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+z");
+  await source.getByText("developer", { exact: true }).nth(1).waitFor();
+  await click("Project factory");
+  await see("Manual factory");
+  await click("Review changes");
+  await button("Save factory").waitFor();
+  assert(!existsSync(join(repo, "factory")));
+  await click("Reset");
+  await click("Activity");
   await message.fill("first request create widget");
   await click("Send request");
   await click("Start run");
@@ -327,20 +443,95 @@ try {
     readFileSync(join(home, "codex-input"), "utf8"),
     /Use shared conventions[\s\S]+Local rules win[\s\S]+Make a short plan/,
   );
+  await page.keyboard.press("Control+n");
+  const request = "Set up a local factory that runs tests before review";
+  await message.fill(request);
+  await click("Send request");
+  assert.equal(await brief.inputValue(), request);
+  assert.equal(
+    await page.getByRole("combobox", { name: "Factory target" }).inputValue(),
+    "project",
+  );
+  await click("Start design");
+  await see("Proposed factory");
+  const localManifest = join(repo, "factory/factory.yaml");
+  assert(!existsSync(localManifest));
+  await click("Open proposal in Studio");
+  await see("Designed project");
+  await click("Review changes");
+  await button("Save factory").waitFor();
+  assert(!existsSync(localManifest));
+  await click("Save factory");
+  await page.getByText(/Factory saved/).waitFor();
+  assert.match(readFileSync(localManifest, "utf8"), /Designed project/);
+  assert(existsSync(join(repo, "factory/workers/developer/worker.md")));
+  const globalManifest = join(home, "global/factory/factory.yaml");
+  assert.match(readFileSync(globalManifest, "utf8"), /Shared workflow/);
+  await click("Design with agent");
+  await page
+    .getByRole("combobox", { name: "Factory target" })
+    .selectOption("global");
+  await page
+    .getByRole("combobox", { name: "Design agent" })
+    .selectOption("claude-code");
+  await brief.fill("Update the shared workflow");
+  await click("Start design");
+  await see("Global factory proposal");
+  await click("Open proposal in Studio");
+  await see("Designed global");
+  await click("Review changes");
+  await button("Save factory").waitFor();
+  assert.match(readFileSync(globalManifest, "utf8"), /Shared workflow/);
+  await click("Save factory");
+  await page.getByText(/Factory saved/).waitFor();
+  assert.match(readFileSync(globalManifest, "utf8"), /Designed global/);
+  assert.match(readFileSync(localManifest, "utf8"), /Designed project/);
+  await click("Activity");
+  await page.keyboard.press("Control+3");
+  await see("Proceed with this plan?");
   await page.setViewportSize({ width: 390, height: 810 });
   await page.reload();
-  await see("Proceed with this plan?");
+  await see("Global factory proposal");
+  await page.keyboard.press("Control+Shift+e");
+  await button("Edit Plan").waitFor();
+  await button("Edit Plan").click();
+  await page.getByRole("textbox", { name: "Stage prompt" }).waitFor();
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
     390,
   );
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await click("Add condition");
+  await page
+    .getByRole("textbox", { name: "Condition 1" })
+    .fill("Needs implementation");
+  await page
+    .getByRole("combobox", { name: "Destination 2" })
+    .selectOption("review");
+  await click("Review changes");
+  await click("Save factory");
+  await page.getByText(/Factory saved/).waitFor();
+  await page.keyboard.press("Control+n");
+  await message.fill("first request for routing");
+  await click("Send request");
+  await click("Start run");
+  await click("Approve & continue");
+  await see("Run completed");
+  await see("Route 2 · Otherwise");
+  await page.getByText("Route 2 · Otherwise", { exact: true }).click();
+  await page
+    .getByRole("button", { name: /Otherwise.*Taken.*Review/ })
+    .first()
+    .waitFor();
+  await page.reload();
+  await see("Route 2 · Otherwise");
   assert.deepEqual(errors, []);
   assert.equal(
     (await fetch(url + "/api/action", { method: "POST", body: "{}" })).status,
     403,
   );
   console.log(
-    "Browser journey passed including both CLI fixtures and persisted approvals.",
+    "Browser journey passed with visual editing, both scoped design agents, HTML tools and persisted approvals.",
   );
 } finally {
   await browser.close();

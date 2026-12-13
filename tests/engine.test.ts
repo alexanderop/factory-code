@@ -163,7 +163,7 @@ describe("factory execution", () => {
         expect(instruction.indexOf("when bug")).toBeLessThan(
           instruction.indexOf("when feature"),
         );
-        return "fix";
+        return "[2,1]";
       }
       if (w.id === "reviewer") expect(r.entries.at(-2)?.text).toBe("Fixed it");
       return w.id === "developer" ? "Fixed it" : "OK";
@@ -197,6 +197,52 @@ describe("factory execution", () => {
     });
     await until(e, "completed", id);
     expect(calls).toEqual(["foreman", "developer", "reviewer", "qa"]);
+    expect(run.entries.find((e) => e.kind === "route")?.decision).toEqual({
+      index: 0,
+      to: "fix",
+      when: "bug",
+    });
+  });
+  it("records the exact rule through rework and stops safely on missing or invalid matches", async () => {
+    const dir = temporary(),
+      repo = initExample(dir);
+    const decisions = ["[2]", "[3,1]", "[3]", "[]", "[4]", "fix"];
+    const e = boot(dir, async (_, worker) =>
+      worker.role === "foreman" ? decisions.shift()! : "OK",
+    );
+    await until(e, "waiting");
+    const file = join(repo, "factory/factory.yaml");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace(
+        "to: fix",
+        "to: [{stage: reproduce, when: rework}, {stage: reproduce, when: retry}, {stage: end, when: blocked}]",
+      ),
+    );
+    const p = inspect("example", repo, true);
+    const start = () =>
+      e.act({
+        _tag: "Start",
+        project: p.id,
+        revision: p.revision,
+        prompt: "Route me",
+        provider: "factory",
+        model: "",
+        from: "",
+      });
+    const finished = await until(e, "completed", start());
+    expect(
+      finished.entries.flatMap((e) => (e.decision ? [e.decision.when] : [])),
+    ).toEqual(["retry", "rework", "blocked"]);
+    for (const message of [
+      "No route matched",
+      "Invalid route selection",
+      "Invalid route selection",
+    ]) {
+      const failed = await until(e, "failed", start());
+      expect(failed.entries.at(-1)?.text).toContain(message);
+      expect(failed.entries.some((e) => e.decision)).toBe(false);
+    }
   });
   it("cancels the worker and never advances to the next stage", async () => {
     let stopped = false;
@@ -245,6 +291,20 @@ describe("OFS reader", () => {
       writeFileSync(file, yaml);
       expect(() => readFactory(dir)).toThrow();
     }
+  });
+  it("discovers GitHub factory folders and permits disconnected stages but not start to end", () => {
+    const { dir, source } = fixture();
+    mkdirSync(join(dir, ".github"));
+    renameSync(join(dir, "factory"), join(dir, ".github", "factory"));
+    expect(readFactory(dir)?.path).toBe(".github/factory/factory.yaml");
+    expect(
+      readFactory(dir, source.replace("to: reproduce", "to: verify"))?.steps,
+    ).toHaveLength(4);
+    expect(() =>
+      readFactory(dir, source.replace("to: reproduce", "to: end")),
+    ).toThrow(/Cannot start at end/);
+    writeFileSync(join(dir, "factory.yaml"), source);
+    expect(() => readFactory(dir)).toThrow(/Multiple factory roots/);
   });
   it("never follows stage prompt symlinks", () => {
     const { dir } = fixture(),
@@ -418,5 +478,70 @@ describe("global defaults", () => {
     e.act({ _tag: "ReloadDefaults" });
     expect(e.store.state().defaults.textProblem).toContain("regular file");
     expect(e.store.state().defaults.text).toBe("");
+  });
+});
+
+describe("Studio creation and scope", () => {
+  it("only installs a starter after save, refuses stale creation and protects unrelated files", async () => {
+    const home = temporary();
+    const e = boot(home);
+    await until(e, "waiting");
+    const repo = initExample(temporary());
+    rmSync(join(repo, "factory"), { recursive: true });
+    const id = e.act({ _tag: "Add", path: repo });
+    const source = e.store.state().starter!.source;
+    const draft = {
+      _tag: "FactoryEdit",
+      id,
+      revision: "new",
+      source,
+      save: false,
+    } as const;
+    expect(() =>
+      e.act({
+        ...draft,
+        source: source.replace("to: implement", "to: missing"),
+      }),
+    ).toThrow(/Unknown stage/);
+    e.act(draft);
+    expect(readFactory(repo)).toBeNull();
+    mkdirSync(join(repo, "factory"));
+    const note = join(repo, "factory/note.md");
+    writeFileSync(note, "unchanged");
+    expect(() => e.act({ ...draft, save: true })).toThrow(/already exists/);
+    expect(readFileSync(note, "utf8")).toBe("unchanged");
+    rmSync(join(repo, "factory"), { recursive: true });
+    e.act({ ...draft, save: true });
+    expect(readFactory(repo)?.workers.map((w) => w.id)).toContain("developer");
+    expect(() => e.act({ ...draft, save: true })).toThrow(/changed on disk/);
+    expect(e.store.state().defaults.factory).toBeNull();
+  });
+  it("keeps a global proposal inactive until enabled and checks revisions on save", async () => {
+    const home = temporary();
+    const e = boot(home);
+    await until(e, "waiting");
+    const local = e.store.state().projects[0].factory;
+    const source = e.store.state().starter!.source;
+    const draft = {
+      _tag: "FactoryEdit",
+      id: "global",
+      revision: "new",
+      source,
+      save: true,
+    } as const;
+    e.act(draft);
+    const d = e.store.state().defaults;
+    expect(d.mode).toBe("off");
+    expect(e.store.state().projects[0].factory).toEqual(local);
+    const update = {
+      ...draft,
+      revision: d.factoryRevision,
+      source: source.replace("Shared workflow", "Reviewed"),
+    };
+    e.act({ ...update, save: false });
+    const file = join(d.root, d.factory!.path);
+    writeFileSync(file, source + "\n# External change\n");
+    expect(() => e.act(update)).toThrow(/changed on disk/);
+    expect(readFileSync(file, "utf8")).toContain("External change");
   });
 });

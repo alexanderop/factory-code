@@ -1,23 +1,36 @@
+import { designForm } from "./setup.ts";
 import {
   choose,
   fresh,
   projectOf,
   selected,
+  studioTarget,
   defaultsForm,
   type Model,
 } from "./model.ts";
 import { availableCommands, visibleRuns, type CommandId } from "./shortcuts.ts";
 
-export function edit(m: Model): Model {
-  const p = projectOf(m),
-    global = m.modal === "Global defaults" || p.inherited,
-    f = global ? m.data.defaults.factory : p.factory;
+export function edit(m: Model, scope?: "project" | "global"): Model {
+  const global = scope
+    ? scope === "global"
+    : m.modal === "Global defaults" || projectOf(m).inherited;
+  const section = global ? "Global Studio" : "Studio";
+  const f = studioTarget({ ...m, section }).factory;
   if (!f) return m;
   return {
     ...m,
     modal: "",
-    section: global ? "Global Studio" : "Studio",
-    studioTab: "Stages",
+    section,
+    zoom: "100",
+    insertFrom: "",
+    trail: [],
+    studioTab:
+      !m.detail &&
+      !selected(m)?.stage &&
+      (f.start.some((e) => e.when) ||
+        f.steps.some((s) => s.edges.some((e) => e.when)))
+        ? "Routes"
+        : "Stages",
     editStage: m.detail || selected(m)?.stage || f.steps[0]?.id || "",
     detail: "",
     error: "",
@@ -59,6 +72,11 @@ export function execute(m: Model, command: string): Model {
         i < 0 ? 0 : (i + (id === "next" ? 1 : -1) + runs.length) % runs.length,
       );
     }
+    case "design":
+      return {
+        ...base,
+        ...designForm(m, m.section === "Global Studio" ? "global" : "project"),
+      };
     case "studio":
       return edit(base);
     case "sidebar":
@@ -71,6 +89,7 @@ export function execute(m: Model, command: string): Model {
       };
     case "changes":
     case "blueprint": {
+      if (id === "changes" && r?.cloud) return m;
       const target = id === "changes" ? "Changes" : "Blueprint";
       return { ...base, section: m.section === target ? "Activity" : target };
     }

@@ -1,6 +1,9 @@
+import { parseSkill } from "./skill.ts";
 import { existsSync, readFileSync, readdirSync, lstatSync } from "node:fs";
 import { join, resolve, relative, sep } from "node:path";
 import { createHash } from "node:crypto";
+import { Schema } from "effect";
+import { Dispatch, EnvironmentPolicy } from "../src/contracts.ts";
 import { parse } from "yaml";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import formats from "ajv-formats";
@@ -38,6 +41,7 @@ type Routes = string | { stage: string; when: string }[];
 interface Definition extends Options {
   name: string;
   repositories: unknown[];
+  "x-factory-code"?: unknown;
   workerDefaults: Options;
   cloudProviders?: unknown;
   blueprint?: {
@@ -76,6 +80,7 @@ export function readFactory(project: string, draft?: string): Factory | null {
     "factory.yaml",
     "factory/factory.yaml",
     ".factory/factory.yaml",
+    ".github/factory/factory.yaml",
   ].filter((p) => existsSync(join(project, p)));
   if (paths.length > 1)
     throw Error("Multiple factory roots found. Keep just one factory.yaml.");
@@ -106,8 +111,35 @@ export function readFactory(project: string, draft?: string): Factory | null {
   const def = check<Definition>(path, "factory", source);
   const bp = def.blueprint;
   const warnings = new Set<string>();
-  if (def.repositories.length)
+  if (Object.hasOwn(def, "x-sketchcast"))
+    warnings.add(
+      "Sketchcast commands and playbooks require the Sketchcast runner. Preview the standard routes in Studio.",
+    );
+  if (def.repositories.length > 1)
     warnings.add("Multi-repository checkout is unsupported.");
+  else if (def.repositories.length)
+    warnings.add("This runner cannot provision a declared repository.");
+  const extension = Schema.decodeUnknownSync(
+    Schema.Struct({
+      environments: Schema.optionalKey(EnvironmentPolicy),
+      github: Schema.optionalKey(Dispatch),
+    }),
+  )(def["x-factory-code"] ?? {});
+  const dispatch = extension.github;
+  if (
+    dispatch &&
+    (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,100}\.ya?ml$/.test(dispatch.workflow) ||
+      !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(dispatch.input))
+  )
+    throw Error("Choose a workflow filename and a task input key.");
+  const policy = extension.environments;
+  if (
+    policy &&
+    [...(policy.allow ?? []), policy.recommend ?? "local"].some(
+      (key) => !key.trim() || key.length > 50,
+    )
+  )
+    throw Error("Invalid environment name.");
   if (def.cloudProviders) warnings.add("Cloud credentials are unsupported.");
   function restrictions(opts: Options) {
     if (
@@ -162,25 +194,8 @@ export function readFactory(project: string, draft?: string): Factory | null {
       if (!entry.isDirectory()) continue;
       const file = folder + "/" + entry.name + "/SKILL.md";
       if (!existsSync(join(root, file))) continue;
-      const text = read(file).replaceAll("\r\n", "\n");
-      const match = /^---\n([\s\S]*?)^---(?:\n|$)([\s\S]*)/m.exec(text);
-      if (!match || match.index !== 0) throw Error("Invalid skill: " + file);
-      const metadata = parse(match[1], { uniqueKeys: true, maxAliasCount: 20 });
-      if (
-        typeof metadata?.name !== "string" ||
-        metadata.name !== entry.name ||
-        typeof metadata.description !== "string"
-      )
-        throw Error("Invalid skill name or description: " + file);
-      found.set(
-        entry.name,
-        "Skill " +
-          entry.name +
-          ": " +
-          metadata.description +
-          "\n" +
-          match[2].trim(),
-      );
+      const skill = parseSkill(read(file), entry.name, file);
+      found.set(entry.name, skill.summary + "\n" + skill.instructions);
     }
     return found;
   }
@@ -227,7 +242,14 @@ export function readFactory(project: string, draft?: string): Factory | null {
   const leaders = workers.filter((w) => w.role === "foreman");
   if (leaders.length !== 1 || (bp && bp.worker !== leaders[0].id))
     throw Error("Expected one foreman matching blueprint.worker.");
-  const common = { name: def.name, path, source, workers };
+  const common = {
+    name: def.name,
+    path,
+    source,
+    workers,
+    ...(policy ? { environments: policy } : {}),
+    ...(dispatch ? { dispatch } : {}),
+  };
   if (!bp)
     return {
       ...common,
@@ -264,6 +286,7 @@ export function readFactory(project: string, draft?: string): Factory | null {
       edges: routes(s.to),
       gate: gate
         ? {
+            name: Object.keys(s.gates!)[0],
             question: gate.prompt,
             answers: gate.outputs,
             condition: gate.when ?? "",

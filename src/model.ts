@@ -3,11 +3,18 @@ import { Command, UiSchema } from "@effect/ui";
 import { Effect, Queue, Schema as S, Stream } from "effect";
 import {
   Action,
+  CloudPlan,
+  RemotePlan,
+  localFactoryReady,
+  projectFactory,
+  permitted,
   Provider,
   Reply,
   State,
   Mode,
   Defaults,
+  DesignScope,
+  Proposal,
   type Run,
 } from "./contracts.ts";
 
@@ -26,7 +33,20 @@ export const fields = [
   "filter",
   "note",
   "projectFilter",
+  "runner",
+  "workflow",
+  "envName",
+  "envUrl",
+  "envToken",
+  "envAlias",
+  "envId",
   "studioTab",
+  "idea",
+  "designer",
+  "scope",
+  "insertName",
+  "insertFrom",
+  "zoom",
   "editStage",
   "globalText",
   "defaultsRevision",
@@ -49,7 +69,20 @@ const values = {
   error: "",
   filter: "Threads",
   projectFilter: "",
+  runner: "local",
+  workflow: "factory",
+  envName: "",
+  envUrl: "",
+  envToken: "",
+  envAlias: "",
+  envId: "",
   studioTab: "Stages",
+  idea: "",
+  designer: "",
+  scope: "project",
+  insertName: "",
+  insertFrom: "",
+  zoom: "100",
   editStage: "",
   globalText: "",
   defaultsRevision: "",
@@ -64,6 +97,9 @@ export const Model = S.Struct({
     (typeof fields)[number],
     typeof S.String
   >),
+  cloudPlan: S.NullOr(CloudPlan),
+  remotePlan: S.NullOr(RemotePlan),
+  trail: S.Array(S.Number),
   edits: S.Array(
     S.Struct({
       id: S.String,
@@ -87,12 +123,17 @@ export const Model = S.Struct({
 export type Model = typeof Model.Type;
 export const initial: Model = {
   ...values,
+  cloudPlan: null,
+  remotePlan: null,
   drafts: {},
   keys: bindings(),
+  trail: [],
   edits: [],
   globalMode: "off",
   globalEnabled: false,
   data: {
+    starter: null,
+    environments: [],
     projects: [],
     runs: [],
     database: "",
@@ -119,24 +160,39 @@ export const initial: Model = {
 export const Msg = UiSchema.TaggedEnum({
   Set: { key: S.Literals(fields), value: S.String },
   Provider: { provider: Provider },
+  Target: { id: S.String },
+  Workflow: { value: S.String },
+  Configure: { id: S.String },
   Live: { state: State },
   Lost: {},
   Toggle: { key: S.Literals(["side", "panel"]) },
   Native: { id: S.String, terminal: S.Boolean },
   Filter: { project: S.String, filter: S.String },
   Edit: {},
+  EditLocal: {},
+  EditGlobal: {},
+  OpenProposal: { proposal: Proposal },
+  Design: { scope: DesignScope },
+  Trace: { trail: S.Array(S.Number) },
+  Insert: { from: S.String },
   Shortcut: { command: S.String },
   Key: { chord: S.String },
   ResetKeys: {},
   Mode: { mode: Mode },
   ToggleInstructions: {},
-  ChangeSource: { source: S.String },
+  ChangeSource: { source: S.String, stage: S.optionalKey(S.String) },
   ResetSource: {},
   Select: { id: S.String },
-  New: { id: S.String },
+  New: { id: S.String, github: S.optionalKey(S.Boolean) },
   Submit: {},
   Send: { action: Action },
-  Done: { action: Action, id: S.String, defaults: Defaults },
+  Done: {
+    action: Action,
+    id: S.String,
+    defaults: Defaults,
+    plan: S.NullOr(CloudPlan),
+    remotePlan: S.NullOr(RemotePlan),
+  },
   Error: { message: S.String },
   Close: {},
 });
@@ -263,6 +319,8 @@ export class Request extends Command.Service<Request>()("FactoryCode.action", {
             action,
             id: reply.id,
             defaults: reply.state.defaults,
+            plan: reply.plan ?? null,
+            remotePlan: reply.remotePlan ?? null,
           });
         },
         catch: (e) =>
@@ -277,17 +335,20 @@ export const projectOf = (m: Model) =>
   m.data.projects.find((p) => p.id === (selected(m)?.project || m.project)) ??
   m.data.projects[0];
 export function studioTarget(m: Model) {
-  if (m.section === "Global Studio") {
-    const d = m.data.defaults;
-    return {
-      id: "global",
-      name: "Global defaults",
-      factory: d.factory,
-      revision: d.factoryRevision,
-    };
-  }
-  const p = projectOf(m);
-  return { ...p, revision: p.factoryRevision ?? p.revision };
+  const p = projectOf(m),
+    d = m.data.defaults;
+  const global = m.section === "Global Studio";
+  const factory = global ? d.factory : p.inherited ? p.localFactory : p.factory;
+  return {
+    id: global ? "global" : p.id,
+    name: global ? "Global defaults" : p.name,
+    factory: factory ?? m.data.starter,
+    revision: !factory
+      ? "new"
+      : global
+        ? d.factoryRevision
+        : (p.factoryRevision ?? p.revision),
+  };
 }
 export function defaultsForm(d: typeof Defaults.Type) {
   return {
@@ -306,6 +367,9 @@ export function choose(m: Model, id: string, newProject = m.project) {
   const pending = drafts[id || "new/" + newProject];
   return {
     ...m,
+    runner: "local",
+    cloudPlan: null,
+    remotePlan: null,
     thread: id,
     expanded: "",
     codeIndex: "",
@@ -328,11 +392,7 @@ export function fresh(m: Model, id: string): Model {
   return {
     ...choose(m, "", id || p?.id || ""),
     project: id || p?.id || "",
-    provider: p?.factory
-      ? "factory"
-      : m.data.providers.includes("codex")
-        ? "codex"
-        : "claude-code",
+    ...modeFor(m, !!p && localFactoryReady(p)),
     model: "",
     filter: "Threads",
   };
@@ -376,5 +436,35 @@ export class Native extends Command.Service<Native>()("FactoryCode.native", {
           Msg.Error({ message: e instanceof Error ? e.message : String(e) }),
       }).pipe(Effect.catch((msg) => Effect.succeed(msg))),
     ),
+  );
+}
+
+export function modeFor(
+  m: Model,
+  factory: boolean,
+  providers: readonly string[] = m.data.providers,
+): Pick<Model, "workflow" | "provider" | "model"> {
+  return {
+    workflow: factory ? "factory" : "direct",
+    provider: factory
+      ? "factory"
+      : providers.includes("codex") || !providers.length
+        ? "codex"
+        : "claude-code",
+    model: "",
+  };
+}
+export const githubAvailable = (p: ReturnType<typeof projectOf>) =>
+  !!p.actionsRepo && permitted(projectFactory(p), "github");
+export function environmentOf(m: Model) {
+  return m.data.environments.find((e) => e.id === m.runner);
+}
+export function usesDirect(m: Model) {
+  const p = projectOf(m);
+  return (
+    !m.thread &&
+    m.runner !== "github" &&
+    (m.workflow === "direct" ||
+      (m.runner === "local" ? !localFactoryReady(p) : !projectFactory(p)))
   );
 }

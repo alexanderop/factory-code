@@ -5,6 +5,14 @@ import { defaultHome } from "./store.ts";
 import { listener } from "./http.ts";
 import { Engine } from "./engine.ts";
 
+// Keep runner credentials out of child processes and the renderer.
+const tokens = new Map<string, string>();
+for (const [key, value] of Object.entries(process.env)) {
+  if (key.startsWith("FACTORY_CODE_TOKEN_") && value) {
+    tokens.set(key, value);
+    delete process.env[key];
+  }
+}
 process.env.FACTORY_CODE_PORT ??= process.env.FOUNDRY_PORT || "4547";
 const serve = Effect.gen(function* () {
   const port = yield* Config.Int("FACTORY_CODE_PORT").pipe(
@@ -54,5 +62,5 @@ const home = resolve(
     defaultHome(homedir()),
 );
 await Effect.runPromise(
-  Effect.scoped(serve.pipe(Effect.provide(Engine.layer(home)))),
+  Effect.scoped(serve.pipe(Effect.provide(Engine.layer(home, tokens)))),
 );

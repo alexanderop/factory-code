@@ -1,3 +1,7 @@
+import { setupSuggestion } from "./setup.ts";
+import { runPicker } from "./environments.ts";
+import { usesDirect, environmentOf, githubAvailable } from "./model.ts";
+import { cloudCard } from "./cloud.ts";
 import { preview } from "./extras.ts";
 import { visibleRuns, formatKey } from "./shortcuts.ts";
 import { studio } from "./studio.ts";
@@ -12,6 +16,7 @@ import {
   type Model,
 } from "./model.ts";
 import {
+  projectFactory,
   type Run,
   Provider,
   providerName,
@@ -182,7 +187,47 @@ function transcript(h: H, m: Model, r: Run) {
   const lastResult = r.entries.findLastIndex((e) => e.kind === "result");
   const lastGate = r.entries.findLastIndex((e) => e.kind === "gate");
   const events = r.entries.map((e, i) => {
+    if (e.proposal) {
+      const proposal = e.proposal;
+      return h.article
+        .key(String(i))
+        .class("proposal")
+        .children(
+          h.div
+            .class("line")
+            .children(
+              icon("Workflow"),
+              h.strong(
+                (proposal.scope === "global" ? "Global" : "Project") +
+                  " factory proposal",
+              ),
+              h.small(proposal.revision === "new" ? "Create" : "Update"),
+            ),
+          h.p(proposal.summary),
+          button(
+            "Open proposal in Studio",
+            Msg.OpenProposal({ proposal }),
+            "Pencil",
+            "btn",
+          ),
+        );
+    }
     if (e.card) return preview(h, m, r, i, e.card);
+    if (e.kind === "route" && e.decision) {
+      const choice = e.decision;
+      return h.button
+        .key(String(i))
+        .class("decision-event")
+        .attr("title", "View blueprint")
+        .on("click", set("section", "Blueprint"))
+        .children(
+          icon("GitBranch", 15),
+          h.strong(e.stage || "Start"),
+          icon("ArrowRight", 13),
+          h.strong(choice.to),
+          h.span("Route " + (choice.index + 1) + " · " + choice.when),
+        );
+    }
     if (e.kind === "request")
       return h.div
         .key(String(i))
@@ -292,8 +337,36 @@ function transcript(h: H, m: Model, r: Run) {
     .key(r.id)
     .children(
       h.div.class("stream").children(
+        r.design &&
+          h.div
+            .class("design-note line")
+            .children(
+              icon("Workflow", 14),
+              r.design === "global"
+                ? "Designing the global factory"
+                : "Designing a project factory",
+              h.small("Review before saving"),
+            ),
+        r.remote &&
+          h.div
+            .class("remote-line line")
+            .children(
+              icon("Server"),
+              h.strong(r.remote.name),
+              " · " + r.remote.project,
+              r.remote.notice && h.span(r.remote.notice),
+              button(
+                "Refresh status",
+                send({ _tag: "RefreshRunner", id: r.id }),
+                "RefreshCw",
+                "plain",
+                m.busy || !m.online,
+              ),
+            ),
         events,
-        r.status === "completed" &&
+        r.cloud && cloudCard(h, m, r),
+        !r.cloud &&
+          r.status === "completed" &&
           h.div
             .class("endline line")
             .children(icon("CircleCheck", 15), "Run completed"),
@@ -383,20 +456,41 @@ function changes(h: H, r: Run) {
 function draft(h: H, m: Model) {
   const p = projectOf(m);
   const { button, icon } = ui(h);
+  const cloud = m.runner === "github";
+  const env = environmentOf(m),
+    direct = usesDirect(m);
   return h.div.class("welcome scroll").children(
     h.div.class("welcome-body").children(
       h.img.attrs({ src: "/mark.svg", alt: "" }),
-      h.h2("What should we work on?"),
+      h.h2(
+        cloud
+          ? "Run on GitHub Actions"
+          : env
+            ? "Run on " + env.name
+            : "What should we work on?",
+      ),
       h.p
         .class("muted")
         .children(
-          p.factory
-            ? "New runs follow the " +
-                p.factory.name +
-                (p.inherited ? " global blueprint." : " blueprint.")
-            : "This repository opens in direct agent mode.",
+          cloud
+            ? projectFactory(p)?.dispatch
+              ? "Send a task to the published workflow. Review the request before starting."
+              : "Describe a task to create an issue or enter an existing issue number like #123. Review the request before GitHub applies factory:go."
+            : env
+              ? direct
+                ? "A direct agent will use the remote checkout without running factory stages."
+                : "Review the remote checkout before sending your request."
+              : direct && p.factory
+                ? "Work directly with an agent in a new local worktree."
+                : p.factory
+                  ? "New runs follow the " +
+                    p.factory.name +
+                    (p.inherited ? " global blueprint." : " blueprint.")
+                  : "This repository opens in direct agent mode.",
         ),
-      p.instructionSource &&
+      !cloud &&
+        !env &&
+        p.instructionSource &&
         button(
           p.instructionSource + " CLAUDE.md",
           set("modal", "Workspace"),
@@ -414,12 +508,71 @@ function draft(h: H, m: Model) {
         ),
         button("Add project", set("modal", "Add project"), "Plus", "btn"),
       ),
-      (p.problem || p.factory?.warning) &&
+      h.div
+        .class("choices factory-actions")
+        .children(
+          button(
+            (p.inherited ? p.localFactory : p.factory)
+              ? "Edit project factory"
+              : "Create project factory",
+            Msg.EditLocal(),
+            "Workflow",
+            "plain",
+          ),
+          button(
+            "Design with agent",
+            Msg.Design({ scope: "project" }),
+            "MessageSquare",
+            "plain",
+          ),
+        ),
+      !cloud &&
+        !env &&
+        p.factoryProblem &&
+        !p.inherited &&
+        h.div
+          .class("direct-info")
+          .children(
+            "The project factory could not load. Direct agent is available. ",
+            button(
+              "View requirements",
+              set("modal", "Run on"),
+              "CircleAlert",
+              "plain",
+            ),
+          ),
+      !cloud &&
+        !env &&
+        direct &&
+        p.factory &&
+        h.div
+          .class("direct-info")
+          .children(
+            "Direct agent skips factory stages and gates. ",
+            githubAvailable(p) &&
+              button(
+                "Use GitHub Actions",
+                Msg.Target({ id: "github" }),
+                "Cloud",
+                "plain",
+              ),
+            p.factory.warning &&
+              button(
+                "View requirements",
+                set("modal", "Run on"),
+                "CircleAlert",
+                "plain",
+              ),
+          ),
+      !cloud &&
+        !env &&
+        p.problem &&
+        !p.factoryProblem &&
         h.div
           .class("problem")
           .children(
             icon("CircleAlert"),
-            h.p([p.problem, p.factory?.warning].filter(Boolean).join(" ")),
+            h.p(p.problem),
             button(
               "Refresh",
               send({ _tag: "Refresh", id: p.id }),
@@ -428,6 +581,8 @@ function draft(h: H, m: Model) {
             ),
           ),
       p.example &&
+        !env &&
+        !cloud &&
         h.button
           .class("example")
           .disabled(m.busy)
@@ -459,9 +614,35 @@ function composer(h: H, m: Model, r: Run | undefined) {
   const p = projectOf(m);
   const waiting = r?.status === "waiting",
     running = r?.status === "running";
-  const locked = r?.provider === "example" && !waiting && !running;
+  const locked =
+    (r?.provider === "example" || !!r?.remote) && !waiting && !running;
   const provider = r?.provider ?? m.provider;
-  const blocked = !r && (!!p.problem || !!p.factory?.warning);
+  if (r?.cloud)
+    return h.div
+      .class("bottom")
+      .children(
+        h.div
+          .class("stream")
+          .children(
+            h.div
+              .class("demo-end apart")
+              .children(
+                h.span("GitHub Actions · " + r.cloud.phase),
+                button("New thread", Msg.New({ id: p.id }), "Plus", "btn"),
+              ),
+          ),
+      );
+  const github = !r && m.runner === "github",
+    env = !r ? environmentOf(m) : undefined;
+  const cloud = !r && m.runner !== "local";
+  const skill = !r && !cloud && setupSuggestion(m.draft);
+  const blocked =
+    !r &&
+    (github
+      ? !githubAvailable(p)
+      : cloud
+        ? !env
+        : !!p.problem && !p.factoryProblem);
   const workflow = r?.factory ?? p.factory;
   if (locked)
     return h.div
@@ -473,7 +654,9 @@ function composer(h: H, m: Model, r: Run | undefined) {
             h.div
               .class("demo-end apart")
               .children(
-                h.span("Local demo · " + statusLabel(r)),
+                h.span(
+                  (r.remote?.name ?? "Local demo") + " · " + statusLabel(r),
+                ),
                 button("New thread", Msg.New({ id: p.id }), "Plus", "btn"),
               ),
           ),
@@ -481,21 +664,38 @@ function composer(h: H, m: Model, r: Run | undefined) {
   return h.div.class("bottom").children(
     h.div.class("stream").children(
       h.div.class("composer").children(
+        !r && runPicker(h, m),
+        skill &&
+          h.button
+            .class("skill-suggestion")
+            .disabled(m.busy || blocked)
+            .on("click", Msg.Design({ scope: "project" }))
+            .children(
+              icon("Workflow", 15),
+              h.strong(skill),
+              h.span("Design a local factory for this project"),
+            ),
         h.textarea
           .key(r?.id ?? "new")
           .onMount(focus({}))
           .attrs({
             rows: "2",
-            placeholder: waiting
-              ? "Add a note to your decision…"
-              : running
-                ? "Agent is working…"
-                : r
-                  ? "Send a follow-up…"
-                  : "Describe a task…",
+            placeholder: github
+              ? projectFactory(p)?.dispatch
+                ? "Describe a task for the workflow…"
+                : "Describe a new GitHub issue or enter #123…"
+              : waiting
+                ? "Add a note to your decision…"
+                : running
+                  ? "Agent is working…"
+                  : r
+                    ? "Send a follow-up…"
+                    : !cloud && !(p.inherited ? p.localFactory : p.factory)
+                      ? "Describe a task or try “Set up a local factory that runs tests before review”"
+                      : "Describe a task…",
             "aria-label": waiting ? "Approval note" : "Message",
           })
-          .disabled(running || blocked)
+          .disabled(running || blocked || (cloud && m.busy))
           .value(waiting ? m.note : m.draft)
           .on("input", (e) => set(waiting ? "note" : "draft", e.value))
           .on(
@@ -507,37 +707,57 @@ function composer(h: H, m: Model, r: Run | undefined) {
             { preventDefault: true },
           ),
         h.div.class("toolbar").children(
-          workflow?.path &&
+          !!r &&
+            workflow?.path &&
             button(
               workflow.name,
               set("section", "Blueprint"),
               "Workflow",
               "plain factory-link",
             ),
+          github &&
+            h.span
+              .class("line")
+              .children(
+                icon("GitBranch", 14),
+                m.busy
+                  ? "Checking GitHub…"
+                  : (projectFactory(p)?.dispatch?.workflow ?? "factory:go") +
+                      " · Default branch",
+              ),
           h.span.class("tool-spacer"),
-          icon(provider === "example" ? "Box" : "Terminal", 15),
-          r
-            ? h.span(providerName(provider))
-            : h.select
-                .attr("aria-label", "Provider")
-                .value(m.provider)
-                .on("change", (e) =>
-                  Msg.Provider({
-                    provider: Provider.make(e.value as Provider),
-                  }),
-                )
-                .children(
-                  (p.factory
-                    ? ["factory", "codex", "claude-code"]
-                    : ["codex", "claude-code"]
-                  ).map((name) =>
-                    h.option
-                      .attr("value", name)
-                      .selected(m.provider === name)
-                      .children(providerName(name)),
+          !github && icon(provider === "example" ? "Box" : "Terminal", 15),
+          github
+            ? false
+            : r
+              ? h.span(providerName(provider))
+              : h.select
+                  .attr("aria-label", "Provider")
+                  .disabled(m.busy)
+                  .value(m.provider)
+                  .on("change", (e) =>
+                    Msg.Provider({
+                      provider: Provider.make(e.value as Provider),
+                    }),
+                  )
+                  .children(
+                    (!usesDirect(m)
+                      ? ["factory", "codex", "claude-code"]
+                      : ["codex", "claude-code"]
+                    ).map((name) =>
+                      h.option
+                        .attr("value", name)
+                        .disabled(
+                          !!env &&
+                            name !== "factory" &&
+                            !env.capabilities[p.id]?.agents.includes(name),
+                        )
+                        .selected(m.provider === name)
+                        .children(providerName(name)),
+                    ),
                   ),
-                ),
-          !r &&
+          !github &&
+            !r &&
             provider !== "factory" &&
             input("model", "Default model", m.model),
 
@@ -551,10 +771,14 @@ function composer(h: H, m: Model, r: Run | undefined) {
             : waiting
               ? h.small.class("note-hint").children("Optional")
               : button(
-                  "Send request",
+                  github
+                    ? "Review cloud run"
+                    : env
+                      ? "Review remote run"
+                      : "Send request",
                   Msg.Submit(),
-                  "ArrowUp",
-                  "icon-only send",
+                  cloud ? "ArrowUpRight" : "ArrowUp",
+                  cloud ? "btn primary" : "icon-only send",
                   blocked || !m.online || m.busy || !m.draft.trim(),
                 ),
         ),
@@ -563,7 +787,7 @@ function composer(h: H, m: Model, r: Run | undefined) {
         .class("under")
         .children(
           button(
-            r?.branch ?? p.branch,
+            github ? (p.actionsRepo ?? p.name) : (r?.branch ?? p.branch),
             set("modal", "Workspace"),
             "GitBranch",
             "plain",
@@ -571,8 +795,12 @@ function composer(h: H, m: Model, r: Run | undefined) {
           h.span
             .class("line")
             .children(
-              icon("Monitor", 13),
-              r ? "Local worktree" : "New worktree",
+              icon(cloud || r?.remote ? "Cloud" : "Monitor", 13),
+              github
+                ? "GitHub Actions"
+                : (r?.remote?.name ??
+                    env?.name ??
+                    (r ? "Local worktree" : "Local")),
             ),
         ),
     ),
@@ -595,7 +823,8 @@ export function view(h: H, m: Model) {
   const editing =
     (m.section === "Studio" || m.section === "Global Studio") &&
     !!target.factory;
-  const show = m.panel && !!f?.path && !full && !editing;
+  const remote = !!r?.cloud || (!r && (m.runner !== "local" || usesDirect(m)));
+  const show = !remote && m.panel && !!f?.path && !full && !editing;
   const count = r ? diffFiles(r).length : 0;
   return h.div.class("shell", m.side && "with-side").children(
     m.side && sidebar(h, m),
@@ -655,6 +884,7 @@ export function view(h: H, m: Model) {
                   ),
                 !editing &&
                   r &&
+                  !r.cloud &&
                   button(
                     "Changes" + (count ? " (" + count + ")" : ""),
                     set("section", "Changes"),
@@ -676,15 +906,20 @@ export function view(h: H, m: Model) {
                     "Users",
                     "icon-only",
                   ),
-                p.factory &&
-                  !editing &&
+                !editing &&
                   button(
-                    p.inherited ? "Edit global factory" : "Edit factory",
+                    p.inherited
+                      ? "Edit global factory"
+                      : p.factory
+                        ? "Edit factory"
+                        : "Open project factory editor",
                     Msg.Edit(),
                     "Pencil",
                     "icon-only",
                   ),
-                window.factoryCodeDesktop?.mac &&
+                !r?.remote &&
+                  !r?.cloud &&
+                  window.factoryCodeDesktop?.mac &&
                   button(
                     "Open Terminal",
                     Msg.Native({ id: r?.id ?? p.id, terminal: true }),
@@ -692,6 +927,7 @@ export function view(h: H, m: Model) {
                     "icon-only",
                   ),
                 r &&
+                  !r.remote &&
                   !editing &&
                   button(
                     "Add HTML",
@@ -713,7 +949,7 @@ export function view(h: H, m: Model) {
                     Msg.Toggle({ key: "panel" }),
                     "PanelRight",
                     "icon-only" + (show ? " selected" : ""),
-                    !!full || editing,
+                    !!full || editing || remote,
                   ),
               ),
           ),

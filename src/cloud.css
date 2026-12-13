@@ -1,0 +1,104 @@
+.github-link,
+.cloud-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cloud-tag {
+  color: #b0c9ff;
+  background: #172b4e;
+}
+.cloud-tag {
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.cloud-tag.completed {
+  background: #103329;
+  color: #87dfc2;
+}
+.cloud-tag.failed,
+.cloud-tag.interrupted {
+  background: #402322;
+  color: #ffa79c;
+}
+.cloud-card,
+.issue-preview {
+  padding: 16px;
+  border: 1px solid #2c3545;
+  background: #0d121b;
+  border-radius: 12px;
+  margin: 16px 0;
+}
+.cloud-card p {
+  margin: 14px 0;
+  white-space: pre-wrap;
+}
+.cloud-card small {
+  display: block;
+  margin-top: 12px;
+}
+.cloud-card .cloud-meta {
+  margin-top: 5px;
+}
+.cloud-links {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.github-link {
+  font-size: 13px;
+  text-decoration: none;
+  color: #a2c2ff;
+  gap: 3px;
+}
+.github-link:hover {
+  text-decoration: underline;
+}
+.cloud-links button {
+  margin-left: auto;
+  font-size: 12px;
+}
+.issue-preview {
+  max-height: 210px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.cloud-confirm .notice {
+  color: #f4c38e;
+  font-size: 13px;
+}
+.cloud-confirm .line {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+.cloud-confirm .actions {
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.cloud-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: #101b30;
+  color: #b1c9ff;
+  padding-block: 6px;
+}
+.cloud-option .plain {
+  margin-left: auto;
+  color: #c4d7ff;
+  font-size: 12px;
+  border: 1px solid #354768;
+}
+@media (max-width: 500px) {
+  .toolbar:has(.primary) {
+    flex-wrap: wrap;
+  }
+  .toolbar:has(.primary) .primary {
+    margin-left: auto;
+  }
+}

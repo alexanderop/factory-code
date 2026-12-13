@@ -1,7 +1,23 @@
-import { isMap, isScalar, parseDocument } from "yaml";
+import { routePreview } from "./routes.ts";
+import { canvas } from "./canvas.ts";
+import {
+  updateRoutes,
+  nodePath,
+  routes,
+  spliceStage,
+  removeStage,
+} from "./routing.ts";
+import { isSeq, isMap, isScalar, parseDocument } from "yaml";
 import { Msg, set, send, type Model } from "./model.ts";
-import { label, type Project, type Factory } from "./contracts.ts";
-import { ui, stageIcon, type H } from "./ui.ts";
+import {
+  label,
+  permitted,
+  providerName,
+  type Project,
+  type Factory,
+} from "./contracts.ts";
+import { yamlEditor } from "./yaml/mount.ts";
+import { ui, focus, type H } from "./ui.ts";
 
 function review(h: H, base: string, next: string) {
   const a = base.split("\n"),
@@ -28,9 +44,14 @@ function review(h: H, base: string, next: string) {
   );
 }
 
-function editor(h: H, m: Model, f: Factory, source: string) {
+function editor(
+  h: H,
+  m: Model,
+  f: Factory,
+  source: string,
+  doc: ReturnType<typeof parseDocument>,
+) {
   const { icon, button } = ui(h);
-  const doc = parseDocument(source, { uniqueKeys: true });
   const stages = doc.getIn(["blueprint", "stages"], true);
   if (doc.errors.length || !isMap(stages) || !stages.items.length)
     return h.div
@@ -43,161 +64,418 @@ function editor(h: H, m: Model, f: Factory, source: string) {
         button("Edit YAML", set("studioTab", "YAML"), "FileCode2"),
       );
   const ids = stages.items.map(({ key }) => String(key));
-  const id = ids.includes(m.editStage) ? m.editStage : ids[0];
-  const path = ["blueprint", "stages", id];
-  const get = (...keys: string[]) =>
-    String(doc.getIn([...path, ...keys]) ?? "");
-  const title = (key: string) =>
-    String(
-      doc.getIn(["blueprint", "stages", key, "displayName"]) || label(key),
-    );
-  const file = get("prompt", "file");
+  const id =
+    m.editStage === "start" || ids.includes(m.editStage) ? m.editStage : ids[0];
+  const start = id === "start",
+    path = nodePath(id);
+  const val = (at: (string | number)[]) => String(doc.getIn(at) ?? "");
+  const title = (k: string) => val([...nodePath(k), "displayName"]) || label(k);
+  const file = val([...path, "prompt", "file"]);
   const gates = doc.getIn([...path, "gates"], true);
   const gate =
     isMap(gates) && gates.items.length ? String(gates.items[0].key) : "";
-  function change(keys: string[], value: string) {
-    const node = doc.getIn([...path, ...keys], true);
+  function modify(at: (string | number)[], value: unknown) {
+    try {
+      const out = doc.clone();
+      if (value === undefined) out.deleteIn(at);
+      else out.setIn(at, out.createNode(value));
+      return Msg.ChangeSource({ source: out.toString({ lineWidth: 0 }) });
+    } catch {
+      return Msg.Error({ message: "Edit this field directly in YAML." });
+    }
+  }
+  function change(at: (string | number)[], value: string) {
+    const node = doc.getIn(at, true);
+    if (node === undefined) return modify(at, value);
     if (!isScalar(node) || !node.range || node.anchor || node.tag)
       return Msg.Error({ message: "Edit this field directly in YAML." });
-    const [start, end] = node.range;
-    const newline = source.slice(start, end).endsWith("\n") ? "\n" : "";
+    const [a, b] = node.range;
     return Msg.ChangeSource({
       source:
-        source.slice(0, start) +
+        source.slice(0, a) +
         JSON.stringify(value) +
-        newline +
-        source.slice(end),
+        (source.slice(a, b).endsWith("\n") ? "\n" : "") +
+        source.slice(b),
     });
   }
-  function toggle() {
-    const output = doc.clone();
-    const key = [...path, "gates"];
-    if (gate) output.deleteIn(key);
-    else
-      output.setIn(
-        key,
-        output.createNode({
-          approval: {
-            prompt: "Continue after " + title(id) + "?",
-            outputs: "Approve to continue or reject to stop.",
-          },
-        }),
-      );
-    return Msg.ChangeSource({ source: output.toString({ lineWidth: 0 }) });
+  function field(name: string, at: (string | number)[], placeholder = "") {
+    return h.label.class("field").children(
+      name,
+      h.input
+        .attrs({ "aria-label": name, placeholder })
+        .value(val(at))
+        .disabled(m.busy)
+        .on("input", (e) => change(at, e.value)),
+    );
   }
-  const next = doc.getIn([...path, "to"], true);
-  return h.div.class("studio-grid").children(
-    h.div.class("stage-rail scroll").children(
-      h.div.class("caption").children("Stages", h.small(String(ids.length))),
-      ids.map((key) =>
-        h.button
-          .key(key)
-          .class("stage-item", key === id && "selected")
-          .attr("aria-pressed", key === id ? "true" : "false")
-          .on("click", set("editStage", key))
-          .children(
-            icon(stageIcon(key), 16),
-            h.span.class("truncate").children(title(key)),
-            doc.hasIn(["blueprint", "stages", key, "gates"]) &&
-              icon("ShieldCheck", 14),
+  function select(
+    name: string,
+    at: (string | number)[],
+    options: string[],
+    display: (v: string) => string,
+  ) {
+    return h.label.class("field").children(
+      name,
+      h.select
+        .attr("aria-label", name)
+        .value(val(at))
+        .disabled(m.busy)
+        .on("change", (e) => change(at, e.value))
+        .children(
+          options.map((key) =>
+            h.option
+              .attr("value", key)
+              .selected(val(at) === key)
+              .children(display(key)),
           ),
-      ),
-    ),
-    h.div.class("studio-body scroll").children(
-      h.div.class("form-block").children(
-        h.div.class("apart").children(h.h2(title(id)), h.code("stages." + id)),
-        h.label.class("field").children(
-          "Assigned worker",
-          h.select
-            .attr("aria-label", "Assigned worker")
-            .value(get("worker"))
-            .disabled(m.busy)
-            .on("change", (e) => change(["worker"], e.value))
-            .children(
-              f.workers.map((w) =>
-                h.option
-                  .attr("value", w.id)
-                  .selected(w.id === get("worker"))
-                  .children(w.id + " · " + w.role),
-              ),
+        ),
+    );
+  }
+  const route = routes(doc, id);
+  const at = [...path, "to"];
+  const ordered = isSeq(doc.getIn(at, true));
+  const points = ["start", ...ids].flatMap((k) => routes(doc, k));
+  const insertion = points.find((e) => e.from + ":" + e.index === m.insertFrom);
+  const text = (k: string) =>
+    k === "end" || k === "start" ? label(k) : title(k);
+  function insert() {
+    if (!insertion) return Msg.Error({ message: "Select a connection." });
+    try {
+      const assigned =
+        val([...nodePath(insertion.from), "worker"]) ||
+        f.workers.find((w) => w.role !== "foreman")?.id ||
+        f.workers[0].id;
+      return Msg.ChangeSource(
+        spliceStage(doc, ids, insertion, m.insertName, assigned),
+      );
+    } catch (e) {
+      return Msg.Error({ message: String(e) });
+    }
+  }
+  function remove() {
+    try {
+      return Msg.ChangeSource(removeStage(doc, ids, id));
+    } catch (e) {
+      return Msg.Error({ message: String(e) });
+    }
+  }
+  function routeAction(
+    name: string,
+    action: Parameters<typeof updateRoutes>[2],
+    index: number,
+    glyph: Parameters<typeof icon>[0],
+    disabled = false,
+  ) {
+    return h.button
+      .class(action === "add" || action === "always" ? "plain" : "icon-only")
+      .attrs({ "aria-label": name, title: name })
+      .disabled(m.busy || disabled)
+      .on("click", () => {
+        try {
+          return Msg.ChangeSource({
+            source: updateRoutes(
+              doc,
+              id,
+              action,
+              index,
+              start ? ids[0] : "end",
             ),
-        ),
-        h.label.class("field").children(
-          "Stage prompt",
-          file
-            ? h.div
-                .class("file-prompt")
+          });
+        } catch {
+          return Msg.Error({ message: "Edit these routes in YAML." });
+        }
+      })
+      .children(
+        icon(glyph, 14),
+        (action === "add" || action === "always") && name,
+      );
+  }
+  const routeLabel = (key: string) =>
+    key === "end" ? "End" : title(key) + " · " + key;
+  const harness = ["workerDefaults", "harness"];
+  return h.div.class("studio-grid").children(
+    canvas(h, m, doc, ids, id, title),
+    h.div
+      .class("studio-body scroll")
+      .key(insertion ? "insert" : id)
+      .children(
+        insertion
+          ? h.div.class("form-block").children(
+              h.div
+                .class("apart")
                 .children(
-                  h.code(file),
-                  h.p(f.steps.find((s) => s.id === id)?.prompt ?? ""),
-                  h.small("Edit this Markdown file in the factory folder."),
-                )
-            : h.textarea
-                .attrs({ rows: "5", "aria-label": "Stage prompt" })
-                .value(get("prompt"))
-                .disabled(m.busy)
-                .on("input", (e) => change(["prompt"], e.value)),
-        ),
-        h.div.class("gate-control apart").children(
-          h.span
-            .class("line")
-            .children(icon("ShieldCheck"), "Require human approval"),
-          h.button
-            .class("switch", !!gate && "on")
-            .attrs({
-              role: "switch",
-              "aria-label": "Require human approval",
-              "aria-checked": gate ? "true" : "false",
-            })
-            .disabled(m.busy || (isMap(gates) && gates.items.length > 1))
-            .on("click", () => toggle())
-            .children(h.i.class("knob")),
-        ),
-        gate &&
-          h.label.class("field").children(
-            "Approval question",
-            h.input
-              .attr("aria-label", "Approval question")
-              .value(get("gates", gate, "prompt"))
-              .disabled(m.busy)
-              .on("input", (e) => change(["gates", gate, "prompt"], e.value)),
-          ),
-        isScalar(next)
-          ? h.label.class("field").children(
-              "Next stage",
-              h.select
-                .attr("aria-label", "Next stage")
-                .value(get("to"))
-                .disabled(m.busy)
-                .on("change", (e) => change(["to"], e.value))
-                .children(
-                  [...ids, "end"].map((key) =>
-                    h.option
-                      .attr("value", key)
-                      .selected(key === get("to"))
-                      .children(key === "end" ? "End" : title(key)),
+                  h.h2("Insert stage"),
+                  button(
+                    "Cancel insertion",
+                    Msg.Insert({ from: "" }),
+                    "X",
+                    "icon-only",
                   ),
                 ),
+              h.p
+                .class("line")
+                .children(
+                  text(insertion.from),
+                  icon("ChevronRight", 14),
+                  text(insertion.to),
+                ),
+              insertion.when && h.p.class("muted").children(insertion.when),
+              h.label.class("field").children(
+                "Stage name",
+                h.input
+                  .attrs({
+                    "aria-label": "Stage name",
+                    placeholder: "Regression tests",
+                  })
+                  .onMount(focus({}))
+                  .value(m.insertName)
+                  .on("input", (e) => set("insertName", e.value))
+                  .on("keydown", (e) =>
+                    e.key === "Enter" ? insert() : undefined,
+                  ),
+              ),
+              button(
+                "Insert stage",
+                insert(),
+                "Plus",
+                "btn primary",
+                !m.insertName.trim() || m.busy,
+              ),
             )
-          : button(
-              "Edit conditional routes in YAML",
-              set("studioTab", "YAML"),
-              "GitBranch",
-              "plain",
-            ),
-        h.div
-          .class("studio-foot")
-          .children(
-            "Open Factory Spec 0.1 · ",
-            button(
-              "Edit all fields",
-              set("studioTab", "YAML"),
-              "FileCode2",
-              "plain",
-            ),
-          ),
+          : h.div
+              .class("form-block")
+              .key(id)
+              .children(
+                h.div
+                  .class("apart inspector-title")
+                  .children(
+                    h.h2(start ? "Start" : title(id)),
+                    h.code(start ? "blueprint.start" : "stages." + id),
+                  ),
+                start
+                  ? h.div(
+                      field("Factory name", ["name"]),
+                      select(
+                        "Default harness",
+                        [...harness, "type"],
+                        ["codex", "claude-code"],
+                        providerName,
+                      ),
+                      field(
+                        "Default model",
+                        [...harness, "model"],
+                        "CLI default",
+                      ),
+                      h.p
+                        .class("muted")
+                        .children(
+                          "Workers can override these defaults in their worker.md files.",
+                        ),
+                    )
+                  : h.div(
+                      field("Stage label", [...path, "displayName"], label(id)),
+                      select(
+                        "Assigned worker",
+                        [...path, "worker"],
+                        f.workers.map((w) => w.id),
+                        (k) =>
+                          k + " · " + f.workers.find((w) => w.id === k)?.role,
+                      ),
+                      h.label.class("field").children(
+                        "Stage prompt",
+                        file
+                          ? h.div
+                              .class("file-prompt")
+                              .children(
+                                h.code(file),
+                                h.p(
+                                  f.steps.find((s) => s.id === id)?.prompt ??
+                                    "",
+                                ),
+                                h.small(
+                                  "Edit the linked Markdown in the factory folder.",
+                                ),
+                              )
+                          : h.textarea
+                              .attrs({
+                                rows: "4",
+                                "aria-label": "Stage prompt",
+                              })
+                              .value(val([...path, "prompt"]))
+                              .disabled(m.busy)
+                              .on("input", (e) =>
+                                change([...path, "prompt"], e.value),
+                              ),
+                      ),
+                      h.div.class("gate-control apart").children(
+                        h.span
+                          .class("line")
+                          .children(
+                            icon("ShieldCheck"),
+                            "Require human approval",
+                          ),
+                        h.button
+                          .class("switch", !!gate && "on")
+                          .attrs({
+                            role: "switch",
+                            "aria-label": "Require human approval",
+                            "aria-checked": String(!!gate),
+                          })
+                          .disabled(
+                            m.busy || (isMap(gates) && gates.items.length > 1),
+                          )
+                          .on("click", () =>
+                            modify(
+                              [...path, "gates"],
+                              gate
+                                ? undefined
+                                : {
+                                    approval: {
+                                      prompt:
+                                        "Continue after " + title(id) + "?",
+                                      outputs:
+                                        "Approve to continue or reject to stop.",
+                                    },
+                                  },
+                            ),
+                          )
+                          .children(h.i.class("knob")),
+                      ),
+                      gate &&
+                        field("Approval question", [
+                          ...path,
+                          "gates",
+                          gate,
+                          "prompt",
+                        ]),
+                    ),
+                h.div
+                  .class("rule-heading apart")
+                  .children(
+                    h.strong
+                      .class("line")
+                      .children(
+                        icon("GitBranch", 15),
+                        ordered ? "Ordered routes" : "Routing",
+                      ),
+                    button(
+                      "Preview routes",
+                      Msg.Trace({ trail: [] }),
+                      "Play",
+                      "plain",
+                    ),
+                  ),
+                ordered &&
+                  h.p
+                    .class("ordered-hint")
+                    .children(
+                      "The first match wins. Put specific conditions first.",
+                    ),
+                route.map((edge, i) =>
+                  h.div
+                    .class(ordered ? "route-edit" : "single-route")
+                    .children(
+                      ordered &&
+                        h.div
+                          .class("rule-bar")
+                          .children(
+                            h.span.class("route-index").children(String(i + 1)),
+                            h.strong(i === 0 ? "If" : "Else if"),
+                            h.div
+                              .class("right")
+                              .children(
+                                routeAction(
+                                  "Move route " + (i + 1) + " up",
+                                  "up",
+                                  i,
+                                  "ArrowUp",
+                                  i === 0,
+                                ),
+                                routeAction(
+                                  "Move route " + (i + 1) + " down",
+                                  "down",
+                                  i,
+                                  "ArrowDown",
+                                  i === route.length - 1,
+                                ),
+                                routeAction(
+                                  "Remove route " + (i + 1),
+                                  "remove",
+                                  i,
+                                  "Trash2",
+                                  route.length === 1,
+                                ),
+                              ),
+                          ),
+                      ordered &&
+                        field(
+                          "Condition " + (i + 1),
+                          [...at, i, "when"],
+                          "When should this route be taken?",
+                        ),
+                      select(
+                        ordered ? "Destination " + (i + 1) : "Next stage",
+                        edge.path,
+                        start ? ids : [...ids, "end"],
+                        routeLabel,
+                      ),
+                      ordered &&
+                        route.length === 1 &&
+                        routeAction(
+                          "Make unconditional",
+                          "always",
+                          i,
+                          "ArrowRight",
+                        ),
+                      ordered &&
+                        edge.when.trim().toLowerCase() === "otherwise" &&
+                        i < route.length - 1 &&
+                        h.p
+                          .class("ordered-hint")
+                          .children(
+                            "Move Otherwise to the end so later conditions can match.",
+                          ),
+                    ),
+                ),
+                h.div
+                  .class("inspector-tools")
+                  .children(
+                    button(
+                      "Add stage",
+                      Msg.Insert({ from: id + ":0" }),
+                      "Plus",
+                      "btn",
+                      m.busy || !route.length,
+                    ),
+                    routeAction("Add condition", "add", 0, "GitBranch"),
+                  ),
+                !start &&
+                  h.div
+                    .class("io-fields")
+                    .children(
+                      field(
+                        "Inputs",
+                        [...path, "inputs"],
+                        "What this stage needs",
+                      ),
+                      field(
+                        "Outputs",
+                        [...path, "outputs"],
+                        "What the next worker receives",
+                      ),
+                      button(
+                        "Remove stage",
+                        remove(),
+                        "Trash2",
+                        "plain danger",
+                        ids.length < 2 ||
+                          m.busy ||
+                          ordered ||
+                          route.length !== 1,
+                      ),
+                    ),
+              ),
       ),
-    ),
   );
 }
 
@@ -207,8 +485,24 @@ export function studio(
   p: Pick<Project, "id" | "factory" | "name" | "revision">,
 ) {
   const f = p.factory!;
-  const draft = m.edits.find((d) => d.id === p.id);
+  const creating = p.revision === "new";
+  const changed = m.edits.find((d) => d.id === p.id);
+  const draft =
+    changed ??
+    (creating
+      ? {
+          revision: "new",
+          original: "",
+          source: f.source.replace(
+            "name: Shared workflow",
+            "name: " + (p.id === "global" ? "Shared" : "Project") + " workflow",
+          ),
+        }
+      : undefined);
   const source = draft?.source ?? f.source;
+  const global = p.id === "global";
+  const doc = parseDocument(source, { uniqueKeys: true });
+  const name = String(doc.get("name") ?? f.name);
   const reviewMode = m.studioTab === "Review" && !!draft;
   const { icon, button } = ui(h);
   const act = send({
@@ -218,73 +512,170 @@ export function studio(
     revision: draft?.revision ?? p.revision,
     save: reviewMode,
   });
-  return h.div.class("studio").children(
-    h.div.class("studio-nav").children(
-      h.span.class("line").children(icon("Workflow"), h.strong(f.name)),
-      ["Stages", "YAML"].map((t) =>
-        button(
-          t,
-          set("studioTab", t),
-          undefined,
-          "plain" + (t === m.studioTab ? " selected" : ""),
-        ),
-      ),
-      h.div
-        .class("right")
-        .children(
-          draft &&
-            button("Reset", Msg.ResetSource(), undefined, "plain", m.busy),
+  return h.div
+    .key("studio-" + p.id)
+    .class("studio")
+    .children(
+      h.div.class("studio-nav").children(
+        h.button
+          .class("plain factory-settings")
+          .attrs({
+            "aria-label": "Factory settings",
+            title: "Factory name, harness and start routes",
+          })
+          .on("click", set("editStage", "start"))
+          .children(
+            icon("Settings2"),
+            h.strong.class("truncate").children(name),
+          ),
+        ["Stages", "Routes", "YAML"].map((t) =>
           button(
-            reviewMode ? "Save factory" : "Review changes",
-            act,
-            reviewMode ? "Check" : "FileDiff",
-            "btn primary",
-            !draft || m.busy || !m.online,
+            t,
+            set("studioTab", t),
+            undefined,
+            "plain" + (t === m.studioTab ? " selected" : ""),
           ),
         ),
-    ),
-    h.div
-      .class("source-path")
-      .children(
+        h.div
+          .class("right")
+          .children(
+            button(
+              "Design with agent",
+              Msg.Design({ scope: global ? "global" : "project" }),
+              "MessageSquare",
+              "plain agent-design",
+              m.busy,
+            ),
+            changed &&
+              button("Reset", Msg.ResetSource(), undefined, "plain", m.busy),
+            button(
+              reviewMode ? "Save factory" : "Review changes",
+              act,
+              reviewMode ? "Check" : "FileDiff",
+              "btn primary",
+              !draft || m.busy || !m.online,
+            ),
+          ),
+      ),
+      h.div.class("source-path").children(
+        h.div.class("scope-tabs").children(
+          h.button
+            .class("scope-label", !global && "active")
+            .attrs({
+              "aria-pressed": String(!global),
+              "aria-label": "Project factory",
+            })
+            .disabled(m.busy)
+            .on("click", Msg.EditLocal())
+            .children("Project"),
+          h.button
+            .class("scope-label", "global", global && "active")
+            .attrs({
+              "aria-pressed": String(global),
+              "aria-label": "Global factory",
+            })
+            .disabled(m.busy)
+            .on("click", Msg.EditGlobal())
+            .children("Global"),
+        ),
         icon("FileCode2", 14),
         h.code(f.path),
-        h.span(
-          (p.id === "global" ? "Global file" : "Project file") +
-            (draft ? " · Unsaved draft" : ""),
-        ),
+        button("Environments", set("modal", "Environments"), "Server", "plain"),
+        m.studioTab === "YAML" && doc.errors.length > 0
+          ? h.span
+              .class("yaml-problem truncate")
+              .attrs({ title: doc.errors[0].message, role: "status" })
+              .children(doc.errors[0].message.split("\n")[0])
+          : h.span(
+              creating ? "New factory" : draft ? "Unsaved draft" : "Saved",
+            ),
       ),
-    m.studioTab === "Saved" &&
-      h.div
-        .class("saved line")
-        .children(
-          icon("CircleCheck"),
-          "Factory saved. Existing runs keep their original blueprint.",
-        ),
-    m.studioTab === "YAML"
-      ? h.textarea
-          .class("yaml-editor")
-          .attrs({ "aria-label": "Factory YAML", spellcheck: "false" })
-          .disabled(m.busy)
-          .value(source)
-          .on("input", (e) => Msg.ChangeSource({ source: e.value }))
-      : reviewMode
+      global &&
+        m.data.defaults.mode === "off" &&
+        h.div
+          .class("scope-note")
+          .children(
+            "Global factory is off. Choose where to apply it in Global defaults.",
+          ),
+      !global &&
+        m.data.defaults.mode === "all" &&
+        h.div
+          .class("scope-note")
+          .children(
+            "All projects currently use the global factory. Saving here only changes this project's files.",
+          ),
+      !global &&
+        permitted(f, "github") &&
+        m.data.projects.find((project) => project.id === p.id)?.actionsRepo
         ? h.div
-            .class("studio-review scroll")
+            .class("scope-note cloud-option")
             .children(
-              h.div
-                .class("line green")
-                .children(icon("CircleCheck"), "Blueprint checks passed"),
-              h.p(
-                p.id === "global"
-                  ? "Saving changes the shared factory for all projects using it. Existing threads keep their original workflow."
-                  : "Saving updates " +
-                      f.path +
-                      " in " +
-                      p.name +
-                      " for new runs. Your current thread keeps its snapshot.",
+              h.span(
+                (f.warning ? "Local factory unavailable. " : "") +
+                  "GitHub Actions uses the published default branch.",
               ),
-              review(h, draft.original, source),
+              button(
+                "Run on GitHub Actions",
+                Msg.New({ id: p.id, github: true }),
+                "Cloud",
+                "plain",
+                m.busy,
+              ),
             )
-        : editor(h, m, f, source),
-  );
+        : f.warning &&
+            h.div
+              .class("scope-note")
+              .attr("title", f.warning)
+              .children(
+                "Local factory unavailable. " +
+                  (f.warning.split(". ")[0] + "."),
+              ),
+      m.studioTab === "Saved" &&
+        h.div
+          .class("saved line")
+          .children(
+            icon("CircleCheck"),
+            "Factory saved. Existing runs keep their original blueprint.",
+          ),
+      m.studioTab === "YAML"
+        ? h.div
+            .key("yaml-" + p.id)
+            .class("yaml-editor")
+            .onMount(
+              yamlEditor({
+                source,
+                busy: m.busy,
+                workers: f.workers.map(({ id, role }) => ({ id, role })),
+              }),
+            )
+        : m.studioTab === "Routes"
+          ? routePreview(h, m, doc)
+          : reviewMode
+            ? h.div
+                .class("studio-review scroll")
+                .children(
+                  h.div
+                    .class("line green")
+                    .children(icon("CircleCheck"), "Blueprint checks passed"),
+                  h.p(
+                    p.id === "global"
+                      ? "Saving changes the shared factory for all projects using it. Existing threads keep their original workflow."
+                      : "Saving updates " +
+                          f.path +
+                          " in " +
+                          p.name +
+                          " for new runs. Your current thread keeps its snapshot.",
+                  ),
+                  creating &&
+                    h.p(
+                      "Also creates " +
+                        f.workers
+                          .map((w) => "workers/" + w.id + "/worker.md")
+                          .join(", ") +
+                        " in the factory folder.",
+                    ),
+                  review(h, draft.original, source),
+                )
+            : editor(h, m, f, source, doc),
+    );
 }

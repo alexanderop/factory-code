@@ -50,7 +50,15 @@ else
           nodeIntegration: false,
         },
       });
-      window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      window.webContents.setWindowOpenHandler(({ url: target }) => {
+        if (
+          /^https:\/\/github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+\/(?:issues(?:\/\d+)?|pull\/\d+|actions\/(?:runs\/\d+|workflows\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,100}\.ya?ml))$/.test(
+            target,
+          )
+        )
+          void shell.openExternal(target);
+        return { action: "deny" };
+      });
       window.webContents.on("will-navigate", (e) => e.preventDefault());
       window.webContents.session.setPermissionRequestHandler(
         (_wc, _perm, done) => done(false),

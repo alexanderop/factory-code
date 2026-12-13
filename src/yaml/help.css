@@ -1,0 +1,306 @@
+.yaml-editor .yaml-root {
+  color: #c3a6ff;
+  font-weight: 600;
+}
+.yaml-editor .yaml-key {
+  color: #9cbcff;
+}
+.yaml-editor .yaml-worker {
+  color: #81d9f6;
+}
+.yaml-editor .yaml-definition,
+.yaml-editor .yaml-reference {
+  color: #ffc480;
+}
+.yaml-editor .yaml-definition,
+.yaml-editor .yaml-gate {
+  font-weight: 600;
+}
+.yaml-editor .yaml-condition,
+.yaml-editor .yaml-gate {
+  color: #f4aace;
+}
+.yaml-editor .yaml-string {
+  color: #9dddc0;
+}
+.yaml-editor .yaml-constant,
+.yaml-editor .yaml-end {
+  color: #e2b2ff;
+}
+.yaml-editor .yaml-block,
+.yaml-editor .yaml-resource,
+.yaml-editor .yaml-identifier {
+  color: #79dfd4;
+}
+.yaml-editor .yaml-boolean,
+.yaml-editor .yaml-number {
+  color: #ffaf80;
+}
+.yaml-editor .yaml-null,
+.yaml-editor .yaml-alias {
+  color: #ff99ac;
+}
+.yaml-editor .yaml-extension {
+  color: #b4aecb;
+}
+.yaml-editor .yaml-unknown {
+  color: #ff979f;
+  text-decoration: wavy underline #ff868aaa;
+  text-underline-offset: 3px;
+}
+.yaml-editor .yaml-token:hover {
+  background: #b4a1ff17;
+  border-radius: 3px;
+}
+.yaml-editor .yaml-reference:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.yaml-editor .cm-editor .cm-tooltip-hover {
+  border: 1px solid #44444f;
+  background: #222228;
+  color: #f1f0f7;
+  box-shadow:
+    0 12px 38px #0007,
+    0 2px 6px #0004,
+    inset 0 1px #ffffff08;
+  border-radius: 10px;
+  overflow: auto;
+}
+.field-help {
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
+  width: min(340px, calc(100vw - 32px));
+  max-width: 100%;
+  padding: 13px 15px 0;
+  overflow-wrap: anywhere;
+}
+.help-title,
+.help-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.help-title strong,
+.field-help code {
+  font-family: var(--mono);
+}
+.help-title strong {
+  font-size: 13px;
+}
+.help-title code {
+  color: #b2b1c2;
+  font-size: 11px;
+}
+.field-help .icon {
+  width: 16px;
+  height: 16px;
+  color: #b1a1ff;
+  flex: none;
+}
+.help-status {
+  margin-left: auto;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: #cbc9d8;
+  background: #ffffff0d;
+  border-radius: 5px;
+}
+.help-status[data-status="Required"],
+.help-status[data-status="Stage"] {
+  background: #9984ff21;
+  color: #c6baff;
+}
+.help-status[data-status="Conditional"],
+.help-status[data-status="Gate"] {
+  background: #faa34a18;
+  color: #ffca91;
+}
+.help-status[data-status="Unknown"] {
+  color: #ff979f;
+  background: #ff979f13;
+}
+.field-help p {
+  margin: 9px 0;
+  color: #e0e0e8;
+}
+.help-detail {
+  font-size: 12px;
+  color: #b6b6c4;
+  margin: 0 0 11px;
+}
+.help-foot {
+  margin: 11px -15px 0;
+  border-top: 1px solid #ffffff12;
+  padding: 8px 15px;
+  background: #0001;
+  font-size: 11px;
+  color: #a5a5bb;
+}
+.help-foot button {
+  height: 22px;
+  margin-left: auto;
+  white-space: nowrap;
+  gap: 4px;
+  padding: 1px 0;
+  color: #bfb1ff;
+  font-size: 12px;
+}
+.help-foot .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.yaml-editor .cm-editor .cm-tooltip-autocomplete,
+.yaml-editor .cm-editor .cm-completionInfo {
+  border: 1px solid #44444f;
+  border-radius: 9px;
+  background: #222228;
+  color: #edeef5;
+  box-shadow:
+    0 12px 38px #0007,
+    0 2px 6px #0004;
+}
+.yaml-editor .cm-editor .cm-tooltip-autocomplete > ul {
+  max-height: min(250px, 36vh);
+  padding: 4px;
+  font: 12px/1.5 var(--mono);
+  min-width: min(248px, 76vw);
+  max-width: min(380px, 86vw);
+}
+.yaml-editor .cm-editor .cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+  padding: 5px 8px;
+  gap: 7px;
+}
+.yaml-editor .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: #41395d;
+  color: white;
+}
+.yaml-editor .cm-tooltip-autocomplete .icon {
+  width: 14px;
+  height: 14px;
+  color: #c1aeff;
+}
+.yaml-editor .cm-completionLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yaml-editor .cm-completionMatchedText {
+  color: #cabcff;
+  text-decoration: none;
+  font-weight: bold;
+}
+.yaml-editor .cm-completionDetail {
+  font:
+    11px system-ui,
+    sans-serif;
+  color: #b6b5c5;
+  margin-left: auto;
+}
+.yaml-editor .cm-editor .cm-completionInfo {
+  padding: 10px 12px;
+  max-width: 260px;
+  font:
+    12px/1.55 system-ui,
+    sans-serif;
+  color: #d3d3de;
+}
+.yaml-editor .cm-snippetField {
+  background: #ae97ff26;
+  border-bottom: 1px solid #ae97ff88;
+}
+@media (max-width: 680px) {
+  .yaml-editor .cm-editor .cm-completionInfo {
+    display: none;
+  }
+}
+
+.yaml-editor {
+  flex: 1;
+  min-height: 0;
+  background: #070707;
+}
+.yaml-editor .cm-editor {
+  height: 100%;
+  color: #ddd;
+}
+.yaml-editor .cm-editor.cm-focused {
+  outline: none;
+}
+.yaml-editor .cm-editor .cm-scroller {
+  font:
+    13px/1.7 ui-monospace,
+    Menlo,
+    var(--mono);
+  overflow: auto;
+}
+.yaml-editor .cm-editor .cm-content {
+  caret-color: white;
+  padding: 14px 0 40px;
+}
+.yaml-editor .cm-editor .cm-line {
+  padding: 0 15px;
+}
+.yaml-editor .cm-editor .cm-gutters {
+  background: #090909;
+  color: #777;
+  border-right: 1px solid #222;
+  padding-left: 6px;
+}
+.yaml-editor .cm-editor .cm-activeLineGutter,
+.yaml-editor .cm-editor.cm-focused .cm-activeLine {
+  background: #ffffff09;
+}
+.yaml-editor .cm-editor .cm-activeLineGutter {
+  color: #ddd;
+}
+.yaml-editor .cm-editor .cm-activeLine {
+  background: none;
+}
+.yaml-editor .cm-editor .cm-panels {
+  background: #0c0c0c;
+  border-color: var(--line);
+  color: var(--dim);
+}
+.yaml-tools {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 6px 16px;
+  font-size: 12px;
+}
+.yaml-tools span {
+  margin-left: auto;
+  font: 11px var(--mono);
+}
+.yaml-tools button,
+.help-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.yaml-tools button:hover {
+  color: white;
+}
+.yaml-tools kbd {
+  font: 11px var(--mono);
+  background: #191919;
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid #303030;
+}
+@container studio-frame (max-width:460px) {
+  .yaml-tools kbd {
+    display: none;
+  }
+}
+
+.yaml-problem {
+  color: var(--red);
+  max-width: 55%;
+}

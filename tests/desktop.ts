@@ -61,7 +61,28 @@ try {
     .click();
   await page.getByRole("button", { name: "Choose folder" }).waitFor();
   assert.equal(await page.evaluate(() => typeof window.require), "undefined");
-  console.log("Electron loaded the factory and native workspace controls.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press(mod + "+Shift+e");
+  await page.getByRole("button", { name: "YAML", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Factory YAML" });
+  await editor.getByText("blueprint", { exact: true }).click();
+  await page.getByRole("button", { name: /Field help/ }).click();
+  await page
+    .getByRole("tooltip")
+    .getByText("blueprint", { exact: true })
+    .first()
+    .waitFor();
+  await editor.press(mod + "+a");
+  await page.keyboard.press("Backspace");
+  await page.getByRole("button", { name: /Suggestions/ }).click();
+  await page.getByRole("option").filter({ hasText: "Starter YAML" }).waitFor();
+  await page.keyboard.press("Enter");
+  await editor.getByText("My factory", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await page.getByRole("button", { name: "Save factory" }).waitFor();
+  console.log(
+    "Electron loaded native workspace controls, YAML field help and a valid starter from autocomplete.",
+  );
 } finally {
   await app.close();
   rmSync(home, { force: true, recursive: true });

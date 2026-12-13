@@ -40,7 +40,9 @@ export function listener(engine: Engine["Service"]) {
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     const url = req.url ?? "/";
     try {
-      const preview = /^\/api\/html\/([a-f0-9-]+)\/(\d+)$/.exec(url);
+      const preview = /^\/api\/html\/((?:remote-)?[a-f0-9-]+)\/(\d+)$/.exec(
+        url,
+      );
       if (preview && req.method === "GET") {
         const card = store.get(preview[1]).entries[Number(preview[2])]?.card;
         if (!card) return send(res, "Missing preview", 404);
@@ -85,12 +87,12 @@ export function listener(engine: Engine["Service"]) {
         const action = Schema.decodeUnknownSync(Action)(
           JSON.parse(Buffer.concat(buffers).toString()),
         );
-        const id = engine.act(action);
-        return send(res, { id, state: store.state() });
+        const result = await engine.handle(action);
+        return send(res, { ...result, state: store.state() });
       }
       if (
         req.method !== "GET" ||
-        !/^\/(assets\/[\w.-]+|index.html|mark.svg)?$/.test(url)
+        !/^\/(assets\/[\w.-]+|index\.html|mark\.svg|workflow\.svg)?$/.test(url)
       )
         return send(res, "Not found", 404);
       const file = resolve(

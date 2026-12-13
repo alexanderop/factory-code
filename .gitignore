@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.local/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+.factory-code/
+.foundry-local/

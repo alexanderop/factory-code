@@ -1,0 +1,32 @@
+schemaVersion: "0.1"
+name: Bug fix
+repositories: []
+workerDefaults:
+  harness: { type: codex, model: "" }
+blueprint:
+  worker: foreman
+  start: { to: reproduce }
+  stages:
+    reproduce:
+      worker: investigator
+      prompt: Reproduce the reported issue. Record the observed behavior and its cause.
+      outputs: Reproduction steps and root cause.
+      to: fix
+    fix:
+      worker: developer
+      prompt: { file: stages/fix.md }
+      inputs: Reproduction steps and root cause.
+      outputs: A focused fix and a regression test.
+      to: review
+    review:
+      worker: reviewer
+      prompt: Inspect the diff and the tests. Report any remaining risk.
+      gates:
+        approval:
+          prompt: Run the verification suite?
+          outputs: Approve to run the suite or reject to stop.
+      to: verify
+    verify:
+      worker: qa
+      prompt: Run the tests and report the outcomes.
+      to: end

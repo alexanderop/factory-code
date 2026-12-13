@@ -1,0 +1,227 @@
+import { type H, ui, stageIcon } from "./ui.ts";
+import { Msg, set, projectOf, type Model } from "./model.ts";
+import {
+  type Factory,
+  type Run,
+  type Stage,
+  providerName,
+  label,
+} from "./contracts.ts";
+
+export function pipeline(
+  h: H,
+  m: Model,
+  f: Factory,
+  r: Run | undefined,
+  full = false,
+) {
+  const { icon, button, close, row } = ui(h);
+  const step = f.steps.find((s) => s.id === m.detail);
+  const worker = f.workers.find((w) => w.id === step?.worker);
+  const visits =
+    r?.entries.filter((e) => e.kind === "result" && e.stage === step?.id) ?? [];
+  const done = new Set(
+    r?.entries.filter((e) => e.kind === "result").map((e) => e.stage),
+  );
+  const nodes: Stage[] = [];
+  function walk(id: string) {
+    const found = f.steps.find((s) => s.id === id);
+    if (found && !nodes.includes(found)) {
+      nodes.push(found);
+      found.edges.forEach((e) => walk(e.to));
+    }
+  }
+  f.start.forEach((e) => walk(e.to));
+  f.steps.forEach((s) => walk(s.id));
+  const graph =
+    nodes.some(
+      (s, i) =>
+        s.edges.length !== 1 || s.edges[0].to !== (nodes[i + 1]?.id ?? "end"),
+    ) ||
+    f.start.length !== 1 ||
+    f.start.some((e) => e.when);
+  const lastGate = (s: Stage) =>
+    r?.entries.findLast(
+      (e) => e.stage === s.id && ["gate", "answer"].includes(e.kind),
+    );
+  const route = (when: string, to: string) =>
+    h.button
+      .class("route")
+      .disabled(to === "end")
+      .on("click", set("detail", to))
+      .children(when || "Always", icon("ArrowUpRight", 12), h.b(label(to)));
+  return h.div.class("flow", full && "full").children(
+    h.div
+      .class("flow-name")
+      .children(
+        h.div
+          .class("line")
+          .children(
+            icon("Workflow", 17),
+            h.strong(full ? f.name : "Factory"),
+            !full && h.small.class("flow-title").children(f.name),
+          ),
+        full
+          ? button(
+              "View YAML",
+              set("modal", "Factory YAML"),
+              "FileCode2",
+              "btn",
+            )
+          : button(
+              "Expand blueprint",
+              set("section", "Blueprint"),
+              "ArrowUpRight",
+              "icon-only",
+            ),
+      ),
+    step && worker
+      ? h.div.class("inspect scroll").children(
+          h.div.class("apart").children(h.h3(step.label), close()),
+          row("Worker", worker.id),
+          row(
+            "Harness",
+            r && r.provider !== "factory"
+              ? providerName(r.provider)
+              : providerName(worker.provider),
+          ),
+          row(
+            "Model",
+            r?.provider === "example"
+              ? "Deterministic"
+              : r?.model || worker.model || "Default",
+          ),
+          h.h4("Stage prompt"),
+          h.p(step.prompt),
+          step.inputs && h.div(h.h4("Inputs"), h.p(step.inputs)),
+          step.outputs && h.div(h.h4("Expected output"), h.p(step.outputs)),
+          step.gate &&
+            h.div(
+              h.h4("Approval"),
+              h.p(step.gate.question + " " + step.gate.answers),
+            ),
+          h.h4("Transitions"),
+          step.edges.map((e) => route(e.when, e.to)),
+          visits.map((e, i) =>
+            h.div(
+              h.h4(
+                "Result " +
+                  (i + 1) +
+                  " · " +
+                  (e.duration < 1000
+                    ? e.duration + " ms"
+                    : (e.duration / 1000).toFixed(1) + " s"),
+              ),
+              h.pre(e.text),
+            ),
+          ),
+          button("All workers", set("modal", "Workers"), "Users", "btn"),
+        )
+      : h.div.class("canvas scroll").children(
+          h.div.class("graph", graph && "branched").children(
+            h.div.class("endpoint").children(h.span.class("tiny-dot"), "Start"),
+            graph && f.start.map((e) => route(e.when, e.to)),
+            nodes.map((s) => {
+              const status =
+                r?.stage === s.id &&
+                r.status !== "waiting" &&
+                r.status !== "completed" &&
+                lastGate(s)?.kind !== "answer"
+                  ? r.status
+                  : done.has(s.id)
+                    ? "completed"
+                    : "pending";
+              const gate = lastGate(s);
+              const waiting = r?.stage === s.id && r.status === "waiting";
+              return h.div
+                .key(s.id)
+                .class("step-wrap", status)
+                .children(
+                  !graph &&
+                    h.div.class("connector").children(icon("ChevronDown", 12)),
+                  h.button
+                    .class("node")
+                    .on("click", set("detail", s.id))
+                    .attr("aria-label", "Inspect " + s.label)
+                    .children(
+                      h.span
+                        .class("symbol")
+                        .children(icon(stageIcon(s.id), 17)),
+                      h.span
+                        .class("node-text")
+                        .children(h.strong(s.label), h.small(s.worker)),
+                      h.span
+                        .class("node-state")
+                        .children(
+                          icon(
+                            status === "completed"
+                              ? "CircleCheck"
+                              : status === "pending"
+                                ? "Circle"
+                                : status === "running"
+                                  ? "LoaderCircle"
+                                  : "CircleAlert",
+                            16,
+                          ),
+                        ),
+                    ),
+                  s.gate &&
+                    h.div.class("gate-step", waiting && "waiting").children(
+                      h.div
+                        .class("connector")
+                        .children(icon("ChevronDown", 12)),
+                      h.button
+                        .class("gate-node")
+                        .on("click", set("detail", s.id))
+                        .children(
+                          icon(
+                            waiting
+                              ? "Pause"
+                              : gate?.kind === "answer"
+                                ? "Check"
+                                : "UserRound",
+                            14,
+                          ),
+                          waiting
+                            ? "Awaiting approval"
+                            : gate?.kind === "answer"
+                              ? gate.text.split(" · ")[0]
+                              : "Human approval",
+                        ),
+                    ),
+                  graph && s.edges.map((e) => route(e.when, e.to)),
+                );
+            }),
+            !graph &&
+              h.div.class("connector").children(icon("ChevronDown", 12)),
+            h.div.class("endpoint").children(h.span.class("tiny-dot"), "End"),
+          ),
+        ),
+    projectOf(m).factory &&
+      button(
+        projectOf(m).inherited
+          ? "Open Global Factory Studio"
+          : "Open Factory Studio",
+        Msg.Edit(),
+        "Pencil",
+        "studio-link",
+      ),
+    h.div
+      .class("flow-bottom")
+      .children(
+        button(
+          f.path || "Direct thread",
+          set("modal", "Factory YAML"),
+          "FileCode2",
+          "plain",
+          !f.path,
+        ),
+        button(
+          "View worker definitions",
+          set("modal", "Workers"),
+          "Users",
+          "icon-only",
+        ),
+      ),
+  );
+}

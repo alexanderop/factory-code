@@ -1,0 +1,25 @@
+schemaVersion: "0.1"
+name: Shared workflow
+repositories: []
+workerDefaults:
+  harness: { type: codex, model: "" }
+blueprint:
+  worker: foreman
+  start: { to: plan }
+  stages:
+    plan:
+      worker: developer
+      prompt: Inspect the project and propose a short plan for the request. Do not edit files yet.
+      gates:
+        approval:
+          prompt: Proceed with this plan?
+          outputs: Approve to continue or reject to stop.
+      to: implement
+    implement:
+      worker: developer
+      prompt: Carry out the approved plan. Follow project conventions and run relevant checks.
+      to: review
+    review:
+      worker: reviewer
+      prompt: Review the result against the request. Summarize changes, verification and outstanding risks.
+      to: end

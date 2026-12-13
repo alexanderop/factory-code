@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { parseDocument, parse } from "yaml";
-import { previewPath, updateRoutes, removeStage } from "../src/routing.ts";
+import {
+  previewPath,
+  updateRoutes,
+  removeStage,
+} from "../src/features/studio/routing.ts";
 
 const fixture = `blueprint:
   start: {to: intake}
@@ -13,6 +17,7 @@ const fixture = `blueprint:
     build:
       to: [{stage: intake, when: rework}, {stage: end, when: pass}]
 `;
+
 describe("ordered routes", () => {
   it("tracks the selected rule even if two routes lead to the same stage", () => {
     const doc = parseDocument(fixture);
@@ -39,6 +44,7 @@ describe("ordered routes", () => {
     const one = parseDocument(
       updateRoutes(parseDocument(fixture), "build", "remove", 0),
     );
+
     expect(one.getIn(["blueprint", "stages", "build", "to", 0, "when"])).toBe(
       "pass",
     );

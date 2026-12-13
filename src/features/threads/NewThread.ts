@@ -1,0 +1,171 @@
+import { Button, Icon } from "../../components/controls.ts";
+import {
+  Msg,
+  set,
+  send,
+  type Model,
+  projectOf,
+  usesDirect,
+  environmentOf,
+  githubAvailable,
+} from "../../app/model.ts";
+import {
+  Action,
+  projectFactory,
+  promptExample,
+} from "../../../shared/contracts.ts";
+import type { H } from "../../app/ui.ts";
+
+export function NewThread(h: H, m: Model) {
+  const p = projectOf(m);
+  const cloud = m.runner === "github";
+
+  const env = environmentOf(m),
+    direct = usesDirect(m);
+
+  return h.div.class("welcome scroll").children(
+    h.div.class("welcome-body").children(
+      h.img.attrs({ src: "/mark.svg", alt: "" }),
+      h.h2(
+        cloud
+          ? "Run on GitHub Actions"
+          : env
+            ? "Run on " + env.name
+            : "What should we work on?",
+      ),
+      h.p
+        .class("muted")
+        .children(
+          cloud
+            ? projectFactory(p)?.dispatch
+              ? "Send a task to the published workflow. Review the request before starting."
+              : "Describe a task to create an issue or enter an existing issue number like #123. Review the request before GitHub applies factory:go."
+            : env
+              ? direct
+                ? "A direct agent will use the remote checkout without running factory stages."
+                : "Review the remote checkout before sending your request."
+              : direct && p.factory
+                ? "Work directly with an agent in a new local worktree."
+                : p.factory
+                  ? "New runs follow the " +
+                    p.factory.name +
+                    (p.inherited ? " global blueprint." : " blueprint.")
+                  : "This repository opens in direct agent mode.",
+        ),
+      !cloud &&
+        !env &&
+        p.instructionSource &&
+        Button(h, {
+          label: p.instructionSource + " CLAUDE.md",
+          onClick: set("modal", "Workspace"),
+          icon: "FileCode2",
+          variant: "plain",
+        }),
+      h.div.class("choices").children(
+        m.data.projects.map((project) =>
+          Button(h, {
+            label: project.name,
+            onClick: Msg.New({ id: project.id }),
+            icon: "FolderGit2",
+            selected: project.id === p.id,
+          }),
+        ),
+        Button(h, {
+          label: "Add project",
+          onClick: set("modal", "Add project"),
+          icon: "Plus",
+        }),
+      ),
+      h.div.class("choices factory-actions").children(
+        Button(h, {
+          label: (p.inherited ? p.localFactory : p.factory)
+            ? "Edit project factory"
+            : "Create project factory",
+          onClick: Msg.EditLocal(),
+          icon: "Workflow",
+          variant: "plain",
+        }),
+        Button(h, {
+          label: "Design with agent",
+          onClick: Msg.Design({ scope: "project" }),
+          icon: "MessageSquare",
+          variant: "plain",
+        }),
+      ),
+      !cloud &&
+        !env &&
+        p.factoryProblem &&
+        !p.inherited &&
+        h.div.class("direct-info").children(
+          "The project factory could not load. Direct agent is available. ",
+          Button(h, {
+            label: "View requirements",
+            onClick: set("modal", "Run on"),
+            icon: "CircleAlert",
+            variant: "plain",
+          }),
+        ),
+      !cloud &&
+        !env &&
+        direct &&
+        p.factory &&
+        h.div.class("direct-info").children(
+          "Direct agent skips factory stages and gates. ",
+          githubAvailable(p) &&
+            Button(h, {
+              label: "Use GitHub Actions",
+              onClick: Msg.Target({ id: "github" }),
+              icon: "Cloud",
+              variant: "plain",
+            }),
+          p.factory.warning &&
+            Button(h, {
+              label: "View requirements",
+              onClick: set("modal", "Run on"),
+              icon: "CircleAlert",
+              variant: "plain",
+            }),
+        ),
+      !cloud &&
+        !env &&
+        p.problem &&
+        !p.factoryProblem &&
+        h.div.class("problem").children(
+          Icon(h, "CircleAlert"),
+          h.p(p.problem),
+          Button(h, {
+            label: "Refresh",
+            onClick: send(Action.cases.Refresh.make({ id: p.id })),
+            icon: "RefreshCw",
+          }),
+        ),
+      p.example &&
+        !env &&
+        !cloud &&
+        h.button
+          .class("example")
+          .disabled(m.busy)
+          .on(
+            "click",
+            send(
+              Action.cases.Start.make({
+                provider: "example",
+                project: p.id,
+                prompt: promptExample,
+                model: "",
+                revision: p.revision,
+                from: "",
+              }),
+            ),
+          )
+          .children(
+            Icon(h, "Play", 17),
+            h.div(
+              h.strong("Run the offline example"),
+              h.small("Fix duplicate todos · No model credits"),
+            ),
+            Icon(h, "ArrowUpRight", 15),
+          ),
+    ),
+  );
+}

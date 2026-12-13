@@ -65,7 +65,7 @@ Studio drafts survive switching threads during the current session. Closing the 
 
 In a new **Local** thread, try “Set up a local factory that reproduces bugs, adds regression tests and waits for my approval before making a fix.” Factory Code opens a project design brief for common setup requests, even if a global workflow is active. Review the brief and choose **Start design**. To select the skill explicitly, type `$setup-factory` or `/setup-factory` followed by your goal. Type `$` or `/` to see the suggestion. These composer shortcuts are local to Factory Code.
 
-The [setup skill](skills/setup-factory/SKILL.md) ships with the app. It requires no changes to the project's instructions or the user's skills folder. The [harness](server/harness.ts) advertises it to project agents so a direct agent can also recognize other phrasings. Selecting the skill by name avoids relying on model recognition. The full guide arrives with project inspection. Global design sessions use their own scope.
+The [setup skill](skills/setup-factory/SKILL.md) ships with the app. It requires no changes to the project's instructions or the user's skills folder. The [harness](server/adapters/agents/harness.ts) advertises it to project agents so a direct agent can also recognize other phrasings. Selecting the skill by name avoids relying on model recognition. The full guide arrives with project inspection. Global design sessions use their own scope.
 
 Factory Code passes app guidance separately from the request and repository text. It sets `developer_instructions` for the individual Codex CLI invocation (overriding that setting for the run) or appends to the Claude Code system prompt. It does not modify provider settings on disk.
 
@@ -158,18 +158,39 @@ Factory Code recognizes the [Sketchcast workflow](https://github.com/alexanderop
 
 The thread stores the issue link in SQLite. **Requested** means GitHub accepted the label. Factory Code looks for Sketchcast’s status comment from GitHub Actions and links the workflow log and pull request when available. It checks every 25 seconds while open, resumes active checks after restart and offers **Refresh status**. If submission is unconfirmed, check GitHub before retrying. Factory Code never resubmits automatically. Cancel a remote run on GitHub.
 
-## Boundaries
+## Architecture
+
+The UI and server share [workspace contracts](shared/contracts.ts) and the two server processes share the [runner protocol](shared/runner.ts). These Effect schemas define what can cross a process boundary. Decode incoming data in the adapter that receives it.
+
+### Following a request
+
+1. The [composer](src/features/threads/Composer.ts) sends `Msg.Submit`. The [thread update](src/features/threads/update.ts) checks the selected environment and confirmation state. It can change the model or issue a [Request command](src/app/ports.ts).
+2. The [HTTP adapter](src/adapters/http.ts) submits the action. The [server endpoint](server/adapters/http/workspace.ts) validates it and calls the engine. A local start goes through [run dispatch](server/features/runs/service.ts) and [stage execution](server/features/runs/execution.ts).
+3. The server persists each change. The workspace subscription delivers `Msg.Live` snapshots to the [root update](src/app/update.ts). The command separately returns `Msg.Done` or `Msg.Error` so the UI can finish the pending interaction. Keep thread history in the snapshot and unsent drafts in the UI model.
+
+### Adding a feature
+
+Keep related views, update handlers and helpers together under [src/features](src/features). Put shared state in the [workspace model](src/app/model.ts). Keep state used by one component local to it. Feature updates use `Workspace.update` and return model changes or commands. [The browser entry point](src/main.ts) supplies command implementations and event streams. A [Story test](tests/workspace.test.ts) can send the same messages and resolve commands without a browser.
+
+Server features depend on the operations in [server/ports.ts](server/ports.ts). For example, execution needs to read and save runs, invoke a worker and collect a diff. The [application layer](server/application.ts) declares those dependencies. [The server wiring](server/engine.ts) supplies concrete implementations and scopes SQLite to the engine lifetime. The [execution test](tests/execution.test.ts) supplies an in-memory journal and a deterministic agent. [Boundary tests](tests/architecture.test.ts) catch imports from feature code back into adapters.
+
+### Responsibilities
 
 | Component | Responsibility |
 | --- | --- |
-| [Factory reader](server/factory.ts) | Parse YAML and worker frontmatter, validate against pinned upstream JSON schemas, resolve stage files and scoped skills, check workers, routes and reachability. |
-| [Engine](server/engine.ts) | Effect service, scoped fibers, stage handoffs, ordered route selection, approval, cancellation and restart recovery. |
-| [SQLite store](server/store.ts) | Persist project and run snapshots and append events transactionally with Node's SQLite driver. |
-| [Provider adapters](server/workspace.ts) | Create Git worktrees, collect diffs, and invoke local CLIs. [Output decoding](server/provider-output.ts) collects reports and abbreviated tool activity. |
-| [Remote runs](server/remote.ts) | Verify connected checkouts, confirm requests and synchronize threads with the [private runner](server/runner-host.ts). |
-| [GitHub Actions](server/cloud.ts) | Confirm submissions, save issue references and track remote status using the [GitHub CLI adapter](server/github.ts). |
-| [Local API](server/http.ts) | Same-origin JSON commands validated with Effect Schema, loopback-only server, server-sent state updates. |
-| [Effect UI](src/main.ts) | Model, updates, commands and subscriptions. [Blueprint](src/blueprint.ts) renders the graph and selected stage details. |
+| [Factory reader](server/adapters/projects/factory.ts) | Parse YAML and worker frontmatter, validate against pinned upstream JSON schemas, resolve stage files and scoped skills, check workers, routes and reachability. |
+| [Runs](server/features/runs/service.ts) | Dispatch actions, enforce approval and cancellation rules, and recover interrupted runs. [Execution](server/features/runs/execution.ts) owns scoped fibers, stage handoffs and ordered route selection. |
+| [SQLite store](server/adapters/sqlite.ts) | Persist project and run snapshots and append events transactionally with Node's SQLite driver. |
+| [Git workspace](server/adapters/workspace.ts) | Inspect repositories, create Git worktrees and collect diffs. |
+| [Agent CLI](server/adapters/agents/cli.ts) | Invoke local workers. [Output decoding](server/adapters/agents/provider-output.ts) collects reports and abbreviated tool activity. |
+| [Remote runs](server/features/runner/service.ts) | Verify connected checkouts, confirm requests and synchronize threads with the [private runner](server/adapters/http/runner.ts). |
+| [GitHub Actions](server/features/cloud/service.ts) | Confirm submissions, save issue references and track remote status using the [GitHub CLI adapter](server/adapters/github.ts). |
+| [Local API](server/adapters/http/workspace.ts) | Same-origin JSON commands validated with Effect Schema, loopback-only server, server-sent state updates. |
+| [Effect UI](src/app/Workspace.ts) | Connect the model, update handlers, subscriptions and view. [Action results](src/app/actionResult.ts) map completed requests to model updates. |
+| [Workspace views](src/features/threads) | Compose the sidebar, thread list, transcript and composer in the [workspace shell](src/app/view.ts). [Blueprint](src/features/studio/blueprint.ts) renders the graph and selected stage details. |
+| [Shared components](src/components) | Use [view functions](src/components/controls.ts) for stateless controls. Use `Html.component` for local state such as [patch expansion](src/components/Patch.ts) or typed events such as [approval decisions](src/components/Approval.ts). |
+
+[Tailwind CSS 4](vite.config.ts) utilities use the `tw:` prefix. Shared colors and control sizes come from the [theme](src/style.css). Keep utility names complete in TypeScript so Tailwind can discover them during the build. The workspace layout, editor and blueprint retain their own CSS.
 
 New installs use `~/.factory-code/factory-code.sqlite`. Existing installs keep `~/.foundry-local/foundry.sqlite` and their worktrees in place. The former `FOUNDRY_HOME` and `FOUNDRY_PORT` settings remain valid. SQLite stores prompts, factory snapshots, reports, diffs and notes in plaintext. Keep that folder private. No remote sync or hosted accounts are included. The server loads full snapshots for this small local prototype.
 
@@ -182,6 +203,8 @@ New installs use `~/.factory-code/factory-code.sqlite`. Existing installs keep `
 - Unsupported runners, setup commands, network policies, declared secrets, MCP setup and external repositories block local execution. Automations, benchmarks, scorers, webhooks, native T3 server integration, PR operations, an embedded terminal and complete T3 feature parity are outside this first version.
 
 ## Verification
+
+Run `pnpm lint` for Oxlint with the [anti-slop](tools/oxlint/anti-slop/UPSTREAM.md) and Effect rules. The same lint check runs first in `pnpm check`. Keep `oxlint` and `@oxlint/plugins` at the same exact version when upgrading.
 
 Run `pnpm exec playwright install chromium` if Chromium is missing. Run `pnpm check` for strict TypeScript checks, Vitest integration tests, the production build and the Playwright browser journey. The browser suite includes a second runner process and checks remote dispatch, approval after restart, cancellation and local fallback. Run `pnpm test:desktop` for an Electron smoke test. These tests use disposable data directories, real Git and SQLite and deterministic CLI fixtures. No live model account is needed.
 

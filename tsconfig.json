@@ -12,5 +12,5 @@
     "types": ["node"],
     "lib": ["esnext", "dom", "dom.iterable"]
   },
-  "include": ["server", "src", "tests"]
+  "include": ["shared", "server", "src", "tests"]
 }

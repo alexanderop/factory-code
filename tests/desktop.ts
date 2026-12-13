@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { _electron as electron } from "playwright";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -5,12 +6,19 @@ import { mkdtempSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { once } from "node:events";
+
 const server = createServer().listen(0, "127.0.0.1");
+
 await once(server, "listening");
+
 const address = server.address();
-assert(address && typeof address !== "string");
+
+assert(address && !Predicate.isString(address));
+
 server.close();
+
 const home = mkdtempSync(join(tmpdir(), "factory-code-desktop-"));
+
 const app = await electron.launch({
   args: ["--user-data-dir=" + join(home, "profile"), resolve(".")],
   env: {
@@ -21,6 +29,7 @@ const app = await electron.launch({
   },
   timeout: 15000,
 });
+
 try {
   const page = await app.firstWindow({ timeout: 15000 });
   page.setDefaultTimeout(5000);
@@ -60,7 +69,7 @@ try {
     .first()
     .click();
   await page.getByRole("button", { name: "Choose folder" }).waitFor();
-  assert.equal(await page.evaluate(() => typeof window.require), "undefined");
+  assert.equal(await page.evaluate(() => window.require === undefined), true);
   await page.keyboard.press("Escape");
   await page.keyboard.press(mod + "+Shift+e");
   await page.getByRole("button", { name: "YAML", exact: true }).click();

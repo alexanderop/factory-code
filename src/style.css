@@ -1,107 +1,127 @@
-:root {
-  color-scheme: dark;
-  --bg: #000;
-  --side: #050505;
-  --card: #101010;
-  --line: #202020;
-  --edge: #303030;
-  --text: #efefef;
-  --dim: #a6a6a6;
-  --quiet: #909090;
-  --orange: #f3bb35;
-  --green: #42c797;
-  --red: #ed7874;
-  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font:
-    14px/1.5 -apple-system,
-    BlinkMacSystemFont,
-    "Inter",
-    "Segoe UI",
-    sans-serif;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(tw) source("./");
+
+@theme inline {
+  --color-surface: var(--card);
+  --color-edge: var(--edge);
+  --color-rule: var(--line);
+  --color-fg: var(--text);
+  --color-muted: var(--dim);
+  --color-success: var(--green);
+  --color-error: var(--red);
+  --color-attention: var(--orange);
+  --font-mono: var(--mono);
+  --color-accent: #3869e9;
+  --radius-control: 7px;
 }
-* {
-  box-sizing: border-box;
-}
-body,
-h2,
-h3,
-h4,
-p,
-pre {
-  margin: 0;
-}
-button,
-input,
-textarea,
-select {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-}
-button,
-select {
-  cursor: pointer;
-}
-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  white-space: nowrap;
-  transition:
-    background 0.12s,
-    color 0.12s,
-    border-color 0.12s;
-}
-button:disabled,
-textarea:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-button:focus-visible,
-select:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--orange);
-  outline-offset: 2px;
-}
-button:focus:not(:focus-visible) {
-  outline: none;
-}
-strong,
-b,
-h3,
-h4 {
-  font-weight: 550;
-}
-h3 {
-  font-size: 16px;
-  letter-spacing: -0.3px;
-}
-small,
-.muted,
-time {
-  color: var(--dim);
-  font-size: 12px;
-}
-code,
-pre,
-kbd {
-  font-family: var(--mono);
-  font-size: 12px;
-}
-code,
-pre,
-p {
-  overflow-wrap: anywhere;
-}
-pre {
-  white-space: pre-wrap;
-  line-height: 1.6;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --bg: #000;
+    --side: #050505;
+    --card: #101010;
+    --line: #202020;
+    --edge: #303030;
+    --text: #efefef;
+    --dim: #a6a6a6;
+    --quiet: #909090;
+    --orange: #f3bb35;
+    --green: #42c797;
+    --red: #ed7874;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font:
+      14px/1.5 -apple-system,
+      BlinkMacSystemFont,
+      "Inter",
+      "Segoe UI",
+      sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    font-synthesis: none;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body,
+  h2,
+  h3,
+  h4,
+  p,
+  pre {
+    margin: 0;
+  }
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+  }
+  button,
+  select {
+    cursor: pointer;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    transition:
+      background 0.12s,
+      color 0.12s,
+      border-color 0.12s;
+  }
+  button:disabled,
+  textarea:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 2px;
+  }
+  button:focus:not(:focus-visible) {
+    outline: none;
+  }
+  strong,
+  b,
+  h3,
+  h4 {
+    font-weight: 550;
+  }
+  h3 {
+    font-size: 16px;
+    letter-spacing: -0.3px;
+  }
+  small,
+  .muted,
+  time {
+    color: var(--dim);
+    font-size: 12px;
+  }
+  code,
+  pre,
+  kbd {
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  code,
+  pre,
+  p {
+    overflow-wrap: anywhere;
+  }
+  pre {
+    white-space: pre-wrap;
+    line-height: 1.6;
+  }
 }
 .scroll {
   overflow: auto;
@@ -110,33 +130,17 @@ pre {
   scrollbar-color: #373940 transparent;
   overscroll-behavior: contain;
 }
-.ic {
-  flex: none;
-  display: inline-block;
-  vertical-align: middle;
-}
-.spin {
-  animation: spin 1s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 .line,
 .apart,
 .right,
-.actions,
 .toolbar,
 .under,
 .brand,
 .topbar,
 .project,
-.thread,
 .flow-name,
 .flow-bottom,
 .node,
-.property,
 .event {
   display: flex;
   align-items: center;
@@ -145,7 +149,6 @@ pre {
 .apart,
 .under,
 .flow-bottom,
-.property,
 .flow-name {
   justify-content: space-between;
 }
@@ -169,53 +172,23 @@ pre {
 .running {
   color: var(--orange);
 }
-.icon-only,
-.plain,
-.thread {
-  border-radius: 7px;
-  color: var(--dim);
-  font-size: 13px;
-  font-weight: 450;
-}
-.icon-only {
-  height: 28px;
-  width: 28px;
-  flex: none;
-}
-.icon-only:hover:not(:disabled),
-.thread:hover,
-.plain:hover,
-.highlight,
-.selected {
-  background: #ffffff0b;
-  color: var(--text);
-}
-.plain {
-  padding: 4px 6px;
-}
-.btn {
-  background: #202020;
-  border: 1px solid #333;
-  border-radius: 7px;
-  min-height: 32px;
-  padding: 5px 12px;
-  font-size: 12.5px;
-  font-weight: 550;
-}
-.btn:hover:not(:disabled) {
-  background: #303239;
-  border-color: #494c55;
-}
-.primary,
-.picked {
-  color: white;
-  background: #3869e9;
-  border-color: #487aff;
-}
-.primary:hover:not(:disabled),
-.picked:hover:not(:disabled) {
-  background: #487bfd;
-  border-color: #568aff;
+@layer components {
+  .plain,
+  .icon-only {
+    @apply tw:rounded-control tw:text-muted tw:text-[13px] tw:font-[450];
+  }
+  .plain {
+    @apply tw:py-[4px] tw:px-[6px];
+  }
+  .icon-only {
+    @apply tw:size-[28px] tw:flex-none;
+  }
+  .plain:hover:enabled,
+  .icon-only:hover:enabled,
+  .selected,
+  .highlight {
+    @apply tw:bg-[#ffffff0b] tw:text-fg;
+  }
 }
 .shell {
   display: flex;
@@ -287,82 +260,6 @@ pre {
   width: 100%;
   padding: 8px;
   justify-content: flex-start;
-}
-.thread {
-  display: grid;
-  text-align: left;
-  width: 100%;
-  gap: 3px;
-  grid-template-columns: minmax(0, 1fr);
-  padding: 9px 10px;
-  margin-bottom: 3px;
-  color: #c5c5c5;
-}
-.thread-meta,
-.thread-branch,
-.thread-state {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 12px;
-  color: #949494;
-  line-height: 1.45;
-}
-.thread-state {
-  margin-left: auto;
-  gap: 4px;
-}
-.thread-state.waiting {
-  color: var(--orange);
-}
-.thread-state.completed {
-  color: var(--green);
-}
-.thread-state.failed {
-  color: var(--red);
-}
-.thread-title {
-  font-size: 14px;
-  letter-spacing: -0.12px;
-}
-.thread-mode {
-  margin-left: auto;
-  display: flex;
-}
-.project-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  font-size: 8px;
-  letter-spacing: -0.2px;
-  font-weight: 650;
-  border-radius: 4px;
-  background: #082f28;
-  color: #72e0c3;
-}
-.tone1 {
-  background: #251a35;
-  color: #c4a0f4;
-}
-.tone2 {
-  background: #162543;
-  color: #99bfff;
-}
-.tone3 {
-  background: #38241e;
-  color: #f2a67d;
-}
-.tone4 {
-  background: #172d1d;
-  color: #85d49a;
-}
-.chosen,
-.chosen:hover {
-  background: #202020;
-  color: #fff;
 }
 .empty-rail {
   padding: 18px 10px;
@@ -565,13 +462,6 @@ time {
   gap: 8px;
   align-items: center;
 }
-.file-line .green {
-  margin-left: auto;
-}
-.patch-link .green,
-.patch-link .red {
-  font: 11.5px var(--mono);
-}
 .event,
 .endline {
   font-size: 12px;
@@ -581,28 +471,6 @@ time {
 }
 .endline {
   color: var(--green);
-}
-.approval {
-  background: #101010;
-  border: 1px solid #2a2a2a;
-  border-radius: 15px;
-  padding: 15px 18px;
-}
-.approval-title {
-  font-size: 10.5px;
-  letter-spacing: 0.95px;
-  text-transform: uppercase;
-  font-weight: 600;
-  gap: 7px;
-  color: var(--orange);
-}
-.approval h3 {
-  margin: 9px 0 2px;
-  font-size: 15px;
-}
-.approval p {
-  font-size: 13px;
-  color: var(--dim);
 }
 .approval .btn {
   border-radius: 24px;
@@ -617,10 +485,6 @@ time {
   color: var(--red);
 }
 
-.actions {
-  margin-top: 15px;
-  flex-wrap: wrap;
-}
 .bottom .stream {
   padding-block: 10px 12px;
 }
@@ -1033,18 +897,6 @@ time {
 .inspect button.btn {
   margin-top: 22px;
 }
-.property {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-  align-items: start;
-  gap: 16px;
-}
-.property code {
-  text-align: right;
-  font-size: 11.5px;
-  user-select: all;
-  white-space: pre-wrap;
-}
 h4 {
   margin: 20px 0 8px;
   color: var(--dim);
@@ -1111,37 +963,6 @@ h2 {
   display: block;
   margin-top: 2px;
 }
-.patch {
-  border-radius: 8px;
-  border: 1px solid var(--edge);
-  margin: 22px 0;
-  overflow: hidden;
-}
-.patch .line {
-  padding: 10px 13px;
-  background: #212227;
-}
-.patch pre {
-  background: #111215;
-  overflow: auto;
-  white-space: pre;
-}
-.patch pre div {
-  padding: 1px 12px;
-  min-width: max-content;
-}
-.plus {
-  color: #94dbb4;
-  background: #173028;
-}
-.minus {
-  color: #ed9d9b;
-  background: #371e25;
-}
-.chunk {
-  color: #81a6dd;
-  background: #19263a;
-}
 .error,
 .problem {
   border-radius: 6px;
@@ -1199,14 +1020,6 @@ h2 {
 }
 .dialog .danger {
   margin-left: 9px;
-}
-.input {
-  width: 100%;
-  border: 1px solid #404249;
-  border-radius: 7px;
-  padding: 9px 11px;
-  margin: 7px 0;
-  background: #141414;
 }
 .source {
   margin-top: 12px;
@@ -1635,9 +1448,6 @@ h2 {
   .factory-link {
     max-width: 32%;
   }
-  .thread-meta {
-    line-height: 1.5;
-  }
   .toolbar select {
     max-width: 106px;
   }
@@ -1647,25 +1457,6 @@ h2 {
   .sidebar {
     border-right-color: var(--edge);
   }
-}
-.defaults-entry {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  text-align: left;
-  width: 100%;
-  border: 1px solid var(--edge);
-  padding: 12px;
-  gap: 12px;
-  border-radius: 9px;
-  margin-bottom: 16px;
-  white-space: normal;
-}
-.defaults-entry small {
-  display: block;
-  margin-top: 3px;
-}
-.defaults-entry:hover {
-  background: #ffffff08;
 }
 .global-dialog {
   width: min(525px, 94vw);

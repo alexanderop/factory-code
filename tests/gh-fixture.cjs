@@ -3,15 +3,19 @@ const path = require("node:path");
 const assert = require("node:assert/strict");
 const file = (name) => path.join(__dirname, name);
 const [cmd, flag, host, url, ...args] = process.argv.slice(2);
+
 assert.deepEqual([cmd, flag, host], ["api", "--hostname", "github.com"]);
+
 const repo = "alexanderop/sketchcast";
 const workflow = ".github/workflows/factory.yml";
 const endpoint = url.replace("repos/" + repo, "");
 const send = (data) => console.log(JSON.stringify(data));
+
 if (args.length) {
   assert.deepEqual(args, ["--method", "POST", "--input", "-"]);
   const body = JSON.parse(fs.readFileSync(0, "utf8"));
   fs.appendFileSync(file("sent"), JSON.stringify({ endpoint, body }) + "\n");
+
   if (endpoint === "/issues") send({ number: 101 });
   else {
     assert.match(endpoint, /^\/issues\/(101|102)\/labels$/);

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { setupBrief, setupSuggestion } from "../src/setup.ts";
-import { harnessInstructions, setupSkill } from "../server/harness.ts";
+import { setupBrief, setupSuggestion } from "../src/features/studio/setup.ts";
+import {
+  harnessInstructions,
+  setupSkill,
+} from "../server/adapters/agents/harness.ts";
 
 describe("local factory setup", () => {
   it.each([

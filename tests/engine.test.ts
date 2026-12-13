@@ -12,36 +12,51 @@ import {
   cpSync,
 } from "node:fs";
 import { Effect, Exit, Scope } from "effect";
-import { makeEngine } from "../server/engine.ts";
-import { defaultHome, openStore } from "../server/store.ts";
-import { git, initExample, inspect, type Agent } from "../server/workspace.ts";
-import { readFactory } from "../server/factory.ts";
-import { promptExample, type Run } from "../src/contracts.ts";
+import type { Agent } from "../server/ports.ts";
+import { makeEngine } from "../server/application.ts";
+import { localAdapters } from "../server/engine.ts";
+import { defaultHome, openStore } from "../server/adapters/sqlite.ts";
+import { git, initExample, inspect } from "../server/adapters/workspace.ts";
+import { readFactory } from "../server/adapters/projects/factory.ts";
+import { Action, promptExample, type Run } from "../shared/contracts.ts";
 
 const cleanup: (() => void)[] = [];
+
 afterEach(() => {
   while (cleanup.length) cleanup.pop()?.();
 });
+
 function temporary() {
   const folder = mkdtempSync(join(tmpdir(), "factory-code-test-"));
   cleanup.push(() => rmSync(folder, { recursive: true, force: true }));
+
   return folder;
 }
+
 function boot(folder: string, agent?: Agent) {
   const store = openStore(folder, ["codex"]),
     scope = Effect.runSync(Scope.make());
-  const engine = makeEngine(store, scope, agent);
+
+  const engine = makeEngine(
+    { store, ...localAdapters(store.home, new Map(), agent) },
+    scope,
+  );
+
   let open = true;
+
   function close() {
     if (!open) return;
     open = false;
     Effect.runSync(Scope.close(scope, Exit.void));
     store.close();
   }
+
   cleanup.push(close);
   engine.initialize();
+
   return { ...engine, close };
 }
+
 function until(
   engine: ReturnType<typeof boot>,
   status: Run["status"],
@@ -49,21 +64,25 @@ function until(
 ) {
   return new Promise<Run>((ok, fail) => {
     const timer = setTimeout(() => {
-      engine.store.subscribers.delete(check);
+      unsubscribe();
       fail(Error(JSON.stringify(engine.store.get(id).entries)));
     }, 4000);
+
     function check() {
       const r = engine.store.get(id);
+
       if (r.status === status) {
         clearTimeout(timer);
-        engine.store.subscribers.delete(check);
+        unsubscribe();
         ok(r);
       }
     }
-    engine.store.subscribers.add(check);
+
+    const unsubscribe = engine.store.subscribe(check);
     check();
   });
 }
+
 describe("factory execution", () => {
   it("checks drafts and refuses stale writes without changing run snapshots", async () => {
     const engine = boot(temporary());
@@ -71,13 +90,14 @@ describe("factory execution", () => {
     const project = engine.store.state().projects[0];
     const file = join(project.path, run.factory.path);
     const source = run.factory.source;
-    const cmd = {
-      _tag: "FactoryEdit",
+
+    const cmd = Action.cases.FactoryEdit.make({
       id: project.id,
       revision: project.revision,
       source: source.replace("Run the verification suite?", "Verify now?"),
       save: true,
-    } as const;
+    });
+
     expect(() =>
       engine.act({ ...cmd, source: source.replace("to: fix", "to: missing") }),
     ).toThrow(/Unknown stage/);
@@ -104,8 +124,9 @@ describe("factory execution", () => {
   it("checkpoints at the gate and resumes only once after restarting SQLite", async () => {
     const folder = temporary(),
       first = boot(folder);
+
     const run = await until(first, "waiting");
-    expect(() => openStore(folder)).toThrow(/already using/);
+    expect(() => openStore(folder, [])).toThrow(/already using/);
     expect(run.diff).toContain("+  if (list.some");
     expect(git(first.store.state().projects[0].path, "status", "--short")).toBe(
       "",
@@ -113,13 +134,14 @@ describe("factory execution", () => {
     first.close();
     const second = boot(folder);
     expect(second.store.get(run.id)).toEqual(run);
-    const answer = {
-      _tag: "Answer",
+
+    const answer = Action.cases.Answer.make({
       approve: true,
       id: run.id,
       version: run.updated,
       note: "LGTM",
-    } as const;
+    });
+
     second.act(answer);
     expect(() => second.act(answer)).toThrow(/no longer pending/);
     const finished = await until(second, "completed");
@@ -131,23 +153,27 @@ describe("factory execution", () => {
   it("honors rejection and isolates each run", async () => {
     const e = boot(temporary());
     const r = await until(e, "waiting");
-    e.act({
-      _tag: "Answer",
-      id: r.id,
-      version: r.updated,
-      approve: false,
-      note: "Stop",
-    });
+    e.act(
+      Action.cases.Answer.make({
+        id: r.id,
+        version: r.updated,
+        approve: false,
+        note: "Stop",
+      }),
+    );
     expect(e.store.get(r.id).status).toBe("cancelled");
-    const id = e.act({
-      _tag: "Start",
-      project: "example",
-      revision: e.store.state().projects[0].revision,
-      prompt: promptExample,
-      provider: "example",
-      model: "",
-      from: "",
-    });
+
+    const id = e.act(
+      Action.cases.Start.make({
+        project: "example",
+        revision: e.store.state().projects[0].revision,
+        prompt: promptExample,
+        provider: "example",
+        model: "",
+        from: "",
+      }),
+    );
+
     const other = await until(e, "waiting", id);
     expect(other.cwd).not.toBe(r.cwd);
     expect(other.diff).toEqual(r.diff);
@@ -155,19 +181,26 @@ describe("factory execution", () => {
   it("validates ordered choices, snapshots worker instructions and passes prior results", async () => {
     const dir = temporary(),
       repo = initExample(dir);
+
     const yaml = join(repo, "factory/factory.yaml");
     const calls: string[] = [];
+
     const e = boot(dir, async (r, w, instruction) => {
       calls.push(w.id);
+
       if (w.role === "foreman") {
         expect(instruction.indexOf("when bug")).toBeLessThan(
           instruction.indexOf("when feature"),
         );
+
         return "[2,1]";
       }
+
       if (w.id === "reviewer") expect(r.entries.at(-2)?.text).toBe("Fixed it");
+
       return w.id === "developer" ? "Fixed it" : "OK";
     });
+
     await until(e, "waiting");
     writeFileSync(
       yaml,
@@ -177,24 +210,28 @@ describe("factory execution", () => {
       ),
     );
     const p = inspect("example", repo, true);
-    const id = e.act({
-      _tag: "Start",
-      project: p.id,
-      revision: p.revision,
-      prompt: "Bug",
-      provider: "factory",
-      model: "",
-      from: "",
-    });
+
+    const id = e.act(
+      Action.cases.Start.make({
+        project: p.id,
+        revision: p.revision,
+        prompt: "Bug",
+        provider: "factory",
+        model: "",
+        from: "",
+      }),
+    );
+
     const run = await until(e, "waiting", id);
     writeFileSync(yaml, "broken");
-    e.act({
-      _tag: "Answer",
-      approve: true,
-      id,
-      version: run.updated,
-      note: "",
-    });
+    e.act(
+      Action.cases.Answer.make({
+        approve: true,
+        id,
+        version: run.updated,
+        note: "",
+      }),
+    );
     await until(e, "completed", id);
     expect(calls).toEqual(["foreman", "developer", "reviewer", "qa"]);
     expect(run.entries.find((e) => e.kind === "route")?.decision).toEqual({
@@ -206,10 +243,13 @@ describe("factory execution", () => {
   it("records the exact rule through rework and stops safely on missing or invalid matches", async () => {
     const dir = temporary(),
       repo = initExample(dir);
+
     const decisions = ["[2]", "[3,1]", "[3]", "[]", "[4]", "fix"];
+
     const e = boot(dir, async (_, worker) =>
       worker.role === "foreman" ? decisions.shift()! : "OK",
     );
+
     await until(e, "waiting");
     const file = join(repo, "factory/factory.yaml");
     writeFileSync(
@@ -220,20 +260,24 @@ describe("factory execution", () => {
       ),
     );
     const p = inspect("example", repo, true);
+
     const start = () =>
-      e.act({
-        _tag: "Start",
-        project: p.id,
-        revision: p.revision,
-        prompt: "Route me",
-        provider: "factory",
-        model: "",
-        from: "",
-      });
+      e.act(
+        Action.cases.Start.make({
+          project: p.id,
+          revision: p.revision,
+          prompt: "Route me",
+          provider: "factory",
+          model: "",
+          from: "",
+        }),
+      );
+
     const finished = await until(e, "completed", start());
     expect(
       finished.entries.flatMap((e) => (e.decision ? [e.decision.when] : [])),
     ).toEqual(["retry", "rework", "blocked"]);
+
     for (const message of [
       "No route matched",
       "Invalid route selection",
@@ -246,6 +290,7 @@ describe("factory execution", () => {
   });
   it("cancels the worker and never advances to the next stage", async () => {
     let stopped = false;
+
     const e = boot(
       temporary(),
       (_run, _worker, _prompt, signal) =>
@@ -256,32 +301,41 @@ describe("factory execution", () => {
           }),
         ),
     );
+
     await until(e, "waiting");
-    const id = e.act({
-      _tag: "Start",
-      project: "example",
-      revision: e.store.state().projects[0].revision,
-      prompt: "task",
-      provider: "factory",
-      model: "",
-      from: "",
-    });
+
+    const id = e.act(
+      Action.cases.Start.make({
+        project: "example",
+        revision: e.store.state().projects[0].revision,
+        prompt: "task",
+        provider: "factory",
+        model: "",
+        from: "",
+      }),
+    );
+
     await expect.poll(() => e.store.get(id).stage).toBe("reproduce");
-    e.act({ _tag: "Stop", id });
+    e.act(Action.cases.Stop.make({ id }));
     await expect.poll(() => stopped).toBe(true);
     expect(e.store.get(id).status).toBe("cancelled");
   });
 });
+
 describe("OFS reader", () => {
   function fixture() {
     const dir = temporary();
     cpSync("example", dir, { recursive: true });
+
     const file = join(dir, "factory/factory.yaml"),
       source = readFileSync(file, "utf8");
+
     return { dir, file, source };
   }
+
   it("rejects malformed, ambiguous and unreachable graphs", () => {
     const { dir, file, source } = fixture();
+
     for (const yaml of [
       source + "\nname: duplicate\n",
       source.replace("to: fix", "to: nonexistent"),
@@ -309,12 +363,14 @@ describe("OFS reader", () => {
   it("never follows stage prompt symlinks", () => {
     const { dir } = fixture(),
       path = join(dir, "factory/stages/fix.md");
+
     rmSync(path);
     symlinkSync("/etc/hosts", path);
     expect(() => readFactory(dir)).toThrow(/symlink/);
   });
   it("scopes skill overrides and allows inspection outside Git", () => {
     const { dir } = fixture();
+
     for (const [suffix, body] of [
       ["skills", "shared guide"],
       ["workers/developer/skills", "override guide"],
@@ -326,6 +382,7 @@ describe("OFS reader", () => {
         "---\nname: checks\ndescription: Check changes\n---\n" + body,
       );
     }
+
     const p = inspect("preview", dir);
     expect(p.problem).toMatch(/Preview only/);
     const developer = p.factory?.workers.find((w) => w.id === "developer");
@@ -346,10 +403,13 @@ describe("global defaults", () => {
   it("resolves both modes, preserves project files and pins approvals and follow-ups across restarts", async () => {
     const home = temporary();
     const seen: string[] = [];
+
     const agent: Agent = async (run) => {
       seen.push(run.instructions ?? "");
+
       return "OK";
     };
+
     const e = boot(home, agent);
     await until(e, "waiting");
     const example = e.store.state().projects[0];
@@ -357,25 +417,30 @@ describe("global defaults", () => {
     const original = readFileSync(file, "utf8");
     const repo = initExample(temporary());
     rmSync(join(repo, "factory"), { recursive: true });
-    const id = e.act({ _tag: "Add", path: repo });
-    e.act({
-      _tag: "CreateGlobal",
-      revision: e.store.state().defaults.revision,
-    });
-    expect(() =>
-      e.act({
-        _tag: "CreateGlobal",
+    const id = e.act(Action.cases.Add.make({ path: repo }));
+    e.act(
+      Action.cases.CreateGlobal.make({
         revision: e.store.state().defaults.revision,
       }),
+    );
+    expect(() =>
+      e.act(
+        Action.cases.CreateGlobal.make({
+          revision: e.store.state().defaults.revision,
+        }),
+      ),
     ).toThrow(/already exists/);
+
     const save = (mode: "off" | "fallback" | "all", enabled = true) =>
-      e.act({
-        _tag: "SaveDefaults",
-        revision: e.store.state().defaults.revision,
-        mode,
-        enabled,
-        text: "Shared conventions",
-      });
+      e.act(
+        Action.cases.SaveDefaults.make({
+          revision: e.store.state().defaults.revision,
+          mode,
+          enabled,
+          text: "Shared conventions",
+        }),
+      );
+
     writeFileSync(join(example.path, "CLAUDE.md"), "Local exception");
     save("fallback");
     expect(e.store.state().projects.map((p) => p.inherited)).toEqual([
@@ -386,15 +451,16 @@ describe("global defaults", () => {
     save("all");
     const p = e.store.state().projects[0];
     expect(p.inherited).toBe(true);
-    const start = {
-      _tag: "Start",
+
+    const start = Action.cases.Start.make({
       provider: "factory",
       project: p.id,
       model: "",
       prompt: "Create a plan",
       revision: p.revision,
       from: "",
-    } as const;
+    });
+
     const runId = e.act(start);
     const waiting = await until(e, "waiting", runId);
     expect(waiting.instructions).toMatch(
@@ -407,33 +473,36 @@ describe("global defaults", () => {
     expect(d.mode).toBe("all");
     expect(d.enabled).toBe(true);
     expect(next.store.state().projects.every((p) => p.inherited)).toBe(true);
-    next.act({
-      _tag: "FactoryEdit",
-      id: "global",
-      revision: d.factoryRevision,
-      source: d.factory!.source.replace("Shared workflow", "New workflow"),
-      save: true,
-    });
+    next.act(
+      Action.cases.FactoryEdit.make({
+        id: "global",
+        revision: d.factoryRevision,
+        source: d.factory!.source.replace("Shared workflow", "New workflow"),
+        save: true,
+      }),
+    );
     expect(next.store.state().projects[0].factory?.name).toBe("New workflow");
     expect(readFileSync(file, "utf8")).toBe(original);
-    next.act({
-      _tag: "SaveDefaults",
-      mode: "off",
-      enabled: false,
-      text: "Updated",
-      revision: next.store.state().defaults.revision,
-    });
+    next.act(
+      Action.cases.SaveDefaults.make({
+        mode: "off",
+        enabled: false,
+        text: "Updated",
+        revision: next.store.state().defaults.revision,
+      }),
+    );
     expect(next.store.state().projects[0].factory?.name).toBe(
       example.factory?.name,
     );
     expect(next.store.state().projects[1].factory).toBeNull();
-    next.act({
-      _tag: "Answer",
-      id: runId,
-      version: waiting.updated,
-      note: "",
-      approve: true,
-    });
+    next.act(
+      Action.cases.Answer.make({
+        id: runId,
+        version: waiting.updated,
+        note: "",
+        approve: true,
+      }),
+    );
     const done = await until(next, "completed", runId);
     expect(done.factory.name).toBe("Shared workflow");
     next.act({ ...start, from: runId });
@@ -443,15 +512,17 @@ describe("global defaults", () => {
   it("checks external edits and rejects symlinks before exposing or overwriting instructions", async () => {
     const home = temporary(),
       e = boot(home);
+
     await until(e, "waiting");
     const d = e.store.state().defaults;
-    const save = {
-      _tag: "SaveDefaults",
+
+    const save = Action.cases.SaveDefaults.make({
       mode: "off",
       enabled: true,
       text: "global",
       revision: d.revision,
-    } as const;
+    });
+
     e.act(save);
     const project = e.store.state().projects[0];
     const path = join(d.root, "CLAUDE.md");
@@ -460,22 +531,23 @@ describe("global defaults", () => {
     expect(() => e.act({ ...save, revision })).toThrow(/Defaults changed/);
     expect(readFileSync(path, "utf8")).toBe("external");
     expect(() =>
-      e.act({
-        _tag: "Start",
-        provider: "factory",
-        project: project.id,
-        revision: project.revision,
-        prompt: "task",
-        model: "",
-        from: "",
-      }),
+      e.act(
+        Action.cases.Start.make({
+          provider: "factory",
+          project: project.id,
+          revision: project.revision,
+          prompt: "task",
+          model: "",
+          from: "",
+        }),
+      ),
     ).toThrow(/Project changed/);
     symlinkSync(path, join(project.path, "CLAUDE.md"));
-    e.act({ _tag: "Refresh", id: project.id });
+    e.act(Action.cases.Refresh.make({ id: project.id }));
     expect(e.store.state().projects[0].problem).toContain("regular file");
     rmSync(path);
     symlinkSync(join(project.path, project.factory!.path), path);
-    e.act({ _tag: "ReloadDefaults" });
+    e.act(Action.cases.ReloadDefaults.make({}));
     expect(e.store.state().defaults.textProblem).toContain("regular file");
     expect(e.store.state().defaults.text).toBe("");
   });
@@ -488,15 +560,16 @@ describe("Studio creation and scope", () => {
     await until(e, "waiting");
     const repo = initExample(temporary());
     rmSync(join(repo, "factory"), { recursive: true });
-    const id = e.act({ _tag: "Add", path: repo });
+    const id = e.act(Action.cases.Add.make({ path: repo }));
     const source = e.store.state().starter!.source;
-    const draft = {
-      _tag: "FactoryEdit",
+
+    const draft = Action.cases.FactoryEdit.make({
       id,
       revision: "new",
       source,
       save: false,
-    } as const;
+    });
+
     expect(() =>
       e.act({
         ...draft,
@@ -522,22 +595,25 @@ describe("Studio creation and scope", () => {
     await until(e, "waiting");
     const local = e.store.state().projects[0].factory;
     const source = e.store.state().starter!.source;
-    const draft = {
-      _tag: "FactoryEdit",
+
+    const draft = Action.cases.FactoryEdit.make({
       id: "global",
       revision: "new",
       source,
       save: true,
-    } as const;
+    });
+
     e.act(draft);
     const d = e.store.state().defaults;
     expect(d.mode).toBe("off");
     expect(e.store.state().projects[0].factory).toEqual(local);
+
     const update = {
       ...draft,
       revision: d.factoryRevision,
       source: source.replace("Shared workflow", "Reviewed"),
     };
+
     e.act({ ...update, save: false });
     const file = join(d.root, d.factory!.path);
     writeFileSync(file, source + "\n# External change\n");

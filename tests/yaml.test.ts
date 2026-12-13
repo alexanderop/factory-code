@@ -1,23 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { readFactory } from "../server/factory.ts";
-import { completeYaml } from "../src/yaml/completion.ts";
-import { tokensFor } from "../src/yaml/tokens.ts";
+import { readFactory } from "../server/adapters/projects/factory.ts";
+import { completeYaml } from "../src/features/studio/yaml/completion.ts";
+import { tokensFor } from "../src/features/studio/yaml/tokens.ts";
 
 const example = readFactory("example")!;
 const starter = readFactory("starter")!;
+
 function at(source: string, explicit = true, workers = example.workers) {
   const pos = source.indexOf("¦");
+
   return completeYaml(source.replace("¦", ""), pos, explicit, workers);
 }
+
 function labels(source: string, explicit = true, workers = example.workers) {
   return (
     at(source, explicit, workers)?.options.map((option) => option.label) ?? []
   );
 }
+
 function apply(source: string, label: string) {
   const result = at(source)!;
   const option = result.options.find((option) => option.label === label)!;
   const text = source.replace("¦", "");
+
   return (
     text.slice(0, result.from) + String(option.apply) + text.slice(result.to)
   );
@@ -63,6 +68,7 @@ describe("factory YAML suggestions", () => {
     expect(labels("na¦", false)).toContain("name");
     const names = labels('schemaVersion: "0.1"\nwo¦\nname: Test');
     expect(names).toContain("workerDefaults");
+
     for (const key of ["factory", "name", "schemaVersion", "alias"])
       expect(names).not.toContain(key);
   });
@@ -113,10 +119,13 @@ describe("factory YAML suggestions", () => {
       "args",
       "env",
     ]);
+
     const stage = labels(
       "blueprint:\n  stages:\n    foo:\n      ¦\n      prompt: Test",
     );
+
     expect(stage).toContain("gates");
+
     for (const k of ["prompt", "stages", "start"])
       expect(stage).not.toContain(k);
   });
@@ -135,6 +144,7 @@ describe("factory YAML suggestions", () => {
     expect(labels("schemaVersion:¦", false)).toEqual([]);
   });
 });
+
 describe("factory YAML highlighting and help", () => {
   it("recognizes fields in both bundled factories and links targets to definitions", () => {
     for (const { source } of [starter, example]) {
@@ -146,6 +156,7 @@ describe("factory YAML highlighting and help", () => {
       expect(tokens.find((t) => t.kind === "worker")?.help.path).toBe(
         "blueprint.worker",
       );
+
       for (const token of tokens.filter((t) => t.kind === "reference")) {
         const label = source.slice(token.from, token.to);
         expect(source.slice(token.help.target!.pos)).toMatch(
@@ -157,6 +168,7 @@ describe("factory YAML highlighting and help", () => {
   it("handles incomplete documents, unknown keys and extension values", () => {
     const source =
       "name: test\nx-custom: {worker: xxx}\nconstructor: value\nworkerDefaults: {harness: ";
+
     const tokens = tokensFor(source);
     expect(tokens.find((t) => t.help.name === "constructor")?.kind).toBe(
       "unknown",

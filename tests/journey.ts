@@ -11,13 +11,16 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
-import { git } from "../server/workspace.ts";
+import { git } from "../server/adapters/workspace.ts";
 import assert from "node:assert/strict";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-browser-"));
 const repo = join(home, "plain-project");
+
 mkdirSync(repo);
+
 git(repo, "init", "-b", "main");
+
 git(
   repo,
   "-c",
@@ -29,6 +32,7 @@ git(
   "-m",
   "Initial commit",
 );
+
 // Exercise the real child process boundary without sending data to an agent service.
 for (const cli of ["codex", "claude"])
   writeFileSync(
@@ -64,6 +68,7 @@ exit 0
 `,
     { mode: 0o755 },
   );
+
 const server = spawn(process.execPath, ["server/main.ts"], {
   env: {
     ...process.env,
@@ -73,27 +78,37 @@ const server = spawn(process.execPath, ["server/main.ts"], {
   },
   stdio: ["ignore", "pipe", "inherit"],
 });
+
 const browser = await chromium.launch();
+
 try {
   const [output] = await once(server.stdout, "data");
   const url = output.toString().trim().split(" ").at(-1);
+
   const page = await browser.newPage({
     viewport: { width: 1366, height: 850 },
   });
+
   page.setDefaultTimeout(8000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
+
   const click = async (name: string) => button(name).click();
+
   const see = async (text: string) =>
     page.getByText(text, { exact: true }).first().waitFor();
+
   await page.goto(url);
   await button("Approve & continue").waitFor();
   await page.keyboard.press("Control+k");
+
   const search = page.getByRole("textbox", {
     name: "Search commands and threads",
   });
+
   await search.fill("keyboard");
   await search.press("Enter");
   await button("Change Toggle sidebar").click();
@@ -184,9 +199,11 @@ try {
   await source.press("ControlOrMeta+Home");
   assert.match(await source.innerText(), /claude-code/);
   const version = source.getByText("schemaVersion", { exact: true });
+
   const route = source
     .locator(".yaml-reference")
     .filter({ hasText: /^verify$/ });
+
   assert.notEqual(
     await version.evaluate((el) => getComputedStyle(el).color),
     await source
@@ -204,16 +221,20 @@ try {
   await source.getByText("investigator", { exact: true }).first().dblclick();
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Control+Space");
+
   const option = (name: string) =>
     page.getByRole("option").filter({ hasText: name });
+
   await option("reviewer").waitFor();
   await option("investigator").click();
   await route.click();
   await page.keyboard.press("F1");
   await help.getByText(/Go to line/).waitFor();
+
   const targetLine = (await help.getByRole("button").innerText()).match(
     /\d+/,
   )?.[0];
+
   await page.keyboard.press("Escape");
   await page.keyboard.press("F12");
   await page
@@ -230,6 +251,8 @@ try {
   await route.waitFor();
   await click("Review changes");
   await button("Save factory").waitFor();
+  await click("Collapse factory.yaml");
+  await click("Expand factory.yaml");
   assert.equal(readFileSync(manifest, "utf8"), original);
   await click("Save factory");
   await page.getByText(/Factory saved/).waitFor();
@@ -247,6 +270,13 @@ try {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^Changes/ }).click();
   await see("src/todos.test.mjs");
+  await click("Collapse src/todos.mjs");
+  await button("Expand src/todos.mjs").waitFor();
+  assert.equal(
+    await button("Collapse src/todos.test.mjs").getAttribute("aria-expanded"),
+    "true",
+  );
+  await click("Expand src/todos.mjs");
   await click("Blueprint");
   await click("View YAML");
   await page.getByText(/schemaVersion:/).waitFor();
@@ -490,6 +520,8 @@ try {
   await page.keyboard.press("Control+3");
   await see("Proceed with this plan?");
   await page.setViewportSize({ width: 390, height: 810 });
+  await button("Show sidebar").waitFor();
+  await button("Approve & continue").click({ trial: true });
   await page.reload();
   await see("Global factory proposal");
   await page.keyboard.press("Control+Shift+e");
@@ -535,9 +567,11 @@ try {
   );
 } finally {
   await browser.close();
+
   if (server.exitCode === null) {
     server.kill();
     await once(server, "exit");
   }
+
   rmSync(home, { force: true, recursive: true });
 }

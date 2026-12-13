@@ -12,14 +12,16 @@ import {
   mkdirSync,
 } from "node:fs";
 import assert from "node:assert/strict";
-import { git, initExample } from "../server/workspace.ts";
+import { git, initExample } from "../server/adapters/workspace.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-environments-"));
 const checkout = initExample(join(home, "host"));
 const local = initExample(join(home, "desktop"));
 const token = "fixture-only-not-a-real-credential-012345";
 const bin = join(home, "bin");
+
 mkdirSync(bin);
+
 writeFileSync(
   join(bin, "codex"),
   `#!/bin/sh
@@ -31,32 +33,45 @@ printf '%s\\n' '{"type":"item.completed","item":{"type":"agent_message","text":"
 `,
   { mode: 0o755 },
 );
+
 const processes: ChildProcess[] = [];
+
 async function launch(script: string, extra: Record<string, string>) {
   const child = spawn(process.execPath, [script], {
     env: { ...process.env, ...extra, PATH: bin + ":" + process.env.PATH },
     stdio: ["ignore", "pipe", "inherit"],
   });
+
   processes.push(child);
+
   const [line] = await Promise.race([
     once(child.stdout, "data"),
     once(child, "exit").then(() => {
       throw Error("Server failed to start");
     }),
   ]);
+
   return { url: String(line).trim().split(" ").at(-1)!, child };
 }
+
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1250, height: 850 } });
+
 page.setDefaultTimeout(9500);
+
 const button = (name: string) =>
   page.getByRole("button", { name, exact: true });
+
 const click = (name: string) => button(name).click();
+
 const input = (name: string) =>
   page.getByRole("textbox", { name, exact: true });
+
 const message = input("Message");
 const errors: string[] = [];
+
 page.on("pageerror", (error) => errors.push(error.message));
+
 const shot = async (name: string) => {
   if (process.env.TRACE_SCREEN)
     await page.screenshot({
@@ -64,6 +79,7 @@ const shot = async (name: string) => {
       animations: "disabled",
     });
 };
+
 try {
   const { url: host } = await launch("server/runner.ts", {
     FACTORY_CODE_RUNNER_TOKEN: token,
@@ -72,6 +88,7 @@ try {
     FACTORY_CODE_RUNNER_PORT: "0",
     TEST_LOCATION: "remote",
   });
+
   const desktop = () =>
     launch("server/main.ts", {
       FACTORY_CODE_HOME: join(home, "local-db"),
@@ -79,6 +96,7 @@ try {
       FACTORY_CODE_TOKEN_TEST: token,
       TEST_LOCATION: "local",
     });
+
   const client = await desktop();
   await page.goto(client.url);
   await button("Approve & continue").waitFor();
@@ -156,10 +174,12 @@ try {
   throw e;
 } finally {
   await browser.close();
+
   for (const child of processes)
     if (child.exitCode === null && child.signalCode === null) {
       child.kill();
       await once(child, "exit");
     }
+
   rmSync(home, { force: true, recursive: true });
 }

@@ -4,9 +4,7 @@ import { join, resolve, relative, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { Predicate, Schema } from "effect";
 import { Dispatch, EnvironmentPolicy } from "../../../shared/contracts.ts";
-import { parse } from "yaml";
-import { Ajv2020 } from "ajv/dist/2020.js";
-import formats from "ajv-formats";
+import { check } from "./manifest.ts";
 import {
   label,
   type Factory,
@@ -14,18 +12,6 @@ import {
   type Stage,
   type Worker,
 } from "../../../shared/contracts.ts";
-
-const schemas = resolve(
-  import.meta.dirname,
-  "../../../vendor/open-factory-spec/schemas",
-);
-
-const ajv = new Ajv2020({ strict: false });
-
-formats(ajv);
-
-for (const name of readdirSync(schemas).filter((n) => n.endsWith(".json")))
-  ajv.addSchema(JSON.parse(readFileSync(join(schemas, name), "utf8")), name);
 
 interface Options {
   harness?: {
@@ -68,15 +54,6 @@ interface Definition extends Options {
       }
     >;
   };
-}
-
-function check<T>(file: string, kind: string, source: string) {
-  const data: unknown = parse(source, { uniqueKeys: true, maxAliasCount: 20 });
-
-  if (!ajv.validate<T>(kind + ".schema.json", data))
-    throw Error(file + " · " + ajv.errorsText(ajv.errors));
-
-  return data;
 }
 
 function routes(to: Routes): Edge[] {
@@ -259,7 +236,7 @@ export function readFactory(project: string, draft?: string): Factory | null {
         spawnableBy?: string[];
         requiredRepos?: string[];
       }
-    >(file, "worker", match[1].trim() || "{}");
+    >(file, "worker", match[1].trim() ? match[1] : "{}");
 
     if (bp && opts.spawnableBy)
       throw Error("spawnableBy conflicts with blueprint in " + file);

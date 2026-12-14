@@ -21,6 +21,7 @@ import { settingsIssue, awake } from "../../../shared/triage.ts";
 import { sidebarService, isSidebar } from "./sidebar.ts";
 import { settlement, timers } from "./settlement.ts";
 import { forget, watchService } from "./watch.ts";
+import { changeIssue, detectIssues } from "./linkedIssues.ts";
 import { linkPull } from "./linkedPulls.ts";
 import { pullThread } from "./pullThread.ts";
 import { capture } from "./checkpoints.ts";
@@ -1000,11 +1001,14 @@ export function runService(
             ? undefined
             : actions.setup;
 
+        const linked =
+          hosted || action.design ? run : detectIssues(run, prompt);
+
         if (comparison)
-          return launch(join({ ...run, comparison }), false, setup);
+          return launch(join({ ...linked, comparison }), false, setup);
 
         return launch(
-          join(action.design ? { ...run, design: action.design } : run),
+          join(action.design ? { ...run, design: action.design } : linked),
           false,
           setup,
         );
@@ -1148,6 +1152,11 @@ export function runService(
         return run.id;
       },
 
+      ChangeIssue: ({ id, url, operation }) => {
+        store.save(changeIssue(store.get(id), url, operation));
+
+        return id;
+      },
       LinkPull: ({ id, pull, link }) => {
         const next = linkPull(store.get(id), pull, link);
         store.save(link ? next : forget(next, pull));

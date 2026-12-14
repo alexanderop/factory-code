@@ -1,3 +1,8 @@
+import {
+  IssuePanel,
+  IssueResult,
+  closedIssue,
+} from "../features/issues/state.ts";
 import { emptyPicker } from "../features/projects/state.ts";
 import { FolderListing, ProjectIntent } from "../../shared/projectPicker.ts";
 import { Outbox, Report, Connected, Pending } from "../../shared/connected.ts";
@@ -329,6 +334,7 @@ export const threadForm = (settings: State["threadSettings"]) => ({
 });
 
 export const Model = S.Struct({
+  issue: IssuePanel,
   recentThreads: S.Array(S.Struct({ id: S.String, at: S.Number })),
   pickerIndex: S.Int,
   pickerTrail: S.Array(
@@ -504,6 +510,7 @@ export const Model = S.Struct({
 export type Model = typeof Model.Type;
 
 export const initial: Model = {
+  issue: closedIssue,
   recentThreads: [],
   ...emptyPicker,
   actionEditor: emptyEditor,
@@ -652,6 +659,11 @@ export const initial: Model = {
 };
 
 export const Msg = UiSchema.TaggedEnum({
+  ShowIssue: { url: S.String },
+  IssueView: {
+    mode: S.Literals(["pin", "comments", "description", "refresh", "draft"]),
+  },
+  IssueLoaded: { result: IssueResult },
   ProjectFolders: { listing: FolderListing },
   CompleteFolder: {},
   BackPicker: {},
@@ -1165,6 +1177,9 @@ export function choose(
     remotePlan: null,
     rewindPlan: null,
     thread: id,
+    issue: m.issue.pinned
+      ? { ...closedIssue, open: true, pinned: true }
+      : closedIssue,
     sideId: "",
     sideSeed: "",
     opened: m.opened + 1,

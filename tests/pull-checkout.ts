@@ -323,7 +323,7 @@ try {
     .getByRole("button", { name: /^Open local thread factory-code/ })
     .click();
   await palette("Linked items");
-  const inputLink = field("Pull request link");
+  const inputLink = field("Issue or pull request link");
   await inputLink.fill("https://bad.example/acme/other/pull/7");
   assert.equal(await button("Link to thread").count(), 0);
   await inputLink.fill("https://github.com/acme/other/pull/7/files");

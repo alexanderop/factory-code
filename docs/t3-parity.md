@@ -218,6 +218,9 @@ Expand device and file support, then fill in the remaining preferences and speci
 
 #### Source control and issues
 
+- [x] Link Jira Cloud, GitHub and Linear issues to local threads from pasted URLs, Linked items and the `link_issue` MCP tool. Choose a primary issue, search linked titles and pin the issue panel. [The issues journey](../tests/issues.ts) uses a real MCP client and a GitHub CLI fixture.
+- [ ] Native Jira and Linear connections, issue browsing and tracker writes. Jira and Linear details currently come from agent snapshots.
+
 - [x] Publish committed history to a new private or public GitHub repository or connect an existing origin. Pull a remote branch with a clean worktree and a fast-forward check.
 - [x] Search, create and switch local branches in a clean, idle checkout. Open staging, commit, push and PR actions directly from the workspace panel.
 - [x] Stage, unstage, commit, inspect history, push and create draft or open GitHub PRs.

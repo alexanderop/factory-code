@@ -1,3 +1,4 @@
+import { closedIssue } from "../issues/state.ts";
 import { emptyPicker, enterPicker } from "../projects/state.ts";
 import { savedLayout } from "../terminal/update.ts";
 import { targets, optionsFor, setEffort, metadata } from "../models/catalog.ts";
@@ -150,10 +151,13 @@ export function execute(m: Model, command: string): Model {
     case "panel":
       return {
         ...base,
+        issue: closedIssue,
         section: "Activity",
         preview: { ...m.preview, open: false, recording: false },
         panel:
-          !m.preview.open && m.section === "Activity"
+          !m.preview.open &&
+          !(m.issue.open && selected(m)?.issueLinks?.items.length) &&
+          m.section === "Activity"
             ? !workspacePanelOpen(m)
             : true,
       };

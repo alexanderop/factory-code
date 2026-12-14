@@ -1,3 +1,4 @@
+import { issueButton, issuePanel } from "../features/issues/view.ts";
 import { workspaceStyle } from "../features/appearance/runtime.ts";
 import { factoryLink } from "../features/studio/runView.ts";
 import { directFactoryNotice } from "../features/threads/factoryDraft.ts";
@@ -82,7 +83,17 @@ export function view(h: H, m: Model) {
     m.section !== "Pull requests" &&
     m.section !== "Files";
 
-  const show = panelAvailable && !browser && workspacePanelOpen(m);
+  const issues =
+    r && !r.remote && !r.cloud && m.section === "Activity"
+      ? r.issueLinks?.items
+      : undefined;
+
+  const issue =
+    m.issue.open && !aside && !browser
+      ? (issues?.find((i) => i.url === m.issue.url) ?? issues?.[0])
+      : undefined;
+
+  const show = panelAvailable && !browser && !issue && workspacePanelOpen(m);
 
   const files = r ? diffFiles(r) : [];
 
@@ -241,6 +252,7 @@ export function view(h: H, m: Model) {
                     selected: m.shell,
                     variant: "icon",
                   }),
+                issues?.length && r ? issueButton(h, r, !!issue) : false,
                 r &&
                   Button(h, {
                     label: "Thread options",
@@ -343,6 +355,18 @@ export function view(h: H, m: Model) {
                 ),
             aside && r && sidePanel(h, m, r, aside),
             browser && browserPanel(h, m),
+            issue &&
+              r &&
+              issuePanel(
+                h,
+                m,
+                r,
+                issue,
+                m.issue.pinned &&
+                  !m.compact &&
+                  !dock &&
+                  m.viewport - width >= 820,
+              ),
             show &&
               h.section
                 .class("right-panel scroll")

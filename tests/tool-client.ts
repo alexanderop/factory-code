@@ -54,6 +54,7 @@ try {
     "group_thread",
     "html_preview",
     "html_render",
+    "link_issue",
     "link_pull_request",
     "request_worktree",
     "unwatch_pull_request",

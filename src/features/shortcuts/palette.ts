@@ -111,7 +111,7 @@ function extraActions(m: Model): PaletteItem[] {
       available: !!run && movable(run),
     },
     {
-      icon: "GitPullRequest",
+      icon: "Link2",
       label: "Linked items",
       message: set("modal", "Linked items"),
       available: !!run && localThread(run),
@@ -380,7 +380,9 @@ export function paletteGroups(m: Model): PaletteGroup[] {
   group(
     query ? "Threads" : "Recent Threads",
     threads.map((run) => ({
-      label: run.title,
+      label: run.issueLinks?.items[0]
+        ? run.issueLinks.items[0].key + " · " + run.title
+        : run.title,
       icon: "MessageSquare",
       project: names.get(run.project) ?? "",
       detail: run.branch,

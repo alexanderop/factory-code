@@ -1,3 +1,5 @@
+import type { IssueSnapshot, AgentIssue } from "../shared/issues.ts";
+import type { SnapshotWrite } from "./features/runs/linkedIssues.ts";
 import type { Detail } from "../shared/activity.ts";
 import type { PullCheckout, AgentPull } from "../shared/pulls.ts";
 import type { ModelSettings } from "../shared/models.ts";
@@ -26,7 +28,8 @@ export interface Store {
   readonly state: () => State;
   readonly subscribe: (listener: () => void) => () => void;
   readonly get: (id: string) => Run;
-  readonly save: (run: Run) => void;
+  readonly save: (run: Run, issue?: SnapshotWrite) => void;
+  readonly issueSnapshot: (id: string, url: string) => IssueSnapshot | null;
   readonly rewind: (before: Run, after: Run) => void;
   readonly saveAll: (runs: readonly Run[], project?: Project) => void;
   readonly put: (project: Project, trustRunner?: boolean) => void;
@@ -191,6 +194,7 @@ export type Agent = (
     proposal?: Proposal,
     pull?: AgentPull,
     detail?: Detail,
+    issue?: AgentIssue,
   ) => void,
   target: string,
   paths?: readonly string[],

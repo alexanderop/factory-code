@@ -534,6 +534,34 @@ In a local shell, click a printed loopback HTTP or HTTPS link with a port to ope
 | Scroll one page | Shift + Page Up or Page Down | Shift + Page Up or Page Down |
 | Jump to top or bottom | Cmd + Shift + Home or End | Ctrl + Shift + Home or End |
 
+## Link issues to a thread
+
+Paste a full issue URL into a local request, follow-up or steering message. For example, send `Fix https://store.atlassian.net/browse/PAY-482 using the Atlassian MCP`. The first URL becomes the primary issue. Factory Code also recognizes GitHub.com issue URLs such as `https://github.com/acme/shop/issues/317` and Linear links such as `https://linear.app/store/issue/WEB-93/focus`. A bare key such as `PAY-482` needs a tracker lookup by your agent to identify the right workspace.
+
+- Click the key in the top right to read the description, comments, status, assignee and priority when available. Cmd/Ctrl-click opens the original. Pin the panel on desktop to follow the selected thread. Escape closes it.
+- A count beside the key indicates additional issues. Viewing another issue leaves the primary unchanged. Use **Make primary** to change the key in the sidebar and header. Search threads by key, tracker, URL, repository or saved issue title.
+- **Thread options → Linked items** lets you add an issue URL manually. A thread can have up to 24 issues. **Unlink** removes the local snapshot and prevents automatic relinking until you explicitly link that URL again. It preserves conversation history and leaves the tracker and checkout alone.
+
+### How ticket details arrive
+
+When Codex or Claude Code reads a ticket with an existing tracker integration, it can call the Factory Code MCP tool `link_issue` with the URL and an optional snapshot. This also works for an issue the agent discovered. An example tool input follows.
+
+```json
+{
+  "url": "https://store.atlassian.net/browse/PAY-482",
+  "snapshot": {
+    "title": "Prevent duplicate charges",
+    "status": "In progress",
+    "description": "Disable Pay until checkout finishes.",
+    "comments": [{ "author": "Sam", "body": "Check mobile too." }]
+  }
+}
+```
+
+Jira Cloud and Linear details depend on the agent returning a snapshot. **Draft refresh request** appends a request to the composer for you to review and send. Opening the panel never starts an agent turn. The first explicit open of a GitHub issue without a snapshot uses the server's signed-in `gh` CLI. **Refresh GitHub** reads it again. A pinned panel following a thread switch waits for **Load from GitHub** before making the first request.
+
+The source and timestamp identify the saved snapshot. It may be incomplete or out of date. Descriptions are limited to 64,000 characters, with up to 20 comments of 4,000 characters each. Use the original tracker for all comments and attachments. Details are stored in the workspace SQLite database per thread and URL and remain accessible when switching provider profiles. Only share details appropriate for that workspace. Subsequent agent prompts include the linked URLs. The panel loads the cached body separately from thread history.
+
 ## Link pull requests to a thread
 
 Open **Thread options → Linked items** or search for **Linked items** in the command palette. Enter a GitHub PR URL, `owner/repo#123` or a number for the current GitHub project. You can also right-click an activity link or a PR chip, or choose **Link to thread** on a PR. Add PRs from several repositories and use **Make primary** to choose which one to share. A registered project with the matching GitHub origin enables in-app review.

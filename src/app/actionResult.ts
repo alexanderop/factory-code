@@ -447,6 +447,10 @@ export function actionResult(
       ready.modal === "Watch pull request" && ready.thread === thread
         ? { ...ready, modal: "Linked items", query: "" }
         : ready,
+    ChangeIssue: ({ id: thread }) =>
+      thread === ready.thread && ready.modal === "Linked items"
+        ? { ...ready, query: "" }
+        : ready,
     LinkPull: ({ id: thread }) =>
       thread === ready.thread && ready.modal === "Linked items"
         ? { ...ready, query: "" }

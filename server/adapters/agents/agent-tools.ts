@@ -8,6 +8,8 @@ import {
   cloneSource,
 } from "../../../shared/projectPicker.ts";
 import { WorkspaceOffer } from "../../../shared/activity.ts";
+import { Schema } from "effect";
+import { parseIssue, AgentIssue } from "../../../shared/issues.ts";
 import type { AgentPull } from "../../../shared/pulls.ts";
 import { parsePull, pullUrl } from "../../../shared/linkedPulls.ts";
 import { readSources } from "./transcripts.ts";
@@ -209,6 +211,7 @@ function attach(
     | Proposal
     | { offer: typeof WorkspaceOffer.Type }
     | { pull: AgentPull }
+    | { issue: AgentIssue }
     | { questions: readonly QuestionItem[] },
 ) {
   if (count >= 5) throw Error("Limit of five attachments per stage.");
@@ -301,6 +304,58 @@ server.registerTool(
 
     return {
       content: [{ type: "text", text: "Group change offered to the user." }],
+    };
+  },
+);
+
+server.registerTool(
+  "link_issue",
+  {
+    description:
+      "Link a Jira Cloud, GitHub or Linear issue to this thread or update its cached details after reading the tracker. Use the canonical HTTPS URL. Local only. Supply the original ticket text, never credentials or internal notes.",
+    inputSchema: {
+      url: z.string().max(2048),
+      snapshot: z
+        .object({
+          title: z.string().trim().min(1).max(512),
+          status: z.string().max(100).optional(),
+          assignee: z.string().max(200).optional(),
+          priority: z.string().max(100).optional(),
+          description: z.string().max(64000).optional(),
+          comments: z
+            .array(
+              z.object({
+                author: z.string().max(100),
+                body: z.string().max(4000),
+              }),
+            )
+            .max(20)
+            .optional(),
+        })
+        .optional(),
+    },
+  },
+  async ({ url, snapshot }) => {
+    const ref = parseIssue(url);
+
+    if (!ref) throw Error("Provide a Jira Cloud, Linear or GitHub issue URL.");
+
+    const issue = Schema.decodeUnknownSync(AgentIssue)(
+      snapshot ? { url: ref.url, snapshot } : { url: ref.url },
+    );
+
+    attach({ issue });
+
+    return {
+      content: [
+        {
+          type: "text",
+          text:
+            "Submitted " +
+            ref.url +
+            " for this thread. Manual unlink choices take precedence.",
+        },
+      ],
     };
   },
 );

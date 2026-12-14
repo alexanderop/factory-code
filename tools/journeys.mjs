@@ -38,6 +38,7 @@ const journeys = [
   "database",
   "usage",
   "context",
+  "issues",
   "skills",
   "goals",
   "nativeSessions",

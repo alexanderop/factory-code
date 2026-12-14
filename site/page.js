@@ -4,6 +4,7 @@ const version = document.getElementById("version");
 const movie = document.querySelector(".movie");
 
 const films = {
+  incident: ["cloudwatch", "cloudwatch-portrait", "cloudwatch", "Why is checkout slow? CloudWatch in Factory Code"],
   proof: ["first-feature", "first-feature-portrait", "first-feature", "Sam’s first feature"],
   checkout: ["lifecycle", "lifecycle-portrait", "lifecycle", "Checkout workflow"],
   explainer: ["explainer", "explainer-portrait", "explainer", "How a software factory works"],
@@ -11,6 +12,7 @@ const films = {
 };
 
 const chapterMenus = {
+  incident: document.getElementById("incident-chapters"),
   proof: document.getElementById("chapters"),
   checkout: document.getElementById("checkout-chapters"),
   explainer: document.getElementById("long-chapters"),
@@ -38,6 +40,9 @@ function playFilm(id) {
   }
 
   video.setAttribute("aria-label", title);
+  const action = dialog.querySelector(".film-tools .primary");
+  action.textContent = id === "incident" ? "CloudWatch setup →" : "Try checkout →";
+  action.href = id === "incident" ? "https://github.com/alexanderop/factory-code#investigate-aws-cloudwatch-logs" : "#try";
   version.dataset.film = id === "proof" ? "explainer" : "proof";
   version.textContent = id === "proof" ? "How it works · 2:50" : "Sam’s first feature · 2:14";
   version.href = id === "proof" ? "assets/explainer.mp4" : movie.href;

@@ -5,7 +5,7 @@ import { Subscription } from "@effect/ui";
 import { HtmlSubscription } from "@effect/ui/html";
 import type { Stream } from "effect";
 import { Workspace } from "./definition.ts";
-import { type Model, Msg, selected } from "./model.ts";
+import { type Model, Msg, selected, workspacePanelOpen } from "./model.ts";
 import { update } from "./update.ts";
 import { view } from "./view.ts";
 
@@ -61,7 +61,7 @@ function serverDiscovery(model: Model) {
     run.cloud ||
     run.missing ||
     !model.online ||
-    !model.panel ||
+    !workspacePanelOpen(model) ||
     model.preview.open ||
     model.section === "Files" ||
     model.section === "Pull requests" ||

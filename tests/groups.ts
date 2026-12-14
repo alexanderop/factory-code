@@ -109,6 +109,10 @@ try {
   assert.equal(await settled.getAttribute("aria-expanded"), "false");
   assert.equal(await row("History entry").count(), 0);
   await assertSettledAboveFooter();
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await row("Echo").scrollIntoViewIfNeeded();
+  await assertSettledAboveFooter();
+  await page.setViewportSize({ width: 1280, height: 720 });
   const search = rail.getByRole("combobox", { name: "Search threads" });
   await search.fill("missing-thread-xyz");
   await rail.getByText("No matching threads").waitFor();

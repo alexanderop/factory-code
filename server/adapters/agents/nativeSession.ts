@@ -36,9 +36,14 @@ export function nativeSession(
     return;
   const saved = run.nativeSession;
 
-  const previous = run.entries
-    .slice(0, index)
-    .findLastIndex((e) => e.kind === "request");
+  const continuing =
+    run.execution?.continuing &&
+    run.execution.request === index &&
+    saved?.request === index;
+
+  const previous = continuing
+    ? index
+    : run.entries.slice(0, index).findLastIndex((e) => e.kind === "request");
 
   const since = run.entries.slice(previous + 1, index);
 

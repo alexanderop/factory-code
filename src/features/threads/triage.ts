@@ -146,6 +146,8 @@ export function snoozePanel(h: H, m: Model, r: Run, rows?: readonly Run[]) {
   );
 }
 
+import { recoveryDefaults } from "../../../shared/recovery.ts";
+
 export function threadSettings(h: H, m: Model) {
   const form = m.threadForm;
 
@@ -171,6 +173,23 @@ export function threadSettings(h: H, m: Model) {
         checked: !!form[key],
         disabled: m.busy,
         onToggle: () => change({ [key]: !form[key] }),
+      }),
+    );
+
+  const recovery = form.recovery ?? recoveryDefaults;
+
+  const recoverySwitch = (
+    key: Exclude<keyof typeof recovery, "limit">,
+    label: string,
+  ) =>
+    h.div.class("apart").children(
+      h.strong(label),
+      Switch(h, {
+        label,
+        checked: recovery[key],
+        disabled: m.busy,
+        onToggle: () =>
+          change({ recovery: { ...recovery, [key]: !recovery[key] } }),
       }),
     );
 
@@ -206,6 +225,32 @@ export function threadSettings(h: H, m: Model) {
     toggle("handoffDetails", "Include tool details in follow-ups"),
     h.p(
       "Share saved commands, output excerpts and edited paths with future local agents, including after switching providers. These can contain private information. Off shares only the outcome and exit code.",
+    ),
+    h.h4("Restart recovery"),
+    h.p(
+      "After a server restart, continue eligible work in the same checkout. Continuations can change files and incur model charges. Changes to the checkout or pending decisions require review.",
+    ),
+    recoverySwitch("conversations", "Continue interrupted conversations"),
+    recoverySwitch("factories", "Resume local factories"),
+    recoverySwitch("delegates", "Recover delegated tasks and side chats"),
+    recoverySwitch("goals", "Continue active goals"),
+    recoverySwitch("queues", "Continue queued messages after recovery"),
+    h.div.class("apart").children(
+      h.strong("Maximum recoveries per request"),
+      h.select
+        .attrs({ "aria-label": "Maximum recoveries per request" })
+        .value(String(recovery.limit))
+        .on("change", (e) =>
+          change({ recovery: { ...recovery, limit: Number(e.value) } }),
+        )
+        .children(
+          ...[0, 1, 2, 3].map((n) =>
+            h.option
+              .attr("value", String(n))
+              .selected(recovery.limit === n)
+              .children(n ? String(n) : "Off"),
+          ),
+        ),
     ),
     h.h4("Snooze options"),
     h.p(

@@ -11,7 +11,10 @@ import {
   initializeGit,
 } from "./adapters/projects/scratch.ts";
 import { exportSession, prepareSession } from "./adapters/sessionTransfer.ts";
-import { withAccount } from "./adapters/accounts.ts";
+import { lstatSync, readdirSync } from "node:fs";
+import { scratchId } from "../shared/contracts.ts";
+import { agentStarted } from "./adapters/listeners.ts";
+import { accountId, withAccount } from "./adapters/accounts.ts";
 import { recordTools } from "./adapters/toolRecords.ts";
 import {
   preparePull,
@@ -103,6 +106,37 @@ export function localAdapters(
     },
     workers: {
       sketchcast: sketchcast(home),
+      folderStamp(run) {
+        // Only a private, still empty scratch folder can be verified without Git.
+        if (run.project !== scratchId || readdirSync(run.cwd).length) return;
+        const stat = lstatSync(run.cwd);
+
+        if (stat.isDirectory())
+          return { head: String(stat.dev), tree: String(stat.ino) };
+      },
+      accountStamp: (run) =>
+        JSON.stringify(
+          [
+            ...new Set(
+              run.provider === "factory"
+                ? run.factory.workers.map((w) => w.provider)
+                : [run.provider],
+            ),
+          ].map((p) => [p, withAccount(home, p, accountId)]),
+        ),
+      processAlive: (pid) => {
+        try {
+          process.kill(pid, 0);
+
+          return true;
+        } catch (error) {
+          return !(
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "ESRCH"
+          );
+        }
+      },
       available,
       invoke: (
         run,
@@ -124,16 +158,18 @@ export function localAdapters(
           home,
           run.provider === "factory" ? worker.provider : run.provider,
           () =>
-            invoke(
-              run,
-              worker,
-              instruction,
-              signal,
-              recordTools(home, run, progress),
-              target,
-              storage.verify(files),
-              threads,
-              control,
+            agentStarted.run(control?.started, () =>
+              invoke(
+                run,
+                worker,
+                instruction,
+                signal,
+                recordTools(home, run, progress),
+                target,
+                storage.verify(files),
+                threads,
+                control,
+              ),
             ),
         );
       },

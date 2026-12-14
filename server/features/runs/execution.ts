@@ -43,7 +43,7 @@ import { explain } from "../../domain/errors.ts";
 import { withHooks } from "./hooks.ts";
 import type { Store, Execution } from "../../ports.ts";
 
-type Resume = false | "route" | "worker";
+import { checkpoint, continuation, type Resume } from "./recovery.ts";
 
 const parseSelection = Schema.decodeOption(
   Schema.fromJsonString(Schema.Array(Schema.Int)),
@@ -56,7 +56,15 @@ class WorkerError extends Schema.TaggedError<WorkerError>()("WorkerError", {
 export function execution(
   store: Pick<Store, "get" | "save" | "state">,
   scope: Scope.Scope,
-  {
+  workers: Execution,
+  publishing?: ReadonlySet<string>,
+  { streams, steering, permissions } = {
+    permissions: permissionService(store),
+    streams: replyStreams(),
+    steering: steeringService(store),
+  },
+) {
+  const {
     invoke,
     demo,
     changes,
@@ -65,14 +73,8 @@ export function execution(
     summaryOptions,
     sketchcast,
     hookSnapshot,
-  }: Execution,
-  publishing?: ReadonlySet<string>,
-  { streams, steering, permissions } = {
-    permissions: permissionService(store),
-    streams: replyStreams(),
-    steering: steeringService(store),
-  },
-) {
+  } = workers;
+
   const questions = questionService(store, steering);
 
   const active = new Map<string, () => void>();
@@ -443,6 +445,16 @@ export function execution(
           undefined,
           transcripts(store.state().runs, run),
           {
+            started(pid) {
+              if (signal.aborted || !reporting) return;
+              const latest = store.get(id);
+
+              if (latest.status === "running" && latest.execution)
+                store.save({
+                  ...latest,
+                  execution: { ...latest.execution, pid },
+                });
+            },
             summarizing,
             ...(summarizing &&
             models.nativeSessions &&
@@ -486,7 +498,13 @@ export function execution(
       const next = consume(pauseGoal(run), store.state().providers);
 
       if (next?.status === "running") {
-        store.save(capture(beginGoal(next), snapshot, "before"));
+        store.save(
+          checkpoint(
+            capture(beginGoal(next), snapshot, "before"),
+            "ready",
+            workers,
+          ),
+        );
 
         return true;
       }
@@ -494,6 +512,7 @@ export function execution(
       store.save(
         next ?? {
           ...pauseGoal(run),
+          execution: null,
           status: "completed",
           updated: Math.max(run.updated + 1, Date.now()),
         },
@@ -667,11 +686,31 @@ export function execution(
     const priorStage = factory.steps.find((s) => s.id === run.stage);
 
     let routes: readonly Edge[] =
-      resuming === "worker"
+      resuming === "worker" || resuming === "continue"
         ? [{ to: run.stage, when: "" }]
-        : resuming && priorStage
+        : resuming && resuming !== "ready" && priorStage
           ? priorStage.edges
           : factory.start;
+
+    if (resuming === "selected") {
+      const saved =
+        run.execution && run.entries[run.execution.position]?.decision;
+
+      const selected = saved && routes[saved.index];
+
+      if (
+        !selected ||
+        !saved ||
+        selected.to !== saved.to ||
+        selected.when !== saved.when
+      )
+        return yield* Effect.fail(
+          new WorkerError({
+            message: "Saved route no longer matches the workflow.",
+          }),
+        );
+      routes = [{ to: selected.to, when: "" }];
+    }
 
     let attempts = currentTurn(run).filter((e) => e.kind === "running").length;
 
@@ -689,6 +728,7 @@ export function execution(
           ),
           factoryOperation: "route",
         });
+        run = checkpoint(run, "routing", workers);
         store.save(run);
 
         const choice = yield* call((signal) =>
@@ -746,6 +786,7 @@ export function execution(
           ),
           decision: { index, ...edge },
         });
+        run = checkpoint(run, "selected", workers);
         store.save(run);
       }
 
@@ -772,6 +813,7 @@ export function execution(
           : startedEntry,
         { stage: step.id },
       );
+      run = checkpoint(run, "worker", workers, resuming === "continue");
       store.save(run);
       const started = Date.now();
 
@@ -799,6 +841,7 @@ export function execution(
             .filter(Boolean)
             .join(" "),
         step.prompt,
+        resuming === "continue" && continuation,
         step.inputs && "Inputs: " + step.inputs,
         step.outputs && "Report: " + step.outputs,
       ]
@@ -842,22 +885,21 @@ export function execution(
         },
         { diff: changes(run) },
       );
-      store.save(run);
 
       if (step.gate) {
-        store.save(
-          append(
-            capture(run, snapshot, "after"),
-            entry(step.id, "gate", step.gate.question),
-            {
-              status: "waiting",
-            },
-          ),
+        const waiting = append(
+          capture(run, snapshot, "after"),
+          entry(step.id, "gate", step.gate.question),
+          { status: "waiting" },
         );
+
+        store.save(checkpoint(waiting, "gate", workers));
 
         return;
       }
 
+      run = checkpoint(run, "result", workers);
+      store.save(run);
       routes = step.edges;
       resuming = false;
     }
@@ -870,11 +912,14 @@ export function execution(
     resume: Resume,
     setup?: Setup,
   ) {
-    if (setup)
+    if (setup) {
       yield* Effect.tryPromise({
         try: (signal) => setup(store.get(id), signal),
         catch: (e) => new WorkerError({ message: explain(e) }),
       });
+      store.save(checkpoint(store.get(id), "ready", workers));
+    }
+
     let resuming = resume;
 
     while (yield* execute(id, resuming)) resuming = false;
@@ -888,7 +933,16 @@ export function execution(
       throw Error(
         "Another thread is using this folder. Wait for it to finish.",
       );
-    store.save(resume ? run : capture(beginGoal(run), snapshot, "before"));
+
+    const prepared = resume
+      ? run
+      : checkpoint(
+          capture(beginGoal(run), snapshot, "before"),
+          setup ? "setup" : "ready",
+          workers,
+        );
+
+    store.save(prepared);
 
     let stopped = false;
 

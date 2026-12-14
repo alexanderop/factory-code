@@ -325,7 +325,10 @@ const transfer = {
   percent: S.Int,
 };
 
+import { RecoverySettings } from "../../shared/recovery.ts";
+
 const ThreadForm = S.Struct({
+  recovery: S.optionalKey(RecoverySettings),
   handoffDetails: S.optionalKey(S.Boolean),
   permissions: S.optionalKey(PermissionDefaults),
   revision: S.Int,

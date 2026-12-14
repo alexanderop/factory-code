@@ -172,6 +172,7 @@ export type RequestPermission = (
 ) => () => void;
 
 export type AgentControl = {
+  readonly started?: (pid: number) => void;
   readonly onCompacted?: () => void;
   readonly summarizing?: boolean;
   readonly handoffDetails?: boolean;
@@ -203,6 +204,11 @@ export type Agent = (
 ) => Promise<string>;
 
 export interface Execution {
+  readonly folderStamp?: (
+    run: Run,
+  ) => { head: string; tree: string } | undefined;
+  readonly accountStamp?: (run: Run) => string;
+  readonly processAlive?: (pid: number) => boolean;
   readonly sketchcast?: (
     run: Run,
     root: string,

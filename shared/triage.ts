@@ -1,8 +1,10 @@
 import { Schema as S } from "effect";
 
+import { RecoverySettings } from "./recovery.ts";
 import { PermissionDefaults } from "./permissions.ts";
 
 export const ThreadSettings = S.Struct({
+  recovery: S.optionalKey(RecoverySettings),
   permissions: S.optionalKey(PermissionDefaults),
   handoffDetails: S.optionalKey(S.Boolean),
   revision: S.Int,

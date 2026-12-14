@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Action } from "../../../shared/contracts.ts";
+import type { Action, Run } from "../../../shared/contracts.ts";
 import {
   hostsPermissions,
   permissionNames,
@@ -136,6 +136,8 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
         };
       }
 
+      if (run.execution)
+        store.save({ ...run, execution: { ...run.execution, approval: true } });
       owned.add(key);
       pending.set(key, {
         request: job,
@@ -212,6 +214,18 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
       job.reply(choice, answer);
       pending.delete(key);
 
+      const patch: {
+        -readonly [K in "toolRules" | "execution"]?: NonNullable<Run[K]>;
+      } = {};
+
+      if (rules) patch.toolRules = rules;
+
+      if (run.execution)
+        patch.execution = {
+          ...run.execution,
+          approval: [...pending.values()].some((p) => p.request.id === id),
+        };
+
       const label = {
         deny: "Denied",
         session: "Allowed for this agent session",
@@ -230,7 +244,7 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
               " · " +
               job.request.worker,
           ),
-          rules ? { toolRules: rules } : undefined,
+          patch,
         ),
       );
     } finally {

@@ -40,6 +40,7 @@ import {
   type Run,
   permitted,
 } from "../../../shared/contracts.ts";
+import { checkpoint, recover } from "./recovery.ts";
 import { execution } from "./execution.ts";
 import { append, entry } from "./events.ts";
 import {
@@ -1098,7 +1099,8 @@ export function runService(
           { status: action.approve ? "running" : "cancelled" },
         );
 
-        if (action.approve) return launch(next, "route");
+        if (action.approve)
+          return launch(checkpoint(next, "approved", workers), "route");
         store.save(forget(pauseQueue(next)));
 
         return next.id;
@@ -1168,7 +1170,12 @@ export function runService(
     });
   }
 
+  let initialized = false;
+
   function initialize() {
+    if (initialized) return;
+    initialized = true;
+
     for (const p of store.state().projects) {
       if (!p.example && !p.folder) {
         try {
@@ -1190,14 +1197,26 @@ export function runService(
     for (const run of store.state().runs)
       if (run.remote && run.status === "running") remote.watch(run.id);
       else if (run.cloud && run.status === "running") cloud.resume(run);
-      else if (run.status === "running")
+      else if (run.status === "running") {
+        let reason;
+
+        try {
+          reason = recover(run, store.state(), workers, launch);
+
+          if (!reason) continue;
+        } catch {
+          reason = "The saved execution could not be restarted safely.";
+        }
+
         store.save(
           append(
             pauseQueue(pauseGoal(capture(run, workers.snapshot, "after"))),
             entry(
               run.stage,
               "error",
-              "Interrupted by server shutdown. Inspect the worktree before continuing.",
+              "Interrupted by server shutdown. " +
+                reason +
+                " Inspect the worktree before continuing.",
             ),
             {
               status: "interrupted",
@@ -1207,7 +1226,7 @@ export function runService(
             },
           ),
         );
-      else if (!run.remote && run.queue?.items.length && !run.queue.paused)
+      } else if (!run.remote && run.queue?.items.length && !run.queue.paused)
         store.save(pauseQueue(run));
   }
 

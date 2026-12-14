@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { type ChildProcess, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { ListeningServer } from "../../shared/terminal.ts";
@@ -8,12 +9,17 @@ export type ListenerRoot = { source: string; identity: string };
 
 const agents = new Map<number, ListenerRoot & { cwd: string }>();
 
+export const agentStarted = new AsyncLocalStorage<
+  ((pid: number) => void) | undefined
+>();
+
 export function trackAgent(cwd: string, child: ChildProcess) {
   const pid = child.pid;
 
   if (!pid) return;
   const root = { cwd, source: "Agent", identity: crypto.randomUUID() };
   agents.set(pid, root);
+  agentStarted.getStore()?.(pid);
   child.once("exit", () => {
     if (agents.get(pid) === root) agents.delete(pid);
   });

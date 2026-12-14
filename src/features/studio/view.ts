@@ -570,6 +570,14 @@ export function studio(
           }),
         ),
         h.div.class("right").children(
+          !global &&
+            !creating &&
+            Button(h, {
+              label: "Evaluations",
+              icon: "FlaskConical",
+              variant: "icon",
+              onClick: set("modal", "Evaluations"),
+            }),
           Button(h, {
             label: "Design with agent",
             onClick: Msg.Design({ scope: global ? "global" : "project" }),

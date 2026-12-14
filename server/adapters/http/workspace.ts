@@ -1,3 +1,11 @@
+import { inspectBenchmarks } from "../projects/benchmarks.ts";
+import { evaluationStore } from "../evaluationStore.ts";
+import { sketchcastTrial, judgeTrial, imported } from "../evaluationRunner.ts";
+import { evaluations } from "../../features/evaluations/service.ts";
+import {
+  EvalRequest,
+  type Catalog as EvaluationCatalog,
+} from "../../../shared/evaluations.ts";
 import { AwsRequest, AwsQuery, type AwsReply } from "../../../shared/aws.ts";
 import { localThread } from "../../../shared/linkedPulls.ts";
 import type { AwsHost } from "../aws/host.ts";
@@ -99,6 +107,7 @@ export function listener(
   engine: Pick<
     RunService,
     | "store"
+    | "act"
     | "handle"
     | "streams"
     | "steering"
@@ -120,6 +129,17 @@ export function listener(
 ) {
   const { store } = engine;
   const machine = hostName();
+
+  const benchmarks = home
+    ? evaluations(home, engine, {
+        benchmarks: inspectBenchmarks,
+        evaluationStore,
+        sketchcastTrial,
+        judgeTrial,
+        imported,
+      })
+    : undefined;
+
   const previews = tunnels(engine.runnerPreview);
 
   const disconnectActions = engine.actions.connect({
@@ -159,6 +179,7 @@ export function listener(
       | typeof Reply.Type
       | BrowserReply
       | AwsReply
+      | EvaluationCatalog
       | ContextResult
       | IssueSnapshot
       | null
@@ -319,6 +340,7 @@ export function listener(
             "/api/tool-record",
             "/api/servers",
             "/api/terminal",
+            "/api/evaluations",
             "/api/aws",
             "/api/agent-aws",
             "/api/browser",
@@ -347,6 +369,15 @@ export function listener(
           }
 
           const data: unknown = JSON.parse(Buffer.concat(buffers).toString());
+
+          if (url === "/api/evaluations") {
+            if (!benchmarks) return send(res, "Evaluations unavailable.", 403);
+
+            return send(
+              res,
+              benchmarks.request(Schema.decodeUnknownSync(EvalRequest)(data)),
+            );
+          }
 
           if (url === "/api/aws" || url === "/api/agent-aws") {
             if (!aws) return send(res, "CloudWatch is unavailable.", 403);
@@ -677,6 +708,7 @@ export function listener(
     },
   )
     .once("close", () => clearInterval(cleanupTimer))
+    .once("close", () => benchmarks?.close())
     .once("close", disconnectActions)
     .once("close", () => aws?.prune(new Set()))
     .once("close", stopLogins)

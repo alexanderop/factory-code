@@ -135,6 +135,7 @@ export function runService(
     hosted?: { id: string; options: Run["paired"] },
     comparison?: Run["comparison"],
     base?: string,
+    trial?: { id: string; factory: Run["factory"] },
   ): string {
     const { projects, runs, providers } = store.state();
 
@@ -900,7 +901,7 @@ export function runService(
         const factory =
           action.design || action.direct
             ? chatFactory(action.provider)
-            : (p.factory ?? chatFactory(action.provider));
+            : (trial?.factory ?? p.factory ?? chatFactory(action.provider));
 
         if (action.provider === "example") {
           if (
@@ -942,7 +943,7 @@ export function runService(
               p,
               id,
               base,
-              hosted || offline
+              hosted || offline || trial
                 ? undefined
                 : store.state().daily?.projects[p.id],
             );
@@ -952,6 +953,7 @@ export function runService(
         const run: Run = {
           id,
           ...workspace,
+          ...(trial ? { evaluation: trial.id } : undefined),
           permission: hosted
             ? hosted.options?.permissions
               ? (action.permission ?? "standard")
@@ -998,6 +1000,7 @@ export function runService(
         }
 
         const setup =
+          trial ||
           hosted ||
           p.folder ||
           action.design ||
@@ -1008,7 +1011,7 @@ export function runService(
             : actions.setup;
 
         const linked =
-          hosted || action.design ? run : detectIssues(run, prompt);
+          trial || hosted || action.design ? run : detectIssues(run, prompt);
 
         if (comparison)
           return launch(join({ ...linked, comparison }), false, setup);

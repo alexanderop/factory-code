@@ -747,6 +747,45 @@ Sketchcast declares `x-factory-code.localRunner: sketchcast`. Opening the projec
 
 Send text with Enter. Sketchcast owns intake, size, model choices and rework. Intake chooses one of the blueprint routes declared in `blueprint.x-sketchcast.routes`. Its strict `sketchcast` profile maps `afterPass` stage IDs to ordered named checks (`cleanup`, `evidence`, `page`, `report`). The built-in runner cannot run these checks. The local adapter tracks progress in a disposable clone and applies the successful patch only if the thread worktree is unchanged. The final message shows the output directory. Review before publishing.
 
+## Evaluate a factory
+
+Open **Evaluations** (the flask in the sidebar or Studio) in a local Git project with its own factory. Use **Add task** or choose **Add to benchmark** from a completed local thread. Check the original request, choose the commit from before the fix and describe the outcome the judge should verify. Review the text for private information before saving. Saving writes YAML into your project. Commit the files when you’re ready to share the benchmark.
+
+For example, create `benchmarks/checkout/suite.yaml` under the directory containing `factory.yaml`. Replace the candidate model with one available to your developer worker.
+
+```yaml
+name: Checkout regressions
+scopeMode: task
+tasks: [empty-cart]
+configurations:
+  - name: Current
+  - name: Candidate
+    workers:
+      - worker: developer
+        model: your-candidate-model
+```
+
+Create `benchmarks/checkout/tasks/empty-cart.yaml` under the same factory root.
+
+```yaml
+title: Empty cart
+prompt: Fix checkout for a cart with zero items and verify the total.
+successCriteria: An empty cart costs $0. Two items at $24 each cost $48.
+```
+
+Without a reference, the local interpreter takes the current HEAD at launch. For repeatable comparisons use `startingRepoRefs` with a matching GitHub origin and the full commit hash, or `x-factory-code.base` with a local commit hash. The capture form writes the appropriate pin. Each commit must already be available locally.
+
+1. Choose **New evaluation**, select configurations, tasks and repetitions, and review the total. For a local blueprint you can include unsaved Studio YAML as a candidate. The first two selected configurations determine the improvement and regression labels.
+2. Confirm the launch. One evaluation per project runs up to 60 trials in sequence. Each local trial runs the selected workflow in a fresh worktree at the task's commit. Approve gates in the trial thread. Closing the panel leaves the evaluation running. Use **Cancel evaluation** to stop it.
+3. Inspect the matrix, open a task and compare evidence, traces and patches. Only complete groups with equal repetition counts receive a comparison label. **Rerun task** opens setup with that task selected. **Improve in Studio** puts the failed check in a brief you can edit before sending.
+
+The local judge receives the task, success criteria, rubric, a bounded patch and selected workflow reports. It grades the supplied evidence without independently running the tests. It uses a separate Codex or Claude Code invocation. The default rubric requires evidence for every criterion. Customize it in `scorers/correctness/scorer.md` with a task-scoped rubric, scored labels and a passing threshold. Suite model overrides take precedence over the scorer's model and `scorerDefaults.model`.
+
+Local history in `evaluations.sqlite` includes prompts, patches, verdicts and traces. The picker shows the most recent 25 local runs per project. Interrupted trials require review. Missing verdicts can be rescored against an unchanged definition without rerunning the worker. Live workers and judges can incur charges. The optional spending threshold is checked **between** trials using reported costs. A trial can exceed the threshold, and missing costs stop the next trial when a threshold is set.
+
+Sketchcast uses its own trusted `bench.mjs` runner and shows existing local reports. **Offline** runs the project script with simulated workers and judges. Simulations receive no quality score. **Live** runs local project commands and paid Claude calls and writes reports under `.factory/bench` in that checkout. Imported reports can lack the original prompts, rubric and traces. If the historical threshold is missing, the current suite threshold is used.
+
+
 ## Create or edit a factory
 
 Choose **Create project factory** in a new thread, open the pencil in the header or press Cmd/Ctrl + Shift + E. The **Project** and **Global** tabs keep separate drafts. The canvas illustrations and YAML language support are adapted from [Factory Studio](https://github.com/alexanderop/factory-studio). The **Blueprint** view shows the selected thread’s original snapshot.
@@ -967,7 +1006,7 @@ New installs use `~/.factory-code/factory-code.sqlite`. Existing installs keep `
 - Flat stages, inline or file-based prompts, one foreman, per-worker Codex and Claude Code harnesses, worker-scoped skill overrides, and report handoffs are supported. Skills are included as text. Providers receive recent handoff context rather than a persistent native session. Follow-ups reuse the worktree and start the blueprint again.
 - Stage transitions can target sibling stages or `end`. Start must target a stage. The graph must contain a path from Start to End. Disconnected stages and loops are allowed. The foreman evaluates natural-language conditions and reports matching rule numbers. Factory Code chooses the earliest match in YAML order and stops on an invalid reply or no match. A request can start up to 32 worker attempts across approvals and manual retries.
 - A single approve/reject gate per stage is supported. The literal condition “Manual review requested” always requests a review in this interactive client. Reject stops execution. Other conditional gates, nested scopes and factories without a blueprint cannot execute. Previously completed steps before a pending gate are not repeated. In-flight local runs left by server shutdown become interrupted and need review.
-- Unsupported runners, setup commands, network policies, declared secrets, MCP setup and external repositories block the built-in local interpreter. Benchmarks, scorers, webhooks, T3-operated hosting and native mobile clients remain outside the current implementation.
+- Unsupported runners, setup commands, network policies, declared secrets, MCP setup and external repositories block the built-in local interpreter. Evaluations support whole-task suites and one correctness scorer. Worker and stage benchmarks, automatic sampling, webhooks, T3-operated hosting and native mobile clients remain outside the current implementation.
 
 ## Verification
 
@@ -976,5 +1015,7 @@ Run `pnpm lint` for Oxlint with the [anti-slop](tools/oxlint/anti-slop/UPSTREAM.
 Run `pnpm exec playwright install chromium` once after installing dependencies. Use **`pnpm check`** for lint, strict types, Node tests, Chromium component tests, the production build and the web journeys. The [testing guide](docs/testing.md) explains how to choose a test layer, run one shard and inspect failures. On macOS, `pnpm test:package` also builds and mounts the disk image and runs the Electron smoke test from it.
 
 The [pull request journey](tests/pulls.ts) uses a local GitHub CLI fixture to check saved views, review drafts, changed commits, viewed files, reviewer requests and merge confirmation. The [PR checkout journey](tests/pull-checkout.ts) uses a disposable bare Git remote to check stale revisions, worktree isolation, agent input, branch updates and fork handling. The [diff journey](tests/diffs.ts) checks turn selection, cross-file search, saved settings and review comments in the provider input. The [model journey](tests/models.ts) checks project defaults, multi-model launches on independent worktrees, draft recovery and background starts. The [terminal journey](tests/terminals.ts) exercises four stacked and side-by-side shells, resizing, separate groups, shared sessions across tabs and keyboard focus. The [worktree journey](tests/worktree.ts) exercises two real shells, wrapped file links, editor jumps, file conflicts, commits, a local bare remote, a simulated GitHub PR, thread organization and project creation and cloning. The [composer journey](tests/composer.ts) checks queued turns through a CLI fixture, model handoff, citations, stash recovery and links across browser sessions. The [thread browser journey](tests/browser.ts) exercises local pages, isolated storage, captures and a fixture that calls the real MCP server. The browser suite includes a second runner process and checks remote dispatch, approval after restart, cancellation and local fallback. The [paired input journey](tests/runnerInput.ts) checks transfer failure, cross-tab cancellation while awaiting a receipt, live previews, steering, answered questions, paused queue editing, restart recovery, file delivery and follow-ups. Run `pnpm test:desktop` for an Electron smoke test. These tests use disposable data directories, real Git and SQLite and deterministic CLI fixtures. No live model account is needed.
+
+After building the app, run `node tests/evaluations.ts` for the [evaluation journey](tests/evaluations.ts). Scripted workers edit and execute checkout code, and a separate scripted judge checks the totals. Use `node tests/evaluations.ts /path/to/sketchcast` with the prepared Sketchcast project to run its six offline trials in a temporary clone.
 
 To test the Sketchcast integration, prepare the factory dependencies and pinned pstack skills in Sketchcast, then run `pnpm test:sketchcast /path/to/sketchcast` here. The test copies the project factory into a temporary repository, walks the routes, enables its runner and applies two offline patches. Sketchcast's fake provider skips external checks. A simulated GitHub CLI covers confirmation, cancellation, issue creation, labeling and status recovery without publishing anything.

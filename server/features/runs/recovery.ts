@@ -94,6 +94,7 @@ function reason(run: Run, state: State, workers: Execution) {
 
   if (
     !cursor ||
+    run.evaluation ||
     run.design ||
     run.provider === "example" ||
     run.factory.sketchcastRunner ||

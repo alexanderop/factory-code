@@ -921,7 +921,7 @@ export const Msg = UiSchema.TaggedEnum({
   EditLocal: {},
   EditGlobal: {},
   OpenProposal: { proposal: Proposal },
-  Design: { scope: DesignScope },
+  Design: { scope: DesignScope, idea: S.optionalKey(S.String) },
   Trace: { trail: S.Array(S.Number) },
   Insert: { from: S.String },
   Shortcut: { command: S.String },

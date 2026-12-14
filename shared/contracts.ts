@@ -477,6 +477,7 @@ export const QueueChange = S.TaggedUnion({
 export const Control = S.Struct({ token: S.String, busy: S.Boolean });
 
 export const Run = S.Struct({
+  evaluation: S.optionalKey(S.String),
   execution: S.optionalKey(S.NullOr(Cursor)),
   nativeSession: S.optionalKey(
     S.NullOr(

@@ -30,8 +30,8 @@ export const studioUpdates = {
   Edit: Workspace.update("Edit", ($) => edit($.model)),
   EditLocal: Workspace.update("EditLocal", ($) => edit($.model, "project")),
   EditGlobal: Workspace.update("EditGlobal", ($) => edit($.model, "global")),
-  Design: Workspace.update("Design", ($, { scope }) =>
-    $.evolve(designForm($.model, scope)),
+  Design: Workspace.update("Design", ($, { scope, idea }) =>
+    $.evolve(designForm($.model, scope, idea)),
   ),
   Trace: Workspace.update("Trace", ($, { trail }) =>
     $.evolve({ trail, studioTab: "Routes", insertFrom: "" }),

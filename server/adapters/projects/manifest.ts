@@ -21,7 +21,13 @@ for (const name of readdirSync(schemas).filter((n) => n.endsWith(".json")))
 
 export function check<T>(
   file: string,
-  kind: "factory" | "worker" | "runner",
+  kind:
+    | "factory"
+    | "worker"
+    | "runner"
+    | "benchmark-suite"
+    | "benchmark-task"
+    | "scorer",
   source: string,
 ) {
   const counter = new LineCounter();
@@ -32,7 +38,7 @@ export function check<T>(
     prettyErrors: false,
   });
 
-  const offset = kind === "worker" ? 1 : 0;
+  const offset = kind === "worker" || kind === "scorer" ? 1 : 0;
 
   function problem(message: string, position?: number) {
     const location =

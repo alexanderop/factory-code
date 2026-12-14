@@ -264,6 +264,12 @@ export function Sidebar(h: H, m: Model, width: number) {
               disabled: m.pulls.loading,
             }),
           Button(h, {
+            label: "Evaluations",
+            icon: "FlaskConical",
+            variant: "icon",
+            onClick: set("modal", "Evaluations"),
+          }),
+          Button(h, {
             label: "Usage",
             onClick: Msg.Shortcut({ command: "usage" }),
             icon: "ChartColumn",

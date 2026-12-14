@@ -1,3 +1,4 @@
+import { Evaluations } from "../features/evaluations/view.ts";
 import { modelPicker } from "../features/models/picker.ts";
 import {
   isSettingsPage,
@@ -119,6 +120,8 @@ export function dialog(h: H, m: Model) {
     scope = r ?? p,
     defaults = m.data.defaults,
     modal = m.modal === "Thread actions" ? "Thread options" : m.modal;
+
+  const evaluating = modal === "Evaluations" || modal === "Add to benchmark";
 
   const primary = (text: string, action: Msg) =>
     Button(h, {
@@ -894,6 +897,17 @@ export function dialog(h: H, m: Model) {
               icon: "Search",
               onClick: Msg.Shortcut({ command: "findThread" }),
             }),
+            r.status === "completed" &&
+              r.base &&
+              !r.cloud &&
+              !r.remote &&
+              !p.folder &&
+              Button(h, {
+                label: "Add to benchmark",
+                icon: "FlaskConical",
+                variant: "plain",
+                onClick: set("modal", "Add to benchmark"),
+              }),
             freshButton(h, r),
             moveButton(h, r),
             !r.missing && folderAction,
@@ -1097,7 +1111,7 @@ export function dialog(h: H, m: Model) {
         "dialog",
         picker && "project-dialog",
         modal === "Theme editor" && "appearance-dialog",
-        modal === "Usage" && "usage-dialog",
+        (modal === "Usage" || evaluating) && "usage-dialog",
         settings && "settings-dialog",
         modal === "Thread options" && "thread-options",
         m.modal === "Thread actions" && "from-title",
@@ -1114,36 +1128,56 @@ export function dialog(h: H, m: Model) {
         !picker &&
           !settings &&
           modal !== "Thread options" &&
+          !evaluating &&
           modal !== "Usage" &&
           h.div.class("apart").children(h.h3(modal), CloseButton(h)),
         transferPanel(h, m),
-        modal === "Usage"
-          ? usagePanel(h, m)
-          : settings
-            ? h.div.class("settings-layout").children(
-                settingsNav(h, m),
-                h.div.class("settings-main").children(
-                  h.header.class("settings-header").children(
-                    h.h3("Settings"),
-                    Icon(h, "ChevronRight", 14),
-                    providerDetail(modal) &&
-                      h.button
-                        .attrs({
-                          type: "button",
-                          "aria-label": "Back to providers",
-                        })
-                        .on("click", set("modal", "Providers"))
-                        .children("Providers"),
-                    providerDetail(modal) && Icon(h, "ChevronRight", 14),
-                    h.span
-                      .class("truncate")
-                      .children(modal === "Settings" ? "General" : modal),
-                    CloseButton(h),
+        evaluating
+          ? Evaluations(h, {
+              key: p?.id ?? "empty",
+              props: {
+                project: p?.id ?? "",
+                name: p?.name ?? "No project",
+                draft: m.edits.find((d) => d.id === p?.id)?.source ?? "",
+                capture: modal === "Add to benchmark",
+                title: r?.title ?? "",
+                prompt:
+                  r?.entries.find((e) => e.kind === "request")?.text ?? "",
+                base: r?.base ?? "",
+              },
+              onEmit: {
+                Close: () => Msg.Close(),
+                Open: ({ id }) => Msg.Select({ id }),
+                Improve: ({ idea }) => Msg.Design({ scope: "project", idea }),
+              },
+            })
+          : modal === "Usage"
+            ? usagePanel(h, m)
+            : settings
+              ? h.div.class("settings-layout").children(
+                  settingsNav(h, m),
+                  h.div.class("settings-main").children(
+                    h.header.class("settings-header").children(
+                      h.h3("Settings"),
+                      Icon(h, "ChevronRight", 14),
+                      providerDetail(modal) &&
+                        h.button
+                          .attrs({
+                            type: "button",
+                            "aria-label": "Back to providers",
+                          })
+                          .on("click", set("modal", "Providers"))
+                          .children("Providers"),
+                      providerDetail(modal) && Icon(h, "ChevronRight", 14),
+                      h.span
+                        .class("truncate")
+                        .children(modal === "Settings" ? "General" : modal),
+                      CloseButton(h),
+                    ),
+                    content(),
                   ),
-                  content(),
-                ),
-              )
-            : content(),
+                )
+              : content(),
       ),
   );
 }

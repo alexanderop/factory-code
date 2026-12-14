@@ -27,7 +27,7 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   border: 1px solid var(--line);
   background: var(--card);
   box-shadow: 0 6px 24px #0006;

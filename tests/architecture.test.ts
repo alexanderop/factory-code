@@ -99,3 +99,23 @@ it("keeps Elm state transitions independent of browser and network globals", () 
 
   expect(errors).toEqual([]);
 });
+
+it("keeps component corners responsive to the selected theme", () => {
+  const fixed: string[] = [];
+
+  for (const path of readdirSync("src", {
+    recursive: true,
+    encoding: "utf8",
+  })) {
+    if (!/\.(css|ts)$/.test(path)) continue;
+    const source = readFileSync(join("src", path), "utf8");
+
+    const pattern = path.endsWith(".css")
+      ? /border-radius:\s*\d+(?:\.\d+)?px/
+      : /tw:rounded-\[\d+px\]/;
+
+    if (pattern.test(source)) fixed.push(path);
+  }
+
+  expect(fixed).toEqual([]);
+});

@@ -432,44 +432,42 @@ export const update = Workspace.update({
     }
   },
   Close: ($) =>
-    $.model.modal === "Remove theme"
-      ? $.evolve({ modal: "Theme editor", error: "" })
-      : $.model.modal === "Theme editor"
-        ? $.evolve({ modal: "Appearance", themeEditor: null, error: "" })
-        : !$.model.modal &&
-            $.model.activityFind.open &&
-            $.model.section === "Activity"
-          ? $.evolve({ activityFind: closedFind })
-          : $.model.modal === "Context"
+    $.model.modal === "Theme editor"
+      ? $.evolve({ modal: "Appearance", themeEditor: null, error: "" })
+      : !$.model.modal &&
+          $.model.activityFind.open &&
+          $.model.section === "Activity"
+        ? $.evolve({ activityFind: closedFind })
+        : $.model.modal === "Context"
+          ? $.evolve({
+              modal: $.model.context.returnModal,
+              context: initialContext,
+            })
+          : $.model.viewing
             ? $.evolve({
-                modal: $.model.context.returnModal,
-                context: initialContext,
+                viewing: null,
+                fileContent: null,
+                modal:
+                  $.model.queueItem && $.model.modal === "Queue attachment"
+                    ? "Edit queued message"
+                    : "",
               })
-            : $.model.viewing
-              ? $.evolve({
-                  viewing: null,
-                  fileContent: null,
-                  modal:
-                    $.model.queueItem && $.model.modal === "Queue attachment"
-                      ? "Edit queued message"
-                      : "",
-                })
-              : $.model.recording
-                ? $.evolve({ recording: "", error: "" })
-                : $.evolve({
-                    modal: "",
-                    marked: [],
-                    heading: "",
-                    anchor: "",
-                    incoming: "",
-                    linkText: "",
-                    cloudPlan: null,
-                    remotePlan: null,
-                    error: "",
-                    detail: "",
-                    query: "",
-                    expanded: "",
-                  }),
+            : $.model.recording
+              ? $.evolve({ recording: "", error: "" })
+              : $.evolve({
+                  modal: "",
+                  marked: [],
+                  heading: "",
+                  anchor: "",
+                  incoming: "",
+                  linkText: "",
+                  cloudPlan: null,
+                  remotePlan: null,
+                  error: "",
+                  detail: "",
+                  query: "",
+                  expanded: "",
+                }),
   ...terminalUpdates,
   ...projectUpdates,
   ShellVisit: ($, { id, url }) => {

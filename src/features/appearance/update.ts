@@ -1,7 +1,8 @@
 import { Predicate } from "effect";
 import { Workspace } from "../../app/definition.ts";
 import { SaveAppearance } from "../../app/ports.ts";
-import { forget, saveTheme } from "./state.ts";
+import { projectOf } from "../../app/model.ts";
+import { forget, saveTheme, unchanged } from "./state.ts";
 import { suitable } from "./palette.ts";
 import { readTheme } from "./exchange.ts";
 
@@ -21,6 +22,16 @@ export const appearanceUpdates = {
   AppearanceSaved: Workspace.update("AppearanceSaved", ($, { error }) =>
     error ? $.evolve({ error }) : $.model,
   ),
+  ThemeSaved: Workspace.update("ThemeSaved", ($, { appearance }) =>
+    $.model.modal === "Theme editor"
+      ? $.evolve({
+          appearance,
+          modal: "Appearance",
+          themeEditor: null,
+          error: "",
+        })
+      : $.evolve({ appearance }),
+  ),
   EditTheme: Workspace.update("EditTheme", ($, { editor }) =>
     $.evolve({
       themeEditor: editor,
@@ -28,21 +39,19 @@ export const appearanceUpdates = {
       error: "",
     }),
   ),
-  ImportTheme: Workspace.update("ImportTheme", ($, { source, error }) => {
-    if ($.model.modal !== "Theme editor") return $.model;
-    const parsed = error || readTheme(source);
+  ImportTheme: Workspace.update("ImportTheme", ($, { source }) => {
+    const parsed = readTheme(source);
 
     return Predicate.isString(parsed)
       ? $.evolve({ error: parsed })
       : $.evolve({
+          modal: "Theme editor",
           themeEditor: { theme: parsed, source: "", original: null },
           error: "",
         });
   }),
-  CommitTheme: Workspace.update("CommitTheme", ($) => {
-    const e = $.model.themeEditor;
-
-    if (!e) return $.model;
+  CommitTheme: Workspace.update("CommitTheme", ($, { editor: e, id }) => {
+    if ($.model.modal !== "Theme editor") return $.model;
 
     if (!suitable(e.theme))
       return $.evolve({
@@ -53,38 +62,23 @@ export const appearanceUpdates = {
     const appearance = saveTheme(
       $.model.appearance,
       e,
-      "custom-" + crypto.randomUUID(),
+      id,
+      projectOf($.model).id,
     );
 
     if (Predicate.isString(appearance)) return $.evolve({ error: appearance });
 
-    return $.evolve({
-      appearance,
-      modal: "Appearance",
-      themeEditor: null,
-      error: "",
-    }).run(SaveAppearance.make({ appearance }));
+    return $.run(SaveAppearance.make({ appearance, finishEditor: true }));
   }),
-  RemoveTheme: Workspace.update("RemoveTheme", ($) => {
-    const original = $.model.themeEditor?.original;
+  RemoveTheme: Workspace.update("RemoveTheme", ($, { original }) => {
+    if ($.model.modal !== "Theme editor") return $.model;
 
-    if (!original || $.model.modal !== "Remove theme") return $.model;
-
-    if (
-      JSON.stringify(
-        $.model.appearance.custom.find((c) => c.id === original.id),
-      ) !== JSON.stringify(original)
-    )
+    if (!unchanged($.model.appearance, original))
       return $.evolve({
         error: "Theme changed in another tab. Reopen it before removing.",
       });
     const appearance = forget($.model.appearance, original.id);
 
-    return $.evolve({
-      appearance,
-      modal: "Appearance",
-      themeEditor: null,
-      error: "",
-    }).run(SaveAppearance.make({ appearance }));
+    return $.run(SaveAppearance.make({ appearance, finishEditor: true }));
   }),
 };

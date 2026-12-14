@@ -172,7 +172,14 @@ export class SaveDiffs extends Command.Service<SaveDiffs>()(
 
 export class SaveAppearance extends Command.Service<SaveAppearance>()(
   "FactoryCode.appearance",
-  { args: { appearance: Appearance }, success: Msg, mode: "queue" },
+  {
+    args: {
+      appearance: Appearance,
+      finishEditor: Schema.optionalKey(Schema.Boolean),
+    },
+    success: Msg,
+    mode: "queue",
+  },
 ) {}
 
 export class SavePrices extends Command.Service<SavePrices>()(

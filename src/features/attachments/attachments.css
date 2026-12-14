@@ -38,7 +38,7 @@
   padding: 4px 5px 4px 9px;
   background: var(--raised);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
 }
 .attachment-open {
   gap: 9px;
@@ -53,7 +53,7 @@
   height: 34px;
   width: 34px;
   object-fit: cover;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale, 1));
 }
 .attachment-chip span {
   min-width: 0;
@@ -98,5 +98,5 @@
   line-height: 1.6;
   background: var(--side);
   padding: 14px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
 }

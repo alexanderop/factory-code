@@ -1,3 +1,5 @@
+import { fields } from "../appearance/palette.ts";
+import { ansi } from "../appearance/state.ts";
 import { currentStyle, subscribeStyle } from "../appearance/runtime.ts";
 import { navigation, type ShellEvents } from "./navigation.ts";
 import { Terminal } from "@xterm/xterm";
@@ -22,26 +24,13 @@ function terminalStyle(style: ReturnType<typeof currentStyle>) {
     theme: {
       background: c.terminal,
       foreground: c["terminal-fg"],
-      cursor: c.green,
+      cursor: c["terminal-cursor"],
       cursorAccent: c.terminal,
-      selectionBackground: c.selection,
+      selectionBackground: c["terminal-selection"],
       selectionForeground: c["terminal-fg"],
-      black: c.quiet,
-      white: c["terminal-fg"],
-      brightBlack: c.dim,
-      brightWhite: c["terminal-fg"],
-      red: c.red,
-      green: c.green,
-      yellow: c.orange,
-      blue: c.blue,
-      magenta: c.purple,
-      cyan: c.teal,
-      brightRed: c.red,
-      brightGreen: c.green,
-      brightYellow: c.orange,
-      brightBlue: c.blue,
-      brightMagenta: c.purple,
-      brightCyan: c.teal,
+      ...Object.fromEntries(
+        ansi.map((k) => [k, style.ansi[k] ?? c[fields[k]]]),
+      ),
     },
   };
 }
@@ -66,9 +55,17 @@ export function start(
   terminal.open(node);
   fit.fit();
 
+  let last = currentStyle();
+
   const unsubscribe = subscribeStyle((style) => {
     terminal.options = terminalStyle(style);
-    fit.fit();
+
+    if (
+      style.terminal !== last.terminal ||
+      style.fonts.mono !== last.fonts.mono
+    )
+      fit.fit();
+    last = style;
   });
 
   navigation(terminal, mac, events);

@@ -3,7 +3,7 @@
   overflow: auto;
   margin-bottom: 8px;
   border: 1px solid var(--outline);
-  border-radius: 15px;
+  border-radius: calc(15px * var(--corner-scale, 1));
   background: var(--card);
   overscroll-behavior: contain;
 }
@@ -35,7 +35,7 @@
   text-align: left;
   background: var(--bg);
   border: 1px solid var(--edge);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
   padding: 8px 11px;
   color: var(--text);
   white-space: normal;
@@ -60,7 +60,7 @@
   flex: 1;
   resize: vertical;
   border: 1px solid var(--edge);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
   background: var(--bg);
   padding: 8px 11px;
   color: var(--text);

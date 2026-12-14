@@ -35,7 +35,7 @@
 .overview-card {
   background: linear-gradient(120deg, var(--line), var(--raised));
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   box-shadow: 0 3px 8px #0003;
 }
 .trace-current {
@@ -71,7 +71,7 @@
   color: var(--orange);
   background: var(--orange-bg);
   border: 1px solid var(--orange);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   padding: 10px;
   margin-top: 12px;
 }
@@ -126,7 +126,7 @@
   color: var(--blue);
   background: var(--blue-bg);
   border: 1px solid var(--blue);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   width: 23px;
   height: 23px;
   font: 12px var(--mono);
@@ -217,7 +217,7 @@
   white-space: normal;
   width: 100%;
   padding: 9px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   gap: 9px;
   font-size: 13px;
 }
@@ -320,7 +320,7 @@
   color: var(--dim);
 }
 .decision-event {
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
   padding: 10px 13px;
   font-size: 12px;
   margin: 13px 0;

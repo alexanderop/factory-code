@@ -64,7 +64,7 @@
 .usage-summary > div,
 .usage-units > div {
   background: var(--raised);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   padding: 13px;
   flex-direction: column;
 }
@@ -104,7 +104,8 @@
 .usage-bars > div > div {
   width: min(100%, 46px);
   flex-direction: column-reverse;
-  border-radius: 3px 3px 0 0;
+  border-radius: calc(3px * var(--corner-scale, 1))
+    calc(3px * var(--corner-scale, 1)) 0 0;
   overflow: hidden;
 }
 .usage-input,
@@ -162,7 +163,7 @@
   height: 6px;
   flex: 1;
   background: var(--edge);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   overflow: hidden;
 }
 .usage-meter > div {
@@ -171,7 +172,7 @@
 .usage-form {
   background: var(--side);
   padding: 12px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
 }
 .usage-form .usage-line {
   justify-content: flex-start;

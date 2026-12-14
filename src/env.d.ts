@@ -3,6 +3,10 @@ interface Window {
   factoryCodeDesktop?: {
     mac: boolean;
     window: (kind: string, id: string) => Promise<void>;
+    themes: () => Promise<{
+      packs: ReadonlyArray<Readonly<Record<string, string>>>;
+      current: string;
+    }>;
     alertsSupported: () => Promise<boolean>;
     showAlert: (id: string, kind: string, title: string) => Promise<void>;
     closeAlert: (id: string) => Promise<void>;

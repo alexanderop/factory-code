@@ -10,7 +10,7 @@
   cursor: pointer;
   gap: 8px;
   min-height: 34px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   padding: 4px 7px;
   list-style: none;
 }
@@ -78,7 +78,7 @@
   margin: 0 0 8px 7px;
   padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   background: var(--card);
   overflow-wrap: anywhere;
 }
@@ -92,7 +92,7 @@
 .activity-term {
   color: #141414;
   background: #f3bb35;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--corner-scale, 1));
 }
 .activity-detail .tool-output.live {
   display: flex;
@@ -171,7 +171,7 @@
   margin: 0;
 }
 .activity-match {
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   outline: 1px solid var(--orange);
   outline-offset: 3px;
   scroll-margin-top: 60px;

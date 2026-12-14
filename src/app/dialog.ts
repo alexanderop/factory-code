@@ -1237,21 +1237,6 @@ export function dialog(h: H, m: Model) {
         return appearancePanel(h, m);
       case "Theme editor":
         return themeEditor(h, m);
-      case "Remove theme":
-        return h.div.children(
-          h.p(
-            "Remove " +
-              m.themeEditor?.theme.name +
-              " from this browser? Any mode using it will return to Graphite.",
-          ),
-          Actions(h).children(
-            Button(h, {
-              label: "Cancel",
-              onClick: set("modal", "Theme editor"),
-            }),
-            Button(h, { label: "Remove theme", onClick: Msg.RemoveTheme() }),
-          ),
-        );
       case "Prompt tools":
         return promptPanel(h, m, r);
       case "Worktrees":

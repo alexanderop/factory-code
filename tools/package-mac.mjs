@@ -38,6 +38,7 @@ try {
     "shared",
     "desktop.cjs",
     "preload.cjs",
+    "theme-discovery.cjs",
     "package.json",
     "pnpm-workspace.yaml",
     "pnpm-lock.yaml",

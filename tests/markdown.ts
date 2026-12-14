@@ -51,6 +51,10 @@ const text = [
   "const a = 1 < 2",
   "~~~",
   "",
+  "~~~factory-theme",
+  '{"name":"Agent sky","canvas":"#101828","accent":"#356aea"}',
+  "~~~",
+  "",
   "~~~math",
   "\\frac{1}{2}",
   "~~~",
@@ -171,6 +175,16 @@ try {
   const heading = page.getByRole("heading", { name: "Ship today" });
   await heading.waitFor();
   await see("Explain **this**");
+  await click("Preview theme");
+  assert.equal(await page.getByLabel("Theme name").inputValue(), "Agent sky");
+  await page
+    .locator('html[data-theme="preview"]')
+    .waitFor({ state: "attached" });
+  await click("Cancel");
+  await page.keyboard.press("Escape");
+  await page
+    .locator('html[data-theme="graphite"]')
+    .waitFor({ state: "attached" });
   assert.equal(await page.locator(".katex").count(), 0);
   assert.equal(
     await page.getByRole("checkbox", { name: "Task" }).first().isChecked(),

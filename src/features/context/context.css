@@ -10,7 +10,7 @@
   background: var(--card);
   border: 1px solid var(--edge);
   box-shadow: 0 12px 36px #0007;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   padding: 5px;
   max-height: 40vh;
   overflow: auto;
@@ -27,7 +27,7 @@
   width: 100%;
   gap: 9px;
   padding: 6px 9px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   font-size: 13px;
 }
 .context-menu button[aria-selected="true"] {
@@ -83,7 +83,7 @@
   display: inline-block;
   max-width: min(100%, 36ch);
   padding: 0 5px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale, 1));
   background: var(--blue-bg);
   color: var(--blue);
   font-size: 0.94em;
@@ -105,7 +105,7 @@
 .context-preview pre {
   padding: 10px;
   background: var(--side);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   white-space: pre-wrap;
   max-height: 44vh;
   overflow: auto;
@@ -144,7 +144,7 @@
   min-width: 0;
   width: 100%;
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   border: 1px solid var(--edge);
   background: var(--card);
   color: var(--text);
@@ -165,7 +165,7 @@
 }
 .goal-notice {
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   border: 1px solid var(--edge);
   background: var(--side);
 }

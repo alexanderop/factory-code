@@ -21,6 +21,7 @@ import {
 import {
   Appearance,
   Editor as ThemeEditor,
+  Theme,
   defaults as defaultAppearance,
 } from "../features/appearance/state.ts";
 import { Prices, Usage, initialUsage } from "../features/usage/state.ts";
@@ -679,10 +680,11 @@ export const Msg = UiSchema.TaggedEnum({
   AppearanceSync: { appearance: Appearance, systemDark: S.Boolean },
   SystemAppearance: { dark: S.Boolean },
   AppearanceSaved: { error: S.String },
+  ThemeSaved: { appearance: Appearance },
   EditTheme: { editor: S.NullOr(ThemeEditor) },
-  ImportTheme: { source: S.String, error: S.String },
-  CommitTheme: {},
-  RemoveTheme: {},
+  ImportTheme: { source: S.String },
+  CommitTheme: { editor: ThemeEditor, id: S.String },
+  RemoveTheme: { original: Theme },
   Usage: { usage: Usage },
   UsageKey: { key: S.String },
   Price: { remove: S.Boolean },

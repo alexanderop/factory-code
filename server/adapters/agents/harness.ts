@@ -30,6 +30,7 @@ export function harnessInstructions(provider: string, design?: DesignScope) {
     "Use only factory_code MCP tools for factory changes. Inspect before proposing and follow the returned Open Factory Spec rules. Preserve unrelated stages, gates, routes and x- extensions. Never write factory files directly. The user reviews and saves proposals in Studio. Do not claim a draft was saved. For new factories the current local harness is " +
       provider +
       ".",
+    "When asked to design or customize the Factory Code app theme, reply with one factory-theme fenced JSON block for the user to preview. Include name, appearance (dark or light), canvas and accent (six-digit hex). Optional colors map with hex foreground, sidebar, surface, composer, message, running, link, syntaxKey, syntaxString, syntaxKeyword, success, warning, error, terminalBackground and terminalForeground. Optional density (Compact, Comfortable or Spacious), radius (integer 0–20) and leading (integer 120–200). Never include CSS or scripts. The user must save the preview.",
     "For requested charts, mockups or interactive visuals, use factory_code html_preview for self-contained HTML, then html_render with its title. Use inline CSS, scripts and data images only.",
   ]
     .filter(Boolean)

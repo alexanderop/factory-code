@@ -51,7 +51,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 
 - [ ] Support thread pop-out windows and migration from earlier T3 versions.
 - [ ] Add commit links and commit message preferences.
-- [ ] Add environment themes, CLI publishing, full syntax imports, custom CSS and backgrounds.
+- [ ] Add environment themes, CLI publishing and language-specific syntax scope matching.
 - [ ] Add mobile platform themes, panel closing transitions and composer context styling.
 - [ ] Add languages, layout and focus preferences and onboarding.
 
@@ -252,7 +252,8 @@ Expand device and file support, then fill in the remaining preferences and speci
 #### Appearance
 
 - [x] Choose light, dark or system mode per device, preview paired themes and customize six built-in palettes.
-- [x] Import and export JSON, import T3 and VS Code colors, select fonts and sizes, reduce motion and update the editor, HTML cards and shell live.
+- [x] Preview, edit and export palettes, including T3 and VS Code JSON, JSONC, VSIX, desktop discovery, common syntax roles and terminal ANSI colors.
+- [x] Pin themes per project, adjust density and typography, set a local background and scoped CSS, preview agent suggestions and update the editor, HTML cards and shell live.
 
 #### Personalization and distribution
 

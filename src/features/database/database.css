@@ -130,7 +130,7 @@
   overflow: auto;
   max-height: min(32dvh, 310px);
   border: 1px solid var(--outline);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   background: var(--card);
   padding: 4px;
   box-shadow: 0 6px 24px #0003;
@@ -140,7 +140,7 @@
   width: 100%;
   min-height: 32px;
   padding: 7px 8px;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale, 1));
 }
 .db-options button:is(:hover, :focus) {
   background: var(--hover);

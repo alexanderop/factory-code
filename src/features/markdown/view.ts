@@ -307,6 +307,13 @@ export function markdown(
               .class("md-bar")
               .children(
                 h.span(language || "Code"),
+                language === "factory-theme" &&
+                  value.length <= 1_000_000 &&
+                  Button(h, {
+                    label: "Preview theme",
+                    variant: "plain",
+                    onClick: Msg.ImportTheme({ source: value }),
+                  }),
                 copy(h, m, key, value, "Copy code"),
               ),
             h.pre

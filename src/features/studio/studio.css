@@ -20,7 +20,7 @@
   color: var(--blue);
   background: var(--blue-bg);
   border: 1px solid var(--blue);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   padding: 1px 7px;
 }
 .scope-label.global {
@@ -48,7 +48,7 @@
 .map-tools > .line {
   border: 1px solid var(--edge);
   background: var(--raised);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
   gap: 4px;
   padding: 0 4px;
   box-shadow: 0 4px 12px #0001;
@@ -97,7 +97,7 @@
   gap: 10px;
   justify-content: start;
   text-align: left;
-  border-radius: 13px;
+  border-radius: calc(13px * var(--corner-scale, 1));
 }
 .map-node:hover,
 .map-terminal:hover {
@@ -118,7 +118,7 @@
 .map-terminal {
   font-size: 13px;
   font-weight: 550;
-  border-radius: 22px;
+  border-radius: calc(22px * var(--corner-scale, 1));
   width: 94px;
   height: 34px;
 }
@@ -157,7 +157,7 @@
   color: var(--orange);
   background: var(--orange-bg);
   border: 1px solid var(--orange);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   padding: 3px 6px;
 }
 .wire {
@@ -196,7 +196,7 @@
   width: max-content;
   max-width: 215px;
   padding: 0 8px;
-  border-radius: 13px;
+  border-radius: calc(13px * var(--corner-scale, 1));
   font-size: 11px;
   height: 23px;
 }
@@ -259,7 +259,7 @@
 .route-edit {
   border: 1px solid var(--edge);
   background: var(--field);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   padding: 0 14px 10px;
   margin-bottom: 12px;
 }
@@ -273,7 +273,7 @@
 }
 .proposal {
   border: 1px solid var(--blue);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   padding: 16px;
   background: var(--blue-bg);
   margin-bottom: 20px;
@@ -391,7 +391,7 @@
   align-items: center;
   gap: 2px;
   background: var(--card);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   padding: 2px;
 }
 .scope-label {

@@ -9,7 +9,7 @@
 }
 .model-row {
   padding: 4px 7px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
   margin: 3px 0;
 }
 .model-row.picked {
@@ -63,7 +63,7 @@
 .target-chip {
   max-width: 100%;
   border: 1px solid var(--edge);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   padding: 5px 8px;
   font-size: 12px;
   background: var(--raised);
@@ -107,7 +107,7 @@
   align-items: center;
   gap: 4px;
   color: var(--subtle);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   font-size: 12px;
   padding: 3px 4px 3px 7px;
   white-space: nowrap;
@@ -133,7 +133,7 @@
 .effort-bars span {
   width: 3px;
   background: var(--outline);
-  border-radius: 1px;
+  border-radius: calc(1px * var(--corner-scale, 1));
 }
 .effort-bars span:nth-child(1) {
   height: 4px;
@@ -177,7 +177,7 @@
 .model-providers button {
   padding: 5px 10px;
   font-size: 12px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   color: var(--dim);
 }
 .model-providers button:hover {

@@ -55,6 +55,14 @@ else
       ["test", "Factory Code"],
     ]);
 
+    ipcMain.handle("factory-code:themes", (event) => {
+      trusted(event);
+
+      return require("./theme-discovery.cjs").installed(
+        require("node:os").homedir(),
+      );
+    });
+
     ipcMain.handle("factory-code:alerts-supported", (event) => {
       trusted(event);
 

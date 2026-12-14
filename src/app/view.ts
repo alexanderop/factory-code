@@ -1,3 +1,4 @@
+import { workspaceStyle } from "../features/appearance/runtime.ts";
 import { workspaceTools } from "./workspaceTools.ts";
 import { transferPanel } from "../features/environments/view.ts";
 import { canAsk, children } from "../../shared/sideChats.ts";
@@ -92,6 +93,13 @@ export function view(h: H, m: Model) {
   const width = sidebarWidth(m);
 
   return h.div
+    .onMount(
+      workspaceStyle({
+        appearance: m.appearance,
+        systemDark: m.systemDark,
+        project: p?.id ?? "",
+      }),
+    )
     .class(
       "shell",
       !!width && "with-side",

@@ -9,7 +9,7 @@
   background: var(--blue-bg);
 }
 .cloud-tag {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   padding: 3px 8px;
   font-size: 12px;
 }
@@ -27,7 +27,7 @@
   padding: 16px;
   border: 1px solid var(--blue);
   background: var(--blue-bg);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   margin: 16px 0;
 }
 .cloud-card p {

@@ -1,4 +1,4 @@
-import { Schema as S } from "effect";
+import { Schema as S, Struct } from "effect";
 
 export const modes = ["system", "light", "dark"] as const;
 export const faces = ["System", "Humanist", "Serif", "Mono"] as const;
@@ -16,18 +16,23 @@ export type Shade = typeof Shade.Type;
 
 export const Hex = S.String.check(S.isPattern(/^#[0-9a-f]{6}$/i));
 
-export const extras = [
-  "foreground",
-  "sidebar",
-  "surface",
-  "terminalBackground",
-  "terminalForeground",
-  "success",
-  "error",
-  "warning",
-  "syntaxKey",
-  "syntaxString",
-  "syntaxKeyword",
+export const ansi = [
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "brightBlack",
+  "brightRed",
+  "brightGreen",
+  "brightYellow",
+  "brightBlue",
+  "brightMagenta",
+  "brightCyan",
+  "brightWhite",
 ] as const;
 
 const Colors = S.Struct({
@@ -42,7 +47,63 @@ const Colors = S.Struct({
   syntaxKey: S.optionalKey(Hex),
   syntaxString: S.optionalKey(Hex),
   syntaxKeyword: S.optionalKey(Hex),
+  syntaxComment: S.optionalKey(Hex),
+  syntaxNumber: S.optionalKey(Hex),
+  syntaxType: S.optionalKey(Hex),
+  syntaxFunction: S.optionalKey(Hex),
+  syntaxVariable: S.optionalKey(Hex),
+  syntaxOperator: S.optionalKey(Hex),
+  syntaxConstant: S.optionalKey(Hex),
+  syntaxProperty: S.optionalKey(Hex),
+  syntaxTag: S.optionalKey(Hex),
+  syntaxRegexp: S.optionalKey(Hex),
+  syntaxInvalid: S.optionalKey(Hex),
+  selection: S.optionalKey(Hex),
+  border: S.optionalKey(Hex),
+  input: S.optionalKey(Hex),
+  focus: S.optionalKey(Hex),
+  link: S.optionalKey(Hex),
+  hover: S.optionalKey(Hex),
+  composer: S.optionalKey(Hex),
+  message: S.optionalKey(Hex),
+  running: S.optionalKey(Hex),
+  diffAdded: S.optionalKey(Hex),
+  diffRemoved: S.optionalKey(Hex),
+  terminalCursor: S.optionalKey(Hex),
+  terminalSelection: S.optionalKey(Hex),
+  black: S.optionalKey(Hex),
+  red: S.optionalKey(Hex),
+  green: S.optionalKey(Hex),
+  yellow: S.optionalKey(Hex),
+  blue: S.optionalKey(Hex),
+  magenta: S.optionalKey(Hex),
+  cyan: S.optionalKey(Hex),
+  white: S.optionalKey(Hex),
+  brightBlack: S.optionalKey(Hex),
+  brightRed: S.optionalKey(Hex),
+  brightGreen: S.optionalKey(Hex),
+  brightYellow: S.optionalKey(Hex),
+  brightBlue: S.optionalKey(Hex),
+  brightMagenta: S.optionalKey(Hex),
+  brightCyan: S.optionalKey(Hex),
+  brightWhite: S.optionalKey(Hex),
 });
+
+export const extras = Struct.keys(Colors.fields);
+
+export type ColorKey = keyof typeof Colors.fields;
+
+export const densities = ["Compact", "Comfortable", "Spacious"] as const;
+
+export const Design = S.Struct({
+  density: S.optionalKey(S.Literals(densities)),
+  radius: S.optionalKey(S.Int.check(S.isBetween({ minimum: 0, maximum: 20 }))),
+  leading: S.optionalKey(
+    S.Int.check(S.isBetween({ minimum: 120, maximum: 200 })),
+  ),
+});
+
+export type Design = typeof Design.Type;
 
 export const Palette = S.Struct({
   name: S.String.check(S.isMaxLength(48)),
@@ -50,6 +111,7 @@ export const Palette = S.Struct({
   canvas: Hex,
   accent: Hex,
   colors: Colors,
+  ...Design.fields,
 });
 
 export type Palette = typeof Palette.Type;
@@ -60,7 +122,18 @@ export type Theme = typeof Theme.Type;
 
 const size = S.Int.check(S.isBetween({ minimum: 11, maximum: 24 }));
 
+export const Background = S.String.check(
+  S.isMaxLength(400000),
+  S.isPattern(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/),
+);
+
 export const Appearance = S.Struct({
+  projects: S.optionalKey(
+    S.Record(S.String, S.Struct({ id: S.String, shade: Shade })),
+  ),
+  background: S.optionalKey(Background),
+  opacity: S.optionalKey(S.Int.check(S.isBetween({ minimum: 0, maximum: 50 }))),
+  css: S.optionalKey(S.String.check(S.isMaxLength(10000))),
   math: S.optionalKey(S.Boolean),
   mode: S.Literals(modes),
   light: S.String,
@@ -136,9 +209,48 @@ export function theme(a: Appearance, shade: Shade) {
   );
 }
 
+export function activeTheme(
+  a: Appearance,
+  systemDark: boolean,
+  project: string,
+) {
+  const local = a.projects?.[project];
+
+  if (local) {
+    const found =
+      builtins.find((b) => b.id === local.id)?.[local.shade] ??
+      a.custom.find((c) => c.id === local.id && c.appearance === local.shade);
+
+    if (found) return found;
+  }
+
+  return theme(a, resolveMode(a, systemDark));
+}
+
+export function unchanged(a: Appearance, original: Theme) {
+  const saved = a.custom.find((t) => t.id === original.id);
+
+  return (
+    !!saved &&
+    saved.name === original.name &&
+    saved.appearance === original.appearance &&
+    saved.canvas === original.canvas &&
+    saved.accent === original.accent &&
+    saved.density === original.density &&
+    saved.radius === original.radius &&
+    saved.leading === original.leading &&
+    extras.every((key) => saved.colors[key] === original.colors[key])
+  );
+}
+
 export function forget(a: Appearance, id: string) {
   return {
     ...a,
+    ...(a.projects && {
+      projects: Object.fromEntries(
+        Object.entries(a.projects).filter(([, v]) => v.id !== id),
+      ),
+    }),
     custom: a.custom.filter((c) => c.id !== id),
     dark: a.dark === id ? defaults.dark : a.dark,
     light: a.light === id ? defaults.light : a.light,
@@ -146,6 +258,8 @@ export function forget(a: Appearance, id: string) {
 }
 
 export const Editor = S.Struct({
+  importing: S.optionalKey(S.Boolean),
+  installed: S.optionalKey(S.Boolean),
   theme: Theme,
   source: S.String,
   original: S.NullOr(Theme),
@@ -165,16 +279,13 @@ export function saveTheme(
   a: Appearance,
   e: Editor,
   id: string,
+  project?: string,
 ): Appearance | string {
   const t = e.theme;
 
   if (!t.name.trim()) return "Enter a theme name.";
 
-  if (
-    e.original &&
-    JSON.stringify(a.custom.find((c) => c.id === t.id)) !==
-      JSON.stringify(e.original)
-  )
+  if (e.original && !unchanged(a, e.original))
     return "This theme changed in another tab. Reopen it before saving.";
 
   if (!e.original && a.custom.length >= 60)
@@ -185,6 +296,16 @@ export function saveTheme(
     e.original && e.original.appearance !== t.appearance ? forget(a, t.id) : a;
 
   const custom = [...previous.custom.filter((c) => c.id !== saved.id), saved];
+
+  if (project && a.projects?.[project])
+    return {
+      ...previous,
+      custom,
+      projects: {
+        ...previous.projects,
+        [project]: { id: saved.id, shade: saved.appearance },
+      },
+    };
 
   return { ...previous, custom, mode: t.appearance, [t.appearance]: saved.id };
 }

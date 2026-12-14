@@ -11,7 +11,7 @@
   padding: 12px;
   gap: 10px;
   border: 1px solid var(--edge);
-  border-radius: 11px;
+  border-radius: calc(11px * var(--corner-scale, 1));
   width: 100%;
   height: auto;
   white-space: normal;
@@ -47,7 +47,7 @@
 }
 .permission-card {
   border: 1px solid var(--orange);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   background: var(--side);
   padding: 13px;
   font-size: 13px;
@@ -77,6 +77,6 @@
   unicode-bidi: isolate;
   background: var(--bg);
   padding: 10px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   font: 12px/1.5 var(--mono);
 }

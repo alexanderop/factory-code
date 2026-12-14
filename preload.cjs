@@ -13,6 +13,7 @@ window.addEventListener("click", (event) => {
 contextBridge.exposeInMainWorld("factoryCodeDesktop", {
   window: (kind, id) => ipcRenderer.invoke("factory-code:window", kind, id),
   mac: process.platform === "darwin",
+  themes: () => ipcRenderer.invoke("factory-code:themes"),
   alertsSupported: () => ipcRenderer.invoke("factory-code:alerts-supported"),
   showAlert: (id, kind, title) =>
     ipcRenderer.invoke("factory-code:alert", id, kind, title),

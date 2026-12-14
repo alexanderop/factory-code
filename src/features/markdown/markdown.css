@@ -74,9 +74,9 @@
   display: inline;
   text-align: inherit;
   white-space: normal;
-  color: var(--blue);
+  color: var(--link);
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--blue) 52%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--link) 52%, transparent);
   text-underline-offset: 0.2em;
 }
 .markdown :is(a, .md-file):hover {
@@ -90,7 +90,7 @@
   font-size: var(--code-size);
 }
 .markdown :not(pre) > code {
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale, 1));
   background: var(--line);
   padding: 0.14em 0.32em;
   white-space: pre-wrap;
@@ -98,7 +98,7 @@
 .markdown .md-block {
   margin: 1em 0;
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   overflow: hidden;
   background: var(--card);
 }
@@ -194,30 +194,47 @@
   font-size: 1.12em;
 }
 .markdown .hljs-comment {
-  color: var(--quiet);
+  color: var(--syntax-comment);
   font-style: italic;
 }
-.markdown
-  :is(
-    .hljs-keyword,
-    .hljs-tag,
-    .hljs-selector-tag,
-    .hljs-built_in,
-    .hljs-meta
-  ) {
+.markdown :is(.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-meta) {
   color: var(--syntax-keyword);
 }
-.markdown :is(.hljs-string, .hljs-addition, .hljs-regexp) {
+.markdown :is(.hljs-string, .hljs-addition) {
   color: var(--syntax-string);
 }
-.markdown :is(.hljs-title, .hljs-name, .hljs-attr, .hljs-section) {
+.markdown :is(.hljs-name, .hljs-tag) {
+  color: var(--syntax-tag);
+}
+.markdown .hljs-title {
+  color: var(--syntax-function);
+}
+.markdown .hljs-section {
   color: var(--syntax-key);
 }
-.markdown :is(.hljs-literal, .hljs-number, .hljs-symbol, .hljs-type) {
-  color: var(--orange);
+.markdown :is(.hljs-property, .hljs-attr) {
+  color: var(--syntax-property);
+}
+.markdown :is(.hljs-literal, .hljs-symbol) {
+  color: var(--syntax-constant);
+}
+.markdown :is(.hljs-type, .hljs-title.class_) {
+  color: var(--syntax-type);
+}
+.markdown .hljs-number {
+  color: var(--syntax-number);
+}
+.markdown .hljs-regexp {
+  color: var(--syntax-regexp);
+}
+.markdown .hljs-operator {
+  color: var(--syntax-operator);
+}
+.markdown .hljs-variable {
+  color: var(--syntax-variable);
 }
 .markdown .hljs-deletion {
-  color: var(--red);
+  color: var(--syntax-invalid);
 }
 .md-hidden {
   display: none;
@@ -237,7 +254,7 @@
   width: fit-content;
   max-width: 100%;
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   overflow: hidden;
   margin-block: 0.7em;
   background: var(--card);
@@ -356,7 +373,7 @@
   padding: 6px 10px;
   border: 1px solid var(--edge);
   background: var(--card);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   margin-block: 8px;
   font: 12px/1.5 var(--chat-font);
 }

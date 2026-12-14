@@ -4,7 +4,7 @@ Reference snapshot [6f35d512](https://github.com/pingdotgg/t3code/tree/6f35d5126
 
 **Factory Code checkpoint** [fc8dd5e](https://github.com/alexanderop/factory-code/commit/fc8dd5e1046503dac7ec5d6091d3c385af62b8a8) · 2026-12-14
 
-Checked items are implemented for the scope named. Unchecked items are still open. For example, local terminal splits work today, while remote terminals remain open. See [verification](#verification) for test coverage, simulated services and unverified environments.
+Jump to [remaining work by priority](#remaining-work-by-priority), [implemented features](#implemented-features) or [verification](#verification). Checked items cover the scope named. For example, local terminal splits work today, while remote terminals remain open.
 
 | Feature area | What you can test now | What remains |
 | --- | --- | --- |
@@ -16,43 +16,150 @@ Checked items are implemented for the scope named. Unchecked items are still ope
 | [Automation and usage](#automation-and-usage) | Factory Studio, review gates, usage and cost reports | Scheduling, external agents, live quotas and usage imports |
 | [Appearance and distribution](#appearance-and-distribution) | Themes, fonts, shortcuts and command palette | Localization, onboarding, installers and updates |
 
-When implementing a feature, check off only the behavior that works, split out any remaining scope and link the relevant test under [Verification](#verification).
+## Remaining work by priority
 
-## Agents and sessions
+This is a proposed order based on how often a feature helps with coding and which other features depend on it. P1 comes first. Each checkbox can cover several related capabilities.
 
-### Providers and models
+[P1 · 9 items](#p1-core-coding-workflows) | [P2 · 18 items](#p2-daily-development-and-review) | [P3 · 15 items](#p3-connected-workspaces-and-integrations) | [P4 · 12 items](#p4-mobile-media-and-customization)
+
+When a feature works, move it to [Implemented features](#implemented-features) and link its test under [Verification](#verification). Leave any unfinished scope here.
+
+### P1 Core coding workflows
+
+Start with agent setup and permissions, then make it easier to delegate, recover interrupted work and finish changes in one workspace.
+
+**Agent setup and delegation**
+
+- [ ] Configure sign-in, multiple accounts, secrets and MCP servers in the app.
+- [ ] Resolve the difference between Factory Code’s permission defaults and T3’s Full access default.
+- [ ] Delegate work to subagents and manage their progress.
+
+**Session recovery and change inspection**
+
+- [ ] Resume interrupted ordinary turns natively and hand off native sessions between environments.
+- [ ] Fork and roll back provider sessions natively.
+- [ ] Expose complete tool payloads and snapshots for each individual edit.
+
+**Files, terminals and Git**
+
+- [ ] Create and move files from the workspace UI. Support larger documents, more binary formats and read-only files outside the workspace.
+- [ ] Add remote terminals, right-panel tabs and running server controls.
+- [ ] Publish to a new remote and pull changes from the UI.
+
+### P2 Daily development and review
+
+Make longer sessions, repeated tasks and pull request reviews easier once the core workflows are in place.
+
+**Provider support and permissions**
+
+- [ ] Add ACP and other provider drivers.
+- [ ] Discover account-specific Claude capabilities and refresh local and remote models automatically.
+- [ ] Support managed policy limits, permission changes during a turn, session policy changes and rules for additional providers.
+- [ ] Add MCP elicitation and editing of supported approval rules.
+
+**Long conversations and editing**
+
+- [ ] Support provider-native compaction, idle compaction and configurable always-visible context usage.
+- [ ] Complete provider command catalogs, managed and synced plugin discovery and Claude background tool handling.
+- [ ] Add suggested prompts, inline completion, voice input and plans.
+- [ ] Reference linked environments, inline attachments, terminal excerpts and selected preview regions.
+- [ ] Add a code language picker and syntax colors in the composer, more highlighting languages and attachment undo.
+- [ ] Make task boxes interactive in drafts and replies.
+
+**Worktrees and shells**
+
+- [ ] Add scratch cleanup policies, terminals for drafts and idle shell detection.
+- [ ] Add sparse checkouts, submodule preferences, branch selection and cleanup controls.
+- [ ] Customize worktree layouts, setup on workspace moves, arbitrary key bindings and preview readiness checks.
+- [ ] Follow shell directory changes, support external file links and expand shell-specific integration.
+
+**Pull requests and automation**
+
+- [ ] Add review guides, replies, conversation resolution and custom review URLs.
+- [ ] Check out in the original folder and update branches from forks.
+- [ ] Support auto-merge, merge queues and stacked PRs.
+- [ ] Schedule runs and build T3-style automations.
+
+### P3 Connected workspaces and integrations
+
+Build on paired runners to work across machines, connect external services and manage shared installations.
+
+**Remote workspaces and threads**
+
+- [ ] Add remote file access and multi-repository workspaces.
+- [ ] Run actions remotely and support agent-initiated worktree permission requests.
+- [ ] Extend side chats, forks and workspace recovery to remote threads.
+- [ ] Add cross-machine groups, agent-managed groups, offline changes and per-environment rules.
+- [ ] Add offline queues, cross-device links and remote rewind.
+- [ ] Discover models across environments and search beyond recent PRs.
+- [ ] Access full remote workspaces through a hosted relay, pair devices and share guest links.
+
+**Browser workflows**
+
+- [ ] Add native desktop tabs, a floating browser, remote previews and tunnels.
+- [ ] Persist and import profiles, choose default browser, link and search behavior, and control zoom.
+- [ ] Add region annotations, recording overlays and settings, and permissions per project and environment.
+
+**Integrations and distribution**
+
+- [ ] Integrate issue trackers and additional Git hosts.
+- [ ] Expand watches to older feedback and transient events. Add remote sharing and offline review.
+- [ ] Connect external agents, continue native sessions in automations and expose public client interfaces.
+- [ ] Add pricing catalogs, premium adjustments, live subscription quotas, account deduplication and reset credits.
+- [ ] Add diagnostics, policy controls, installers and updates.
+
+### P4 Mobile, media and customization
+
+Expand device and file support, then fill in the remaining preferences and specialized workflows.
+
+**Mobile and media**
+
+- [ ] Add mobile clients, push notifications and a background service.
+- [ ] Support mobile touch selection.
+- [ ] Support mobile transfers, native video input, additional preview controls and provider-specific limits.
+- [ ] Add Office document, ebook and disk image previews and cross-platform HEIC conversion.
+- [ ] Render Mermaid diagrams and embedded media, and highlight words during read-aloud playback.
+
+**Personalization and migration**
+
+- [ ] Support thread pop-out windows and migration from earlier T3 versions.
+- [ ] Add commit links and commit message preferences.
+- [ ] Add environment themes, CLI publishing, full syntax imports, custom CSS and backgrounds.
+- [ ] Add mobile platform themes, panel closing transitions and composer context styling.
+- [ ] Add languages, layout and focus preferences and onboarding.
+
+**Usage history and reporting**
+
+- [ ] Import external history with independent retention controls.
+- [ ] Support usage hubs, HTTP sources and mobile widgets.
+
+## Implemented features
+
+### Agents and sessions
+
+#### Providers and models
 
 - [x] Run Codex and Claude Code through their installed CLIs, including per-worker routing.
 - [x] Change provider or model between turns. Save custom model names and IDs, direct chat defaults and per-project model and reasoning defaults.
 - [x] Browse bundled or refreshed Codex catalogs and Claude aliases. Filter models and change reasoning effort for comparisons, queued messages and drafts.
 - [x] Start several local models from the same base commit.
-- [ ] Delegate work to subagents and manage their progress.
-- [ ] Add ACP and other provider drivers.
-- [ ] Configure sign-in, multiple accounts, secrets and MCP servers in the app.
-- [ ] Discover account-specific Claude capabilities and refresh local and remote models automatically.
 
-### Session continuity and goals
+#### Session continuity and goals
 
 - [x] Opt into native sessions for local and paired direct chats. Reopen compatible sessions after restarts, inspect session receipts and recover missing sessions.
 - [x] Restart an agent session from the palette or conversation context while keeping the draft and portable history.
 - [x] Switch providers with bounded history, structured Codex messages, interrupted replies, activity outcomes, optional command excerpts and retrieval of omitted messages.
 - [x] Use `/context`, `/compact` and `/clear` locally and on updated runners. Queue summaries and resets, retain summaries across restarts and inspect reported context usage.
 - [x] Set, inspect, replace, queue and clear multi-turn goals. View Claude retry feedback and pause or resume Codex goals, including queued resume and compatible original-thread resume.
-- [ ] Resume interrupted ordinary turns natively and hand off native sessions between environments.
-- [ ] Fork and roll back provider sessions natively.
-- [ ] Support provider-native compaction, idle compaction and configurable always-visible context usage.
 
-### Permissions
+#### Permissions
 
 - [x] Select Supervised, Auto-accept edits, Auto or Full access for local and paired agents. Set local defaults and project overrides. Runners opt into Full access.
 - [x] Review pending tool requests, allow or deny, handle Codex turn and session decisions, cancel and recover pending approvals after reload.
-- [ ] Support managed policy limits, permission changes during a turn, session policy changes and rules for additional providers.
-- [ ] Add MCP elicitation and editing of supported approval rules.
-- [ ] Resolve the difference between Factory Code’s permission defaults and T3’s Full access default.
 
-## Conversations
+### Conversations
 
-### Threads and triage
+#### Threads and triage
 
 - [x] Create project and scratch threads, keep isolated drafts, promote scratch folders, move local threads and recover missing folders.
 - [x] Open concurrent local side chats with quoted text, share them with the parent and choose a panel or main view.
@@ -62,12 +169,8 @@ When implementing a feature, check off only the behavior that works, split out a
 - [x] Keep multiple drafts per project or group, navigate and recover discarded drafts, start in the background and send to the next thread.
 - [x] Use the inbox, approvals, persistent unread state, bulk read controls, next unread, browser and Electron notifications, banners, sound and badges.
 - [x] Settle, reopen, snooze or wake threads. Configure inactivity rules and exemptions, the Working section and settled pagination.
-- [ ] Extend side chats, forks and workspace recovery to remote threads.
-- [ ] Add cross-machine groups, agent-managed groups, offline changes and per-environment rules.
-- [ ] Add scratch cleanup policies, terminals for drafts and idle shell detection.
-- [ ] Support thread pop-out windows and migration from earlier T3 versions.
 
-### Composer and activity
+#### Composer and activity
 
 - [x] Send prompts up to 120,000 characters, queue, reorder, edit, pause, prioritize and steer local and paired turns. Choose follow-up behavior per device.
 - [x] Answer blocking and asynchronous questions with individual drafts and attachments, dismiss requests and send explicit follow-ups.
@@ -76,41 +179,29 @@ When implementing a feature, check off only the behavior that works, split out a
 - [x] Discover and invoke local and paired Codex and Claude skills from the Effect UI slash menu, control visibility and edit queued skills.
 - [x] Inspect grouped commands, edits and searches with bounded output, visibility controls, in-thread search, diff filtering and screen reader announcements.
 - [x] Use **Edit from here** locally to recover prompts and files, with optional reviewed restoration in an exclusive worktree.
-- [ ] Add suggested prompts, inline completion, voice input and plans.
-- [ ] Add offline queues, cross-device links and remote rewind.
-- [ ] Complete provider command catalogs, managed and synced plugin discovery and Claude background tool handling.
-- [ ] Expose complete tool payloads and snapshots for each individual edit.
 
-### Context
+#### Context
 
 - [x] Mention local files, projects, threads and known models. Use GitHub PR suggestions, review comments, browser element annotations and clickable references.
 - [x] Paste or drag thread links and grant scoped `read_thread` access for a turn.
-- [ ] Reference linked environments, inline attachments, terminal excerpts and selected preview regions.
-- [ ] Discover models across environments and search beyond recent PRs.
 
-### Markdown editor and agent responses
+#### Markdown editor and agent responses
 
 - [x] Edit Markdown with formatting, lists, task boxes, quotes, headings, rules, fenced code, selection wrapping, per-draft undo and a plain-text option.
 - [x] Stream Claude and opt-in Codex replies, follow paired previews, reconnect during a running stage and identify incomplete replies.
 - [x] Render replies and side chats with Markdown, highlighted code, optional math, footnotes, tables, CSV or TSV export, citations and web or local file links.
 - [x] Search and copy source, jump to file ranges and columns, and display sandboxed interactive HTML cards with live theme updates.
-- [ ] Add a code language picker and syntax colors in the composer, more highlighting languages and attachment undo.
-- [ ] Make task boxes interactive in drafts and replies.
-- [ ] Render Mermaid diagrams and embedded media, and highlight words during read-aloud playback.
 
-## Workspace
+### Workspace
 
-### Projects, files and diffs
+#### Projects, files and diffs
 
 - [x] Create or clone projects, open plain folders, initialize Git and run agents in separate worktrees.
 - [x] Find paths, browse folders, edit and search text with CodeMirror, collapse the file list and keep the conversation beside files.
 - [x] Preview unsaved Markdown, HTML, JSON, delimited data and code.
 - [x] Compare branches and turn checkpoints, switch between split and unified diffs, search across files, review line ranges and jump from patches to files.
-- [ ] Create and move files from the workspace UI. Support larger documents, more binary formats and read-only files outside the workspace.
-- [ ] Add remote file access and multi-repository workspaces.
-- [ ] Add sparse checkouts, submodule preferences, branch selection and cleanup controls.
 
-### Attachments and previews
+#### Attachments and previews
 
 - [x] Pick, paste or drop files, handle large text pastes and desktop folder paths, resize images, edit queued files and cancel transfers.
 - [x] Pass local files and Codex images to agents. Upload to authenticated paired runners with progress, receipts and cross-tab cancellation.
@@ -118,93 +209,65 @@ When implementing a feature, check off only the behavior that works, split out a
 - [x] Read PDFs with local password entry, search, zoom, rotation and page navigation.
 - [x] Browse ZIP, JAR, TAR and gzip contents, open encrypted ZIP entries, search members and preview or download individual files.
 - [x] Inspect read-only SQLite snapshots with paging, sorting, filtering, generated columns, exact integers and export.
-- [ ] Add Office document, ebook and disk image previews and cross-platform HEIC conversion.
-- [ ] Support mobile transfers, native video input, additional preview controls and provider-specific limits.
 
-### Project actions
+#### Project actions
 
 - [x] Define ordered local commands with icons and shortcuts, review and import `t3.json` scripts, and launch actions from the palette or thread.
 - [x] Use action terminals and previews, blocking or background worktree setup, optional PR checkout actions, stop-on-settle and serialized cleanup with failure logs.
-- [ ] Run actions remotely and support agent-initiated worktree permission requests.
-- [ ] Customize worktree layouts, setup on workspace moves, arbitrary key bindings and preview readiness checks.
 
-### Terminal
+#### Terminal
 
 - [x] Use local terminal groups with up to four panes each, horizontal and vertical splits, rotation, detaching, resizing and per-thread layouts.
 - [x] Discover shells across tabs, reconnect with up to 5,000 lines and 8 MiB of output, restart or kill shells and use fish startup flags.
 - [x] Navigate by keyboard, open web and wrapped workspace links at precise locations and insert selected text into drafts.
-- [ ] Add remote terminals, right-panel tabs and running server controls.
-- [ ] Follow shell directory changes, support external file links and expand shell-specific integration.
-- [ ] Support mobile touch selection.
 
-## Git and pull requests
+### Git and pull requests
 
-### Source control and issues
+#### Source control and issues
 
 - [x] Stage, unstage, commit, inspect history, push and create draft or open GitHub PRs.
 - [x] Start GitHub Actions factory requests and track their status.
-- [ ] Publish to a new remote and pull changes from the UI.
-- [ ] Add commit links and commit message preferences.
-- [ ] Integrate issue trackers and additional Git hosts.
 
-### Pull requests
+#### Pull requests
 
 - [x] Browse GitHub repositories with saved filters, inspect status, checks, commits and discussions, search diffs and track viewed files.
 - [x] Draft line and range comments, request reviewers, submit review decisions and merge with revision checks.
 - [x] Find a PR by URL or checkout snippet, open an isolated worktree, link a thread and push updates to same-repository branches.
 - [x] Link multiple PRs, match branches, choose the primary PR and settle on confirmed closure or merge with manual overrides.
 - [x] Watch PRs with automatic agent follow-ups, MCP linking, watch suggestions and stop requests.
-- [ ] Add review guides, replies, conversation resolution and custom review URLs.
-- [ ] Check out in the original folder and update branches from forks.
-- [ ] Support auto-merge, merge queues and stacked PRs.
-- [ ] Expand watches to older feedback and transient events. Add remote sharing and offline review.
 
-## Browser and remote access
+### Browser and remote access
 
-### Browser
+#### Browser
 
 - [x] Use per-thread Chromium tabs, navigation, terminal link discovery, find, viewport presets, rotation and appearance controls.
 - [x] Inspect the console and accessibility tree, annotate elements, capture PNG and WebM, share MCP browser tools and take manual control.
-- [ ] Add native desktop tabs, a floating browser, remote previews and tunnels.
-- [ ] Persist and import profiles, choose default browser, link and search behavior, and control zoom.
-- [ ] Add region annotations, recording overlays and settings, and permissions per project and environment.
 
-### Access
+#### Access
 
 - [x] Run the app on loopback or in Electron and connect private paired runners.
-- [ ] Access full remote workspaces through a hosted relay, pair devices and share guest links.
-- [ ] Add mobile clients, push notifications and a background service.
 
-## Automation and usage
+### Automation and usage
 
-### Automation
+#### Automation
 
 - [x] Edit and execute Open Factory Spec workflows in Factory Studio, review gated stages and dispatch GitHub Actions.
-- [ ] Schedule runs and build T3-style automations.
-- [ ] Connect external agents, continue native sessions in automations and expose public client interfaces.
 
-### Usage
+#### Usage
 
 - [x] Inspect per-turn and aggregate Codex and Claude usage, worker breakdowns, cache hit rates, reported and custom costs and model mapping.
 - [x] Filter charts from 24 hours to 90 days by environment, project and original model. View reported Claude limit events with `/usage-limits`.
-- [ ] Import external history with independent retention controls.
-- [ ] Add pricing catalogs, premium adjustments, live subscription quotas, account deduplication and reset credits.
-- [ ] Support usage hubs, HTTP sources and mobile widgets.
 
-## Appearance and distribution
+### Appearance and distribution
 
-### Appearance
+#### Appearance
 
 - [x] Choose light, dark or system mode per device, preview paired themes and customize six built-in palettes.
 - [x] Import and export JSON, import T3 and VS Code colors, select fonts and sizes, reduce motion and update the editor, HTML cards and shell live.
-- [ ] Add environment themes, CLI publishing, full syntax imports, custom CSS and backgrounds.
-- [ ] Add mobile platform themes, panel closing transitions and composer context styling.
 
-### Personalization and distribution
+#### Personalization and distribution
 
 - [x] Use keyboard settings, the command palette and global defaults.
-- [ ] Add languages, layout and focus preferences and onboarding.
-- [ ] Add diagnostics, policy controls, installers and updates.
 
 ## Verification
 

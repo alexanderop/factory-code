@@ -1,3 +1,4 @@
+import { CloudWatch } from "../aws/view.ts";
 import { Component, Mount } from "@effect/ui";
 import { Effect, Stream } from "effect";
 import { Msg, projectOf, selected, set, type Model } from "../../app/model.ts";
@@ -59,6 +60,11 @@ const definitions: Record<
     icon: "MessageSquare",
     key: "S",
     reason: "Open an active agent thread",
+  },
+  CloudWatch: {
+    icon: "Cloud",
+    key: "C",
+    reason: "Open an active local thread",
   },
   Subagents: {
     icon: "Users",
@@ -143,6 +149,15 @@ function content(
         : pullPanel(h, m);
     case "Linked items":
       return padded(linkedItems(h, m, "panelLink"));
+    case "CloudWatch":
+      return (
+        r &&
+        CloudWatch(h, {
+          key: r.id,
+          props: { id: r.id },
+          onEmit: { Quote: ({ text }) => Msg.AwsQuote({ id: r.id, text }) },
+        })
+      );
     case "Subagents":
       return r && padded(delegationPanel(h, m, r));
     case "Side chat": {

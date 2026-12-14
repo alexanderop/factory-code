@@ -52,6 +52,12 @@ function extraActions(m: Model): PaletteItem[] {
 
   const links = [
     {
+      icon: "Cloud",
+      label: "AWS CloudWatch Logs",
+      message: Msg.OpenSurface({ tab: "CloudWatch" }),
+      available: !!run && localThread(run) && !run.design,
+    },
+    {
       icon: "FolderGit2",
       label: "Project actions",
       message: Msg.OpenActions({ project: project?.id ?? "" }),

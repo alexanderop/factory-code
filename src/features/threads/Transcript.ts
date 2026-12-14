@@ -1,3 +1,4 @@
+import { summary as awsSummary } from "../aws/view.ts";
 import { factoryQuestion } from "../../../shared/questions.ts";
 import { retryPanel } from "../studio/runView.ts";
 import {
@@ -184,6 +185,23 @@ export function Transcript(
           }),
         );
     }
+
+    if (e.investigation)
+      return h.article
+        .key(String(i))
+        .class("aws-card")
+        .children(
+          h.div.class("aws-line").children(
+            h.strong("CloudWatch Logs"),
+            Button(h, {
+              label: "Open CloudWatch",
+              icon: "Cloud",
+              variant: "plain",
+              onClick: Msg.OpenSurface({ tab: "CloudWatch" }),
+            }),
+          ),
+          awsSummary(h, e.investigation),
+        );
 
     if (e.card) return cardPreview(h, m, r, i, e.card);
 

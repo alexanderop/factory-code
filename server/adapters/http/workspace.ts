@@ -1,3 +1,6 @@
+import { AwsRequest, AwsQuery, type AwsReply } from "../../../shared/aws.ts";
+import { localThread } from "../../../shared/linkedPulls.ts";
+import type { AwsHost } from "../aws/host.ts";
 import {
   FolderQuery,
   type FolderListing,
@@ -113,6 +116,7 @@ export function listener(
   shells = terminals(engine.store),
   home?: string,
   tokens: ReadonlyMap<string, string> = new Map(),
+  aws?: AwsHost,
 ) {
   const { store } = engine;
   const machine = hostName();
@@ -141,6 +145,9 @@ export function listener(
 
     for (const run of state.runs)
       if (!browserPolicy(state.daily, run).agent) browsers.deny(run.id);
+    aws?.prune(
+      new Set(state.runs.flatMap((r) => (localThread(r) ? [r.id] : []))),
+    );
     browsers.forgetMissing(new Set(state.runs.map((r) => r.id)));
   });
 
@@ -151,6 +158,7 @@ export function listener(
       | ReturnType<typeof store.state>
       | typeof Reply.Type
       | BrowserReply
+      | AwsReply
       | ContextResult
       | IssueSnapshot
       | null
@@ -311,6 +319,8 @@ export function listener(
             "/api/tool-record",
             "/api/servers",
             "/api/terminal",
+            "/api/aws",
+            "/api/agent-aws",
             "/api/browser",
             "/api/agent-browser",
           ].includes(url) &&
@@ -318,7 +328,9 @@ export function listener(
         ) {
           if (
             req.headers.origin !==
-              (url === "/api/agent-browser" ? undefined : origin) ||
+              (url === "/api/agent-browser" || url === "/api/agent-aws"
+                ? undefined
+                : origin) ||
             req.headers["content-type"] !== "application/json" ||
             req.headers["x-factory-code"] !== "1"
           )
@@ -335,6 +347,40 @@ export function listener(
           }
 
           const data: unknown = JSON.parse(Buffer.concat(buffers).toString());
+
+          if (url === "/api/aws" || url === "/api/agent-aws") {
+            if (!aws) return send(res, "CloudWatch is unavailable.", 403);
+            const controller = new AbortController();
+            res.once("close", () => controller.abort());
+
+            if (url === "/api/agent-aws") {
+              const token = /^Bearer ([a-f0-9-]+)$/.exec(
+                req.headers.authorization ?? "",
+              )?.[1];
+
+              if (!token || !Schema.is(AwsQuery)(data))
+                return send(res, "Invalid investigation.", 403);
+
+              return send(
+                res,
+                await aws.agent(
+                  token,
+                  Schema.decodeUnknownSync(AwsQuery)(data),
+                  controller.signal,
+                ),
+              );
+            }
+
+            if (!Schema.is(AwsRequest)(data))
+              return send(res, "Check the profile, region and log group.", 400);
+            const { id, action } = Schema.decodeUnknownSync(AwsRequest)(data);
+            const thread = store.state().runs.find((r) => r.id === id);
+
+            if (!thread || !localThread(thread) || thread.design)
+              return send(res, "Choose an active local thread.", 403);
+
+            return send(res, await aws.handle(id, action, controller.signal));
+          }
 
           if (url === "/api/cancel-transfer") {
             const token = Schema.decodeUnknownSync(Schema.String)(data);
@@ -632,6 +678,7 @@ export function listener(
   )
     .once("close", () => clearInterval(cleanupTimer))
     .once("close", disconnectActions)
+    .once("close", () => aws?.prune(new Set()))
     .once("close", stopLogins)
     .once("close", shells.close)
     .once("close", previews.stop)

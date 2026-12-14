@@ -686,6 +686,7 @@ export const initial: Model = {
 };
 
 export const Msg = UiSchema.TaggedEnum({
+  AwsQuote: { id: S.String, text: S.String },
   ShowIssue: { url: S.String },
   IssueView: {
     mode: S.Literals(["pin", "comments", "description", "refresh", "draft"]),

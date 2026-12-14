@@ -514,6 +514,11 @@ if (features.includes("threads")) {
   );
 }
 
+if (features.includes("aws")) {
+  const { registerAws } = await import("../aws/tools.ts");
+  registerAws(server, join(output, "aws.json"));
+}
+
 if (features.includes("browser")) {
   const { registerBrowser } = await import("../browser/tools.ts");
   registerBrowser(server, join(output, "browser.json"));

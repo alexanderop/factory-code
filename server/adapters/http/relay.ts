@@ -163,7 +163,9 @@ export function relay(
       !until ||
       !req.url?.startsWith("/") ||
       req.url.startsWith("//") ||
-      req.url === "/api/agent-browser"
+      req.url === "/api/agent-browser" ||
+      req.url === "/api/agent-aws" ||
+      req.url === "/api/aws"
     )
       return deny();
     track(req.socket, until);

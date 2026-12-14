@@ -1,3 +1,4 @@
+import { awsHost } from "./adapters/aws/host.ts";
 import { terminalSockets } from "./adapters/http/terminals.ts";
 import { terminals } from "./adapters/terminal.ts";
 import { pullDiscovery } from "./adapters/pullDiscovery.ts";
@@ -40,6 +41,7 @@ const serve = Effect.gen(function* () {
     shells,
     home,
     tokens,
+    aws,
   );
 
   const disconnect = terminalSockets(server, shells, {
@@ -65,8 +67,12 @@ const serve = Effect.gen(function* () {
   );
   const address = server.address();
 
-  if (address && !Predicate.isString(address))
-    browsers.start("http://127.0.0.1:" + address.port);
+  if (address && !Predicate.isString(address)) {
+    const origin = "http://127.0.0.1:" + address.port;
+    browsers.start(origin);
+    aws.start(origin);
+  }
+
   engine.initialize();
   yield* Effect.forkIn(
     Effect.try(() => engine.daily.tick((id) => shells.hasShell(id, true))).pipe(
@@ -135,13 +141,19 @@ const home = resolve(
 );
 
 const browsers = browserHost(home);
+const aws = awsHost();
 
 export async function runServer(demo?: Dependencies["workers"]["demo"]) {
   await Effect.runPromise(
     Effect.scoped(
       serve.pipe(
         Effect.provide(
-          engineLayer(home, tokens, agentWithBrowser(browsers.grant), demo),
+          engineLayer(
+            home,
+            tokens,
+            agentWithBrowser(browsers.grant, aws.grant),
+            demo,
+          ),
         ),
       ),
     ),

@@ -10,6 +10,7 @@ const journeys = [
   "runnerInput",
   "worktree",
   "workspacePanel",
+  "aws",
   "terminals",
   "actions",
   "daily",

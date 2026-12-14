@@ -29,6 +29,9 @@
     "test:package": "pnpm package:mac && bash tools/smoke-mac.sh"
   },
   "dependencies": {
+    "@aws-sdk/client-cloudwatch-logs": "^3.1189.0",
+    "@aws-sdk/client-sts": "^3.1189.0",
+    "@aws-sdk/credential-providers": "^3.1189.0",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-markdown": "^6.5.3",
@@ -40,6 +43,7 @@
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@7bff56b",
     "@lezer/highlight": "^1.2.5",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@smithy/core": "^3.42.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "@zip.js/zip.js": "^2.25.1",

@@ -227,7 +227,7 @@ try {
   assert.notEqual(
     await version.evaluate((el) => getComputedStyle(el).color),
     await source
-      .getByText("0.1", { exact: false })
+      .getByText("0.2.0", { exact: false })
       .first()
       .evaluate((el) => getComputedStyle(el).color),
   );

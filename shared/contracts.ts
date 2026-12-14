@@ -54,7 +54,29 @@ export const Edge = S.Struct({ to: S.String, when: S.String });
 
 export type Edge = typeof Edge.Type;
 
+export const EditRule = S.Union([
+  S.Struct({ name: S.String, protect: S.Array(S.String) }),
+  S.Struct({ name: S.String, allowOnly: S.Array(S.String) }),
+]);
+
+export const PassRule = S.Struct({
+  stages: S.Array(S.String),
+  checks: S.Array(S.Literals(["cleanup", "evidence", "page", "report"])),
+});
+
+const Hook = S.Struct({
+  path: S.String,
+  scope: S.Literals(["factory", "workerDefaults", "worker"]),
+  strict: S.Boolean,
+  afterWorker: S.Array(EditRule),
+  afterPass: S.Array(PassRule),
+  diagnostic: S.optionalKey(S.String),
+});
+
+export type Hook = typeof Hook.Type;
+
 const Worker = S.Struct({
+  hooks: S.optionalKey(S.Array(Hook)),
   id: S.String,
   role: S.String,
   body: S.String,
@@ -65,6 +87,7 @@ const Worker = S.Struct({
 export type Worker = typeof Worker.Type;
 
 const Stage = S.Struct({
+  description: S.optionalKey(S.String),
   id: S.String,
   label: S.String,
   worker: S.String,
@@ -162,7 +185,19 @@ export const RemotePlan = S.Struct({
 
 export type RemotePlan = typeof RemotePlan.Type;
 
+export const FactoryPlan = S.Struct({
+  playbook: S.String,
+  size: S.String,
+  stages: S.Array(S.String),
+});
+
+export type FactoryPlan = typeof FactoryPlan.Type;
+
 export const Factory = S.Struct({
+  playbooks: S.optionalKey(
+    S.Array(S.Struct({ id: S.String, description: S.String })),
+  ),
+  sketchcastRunner: S.optionalKey(S.String),
   environments: S.optionalKey(EnvironmentPolicy),
   dispatch: S.optionalKey(Dispatch),
   name: S.String,
@@ -239,6 +274,7 @@ export type CloudRun = typeof CloudRun.Type;
 export const scratchId = "scratch";
 
 export const Project = S.Struct({
+  trustedRunner: S.optionalKey(S.String),
   folder: S.optionalKey(S.Boolean),
   githubRepo: S.optionalKey(S.String),
   actionsRepo: S.optionalKey(S.String),
@@ -313,6 +349,12 @@ export const Entry = S.Struct({
       head: S.optionalKey(S.String),
     }),
   ),
+  factoryPlan: S.optionalKey(FactoryPlan),
+  factoryQuestions: S.optionalKey(S.Int),
+  hookStatus: S.optionalKey(
+    S.Literals(["configured", "passed", "denied", "warning"]),
+  ),
+  factoryOperation: S.optionalKey(S.Literals(["worker", "route"])),
   decision: S.optionalKey(
     S.Struct({ index: S.Number, to: S.String, when: S.String }),
   ),
@@ -666,7 +708,7 @@ export const Action = S.TaggedUnion({
   InitializeGit: { project: S.String },
   CreateProject: { name: S.String, source: S.NullOr(S.String) },
   Add: { path: S.String, folder: S.optionalKey(S.Boolean) },
-  Refresh: { id: S.String },
+  Refresh: { id: S.String, trustRunner: S.optionalKey(S.String) },
   Remove: { id: S.String },
   Start: {
     draftShell: S.optionalKey(S.Boolean),
@@ -688,6 +730,7 @@ export const Action = S.TaggedUnion({
     from: S.String,
     revision: S.String,
   },
+  RetryFactory: { id: S.String, version: S.Number },
   Answer: {
     id: S.String,
     approve: S.Boolean,
@@ -745,11 +788,22 @@ export function permitted(f: Factory | null | undefined, name: string) {
   return !allow || allow.includes(name);
 }
 
+export function hasProjectFactory(p: Project) {
+  return !p.folder && !!(p.factory || p.factoryProblem);
+}
+
+export function runnerTrusted(p: Project) {
+  return (
+    !!p.factory?.sketchcastRunner &&
+    p.trustedRunner === p.factory.sketchcastRunner
+  );
+}
+
 export function localFactoryReady(p: Project) {
   return (
     !p.folder &&
     !!p.factory &&
-    !p.factory.warning &&
+    (!p.factory.warning || !!p.factory.sketchcastRunner) &&
     permitted(p.factory, "local")
   );
 }

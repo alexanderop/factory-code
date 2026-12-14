@@ -1,3 +1,4 @@
+import { factoryQuestion } from "../../shared/questions.ts";
 import type { Html } from "@effect/ui/html";
 import { Component, Mount } from "@effect/ui";
 import { Effect, Stream, Schema } from "effect";
@@ -32,9 +33,11 @@ export const active = (run: Run) => ["waiting", "running"].includes(run.status);
 export const statusLabel = (run: Run) =>
   run.cloud
     ? run.cloud.phase
-    : run.status === "waiting"
-      ? "Needs approval"
-      : run.status.charAt(0).toUpperCase() + run.status.slice(1);
+    : factoryQuestion(run)
+      ? "Needs input"
+      : run.status === "waiting"
+        ? "Needs approval"
+        : run.status.charAt(0).toUpperCase() + run.status.slice(1);
 
 export const follow = Mount.make(
   "follow",

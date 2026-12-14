@@ -70,3 +70,48 @@
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+.question-panel.factory-questions {
+  max-height: min(68vh, 640px);
+  margin-bottom: 18px;
+}
+.factory-questions .question-card {
+  padding: 14px 18px 16px;
+  gap: 12px;
+}
+.factory-questions .question-body {
+  gap: 10px;
+}
+.factory-questions .question-body > strong {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.question-context,
+.question-detail {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.question-context summary {
+  cursor: pointer;
+}
+.question-detail,
+.question-context p {
+  white-space: pre-wrap;
+  margin: 0;
+}
+.question-option .recommended-option {
+  display: inline-block;
+  padding: 2px 6px;
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--green);
+  background: var(--green-bg);
+  border-radius: 5px;
+}
+.factory-questions .question-actions {
+  position: sticky;
+  bottom: -1px;
+  background: var(--card);
+  padding-block: 6px;
+}

@@ -1,3 +1,4 @@
+import { factoryProgress, retryTarget } from "../shared/factoryRun.ts";
 import { DailyChange, workspaceDefaults } from "../shared/daily.ts";
 import { goalAction } from "../shared/goals.ts";
 import { handoff } from "../server/domain/handoff.ts";
@@ -18,6 +19,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   mkdtempSync,
+  realpathSync,
   renameSync,
   mkdirSync,
   writeFileSync,
@@ -176,6 +178,214 @@ describe("factory execution", () => {
       finished.entries.filter((e) => e.kind === "result").map((e) => e.stage),
     ).toEqual(["reproduce", "fix", "review", "verify"]);
   });
+  it("invalidates a pending approval when untracked work changes after review", async () => {
+    const e = boot(temporary());
+    const waiting = await until(e, "waiting");
+
+    const approve = (run: Run) =>
+      e.act(
+        Action.cases.Answer.make({
+          id: run.id,
+          version: run.updated,
+          note: "Reviewed",
+          approve: true,
+        }),
+      );
+
+    writeFileSync(join(waiting.cwd, "late.txt"), "arrived after review");
+    expect(() => approve(waiting)).toThrow(/Worktree changed/);
+    const refreshed = e.store.get(waiting.id);
+    expect(refreshed.status).toBe("waiting");
+    expect(refreshed.diff).toContain("arrived after review");
+    expect(refreshed.entries.some((e) => e.kind === "answer")).toBe(false);
+    expect(() => approve(waiting)).toThrow(/no longer pending/);
+    approve(refreshed);
+    expect(
+      (await until(e, "completed")).entries.filter((e) => e.kind === "answer"),
+    ).toHaveLength(1);
+  });
+
+  it("blocks routing and retry if a failing provider leaves a forbidden new file", async () => {
+    const dir = temporary();
+    let calls = 0;
+
+    const engine = boot(dir, async (run) => {
+      calls++;
+      writeFileSync(join(run.cwd, "factory", "unexpected.txt"), "denied");
+      throw Error("Provider exited");
+    });
+
+    await until(engine, "waiting");
+    const root = join(dir, "todo-app");
+    const policy = realpathSync(join(root, "factory"));
+    const file = join(policy, "factory.yaml");
+    writeFileSync(
+      join(policy, "hooks.yaml"),
+      "afterWorker: [{name: Guard, protect: [factory/]}]",
+    );
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8") +
+        "\nhooks: " +
+        JSON.stringify([
+          { format: "factory-code", path: policy, strict: true },
+        ]),
+    );
+    const project = inspect("example", root, true);
+
+    const id = engine.act(
+      Action.cases.Start.make({
+        project: project.id,
+        revision: project.revision,
+        prompt: "Run with policy",
+        provider: "factory",
+        model: "",
+        from: "",
+      }),
+    );
+
+    const failed = await until(engine, "failed", id);
+    expect(calls).toBe(1);
+    expect(
+      failed.entries.find((e) => e.hookStatus === "denied")?.text,
+    ).toContain("factory/unexpected.txt");
+    expect(
+      failed.entries.some((e) => e.kind === "result" || e.kind === "gate"),
+    ).toBe(false);
+    expect(retryTarget(failed)).toBeUndefined();
+  });
+
+  it("resumes a failed foreman decision after restart without repeating the approved worker", async () => {
+    const dir = temporary();
+
+    const first = boot(dir, async (_, worker) =>
+      worker.role === "foreman" ? "invalid" : "Ready",
+    );
+
+    await until(first, "waiting");
+    const file = join(dir, "todo-app", "factory", "factory.yaml");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace(
+        "to: verify",
+        "to: [{stage: verify, when: approved}, {stage: end, when: blocked}]",
+      ),
+    );
+    const p = inspect("example", join(dir, "todo-app"), true);
+
+    const id = first.act(
+      Action.cases.Start.make({
+        project: p.id,
+        revision: p.revision,
+        prompt: "Route after review",
+        provider: "factory",
+        model: "",
+        from: "",
+      }),
+    );
+
+    const gate = await until(first, "waiting", id);
+    first.act(
+      Action.cases.Answer.make({
+        id,
+        version: gate.updated,
+        approve: true,
+        note: "Run verification",
+      }),
+    );
+    const failed = await until(first, "failed", id);
+    expect(retryTarget(failed)?.kind).toBe("route");
+    const progress = factoryProgress(failed.factory, failed);
+    expect(progress.routing).toBe(true);
+    expect(
+      progress.status(failed.factory.steps.find((s) => s.id === "review")!),
+    ).toBe("completed");
+    first.close();
+    const calls: string[] = [];
+
+    const second = boot(dir, async (run, worker) => {
+      calls.push(worker.id);
+      expect(
+        run.entries.filter((e) => e.kind === "answer").map((e) => e.text),
+      ).toEqual(["Approved · Run verification"]);
+
+      return worker.role === "foreman" ? "[2,1]" : "Verified";
+    });
+
+    const retry = Action.cases.RetryFactory.make({
+      id,
+      version: failed.updated,
+    });
+
+    expect(() => second.act({ ...retry, version: failed.updated - 1 })).toThrow(
+      /no longer/,
+    );
+    second.act(retry);
+    expect(() => second.act(retry)).toThrow(/no longer/);
+    const done = await until(second, "completed", id);
+    expect(calls).toEqual(["foreman", "qa"]);
+    expect(done.checkpoints).toHaveLength(1);
+    expect(
+      done.entries.filter((e) => e.kind === "result").map((e) => e.stage),
+    ).toEqual(["reproduce", "fix", "review", "verify"]);
+    expect(retryTarget(done)).toBeUndefined();
+  });
+
+  it("scopes progress to the current request and the current visit through a loop", async () => {
+    const e = boot(temporary());
+    const r = await until(e, "waiting");
+    const stage = r.factory.steps.find((s) => s.id === r.stage)!;
+
+    const running = r.entries.find(
+      (entry) => entry.kind === "running" && entry.stage === stage.id,
+    )!;
+
+    const original = {
+      playbook: "feature",
+      size: "small",
+      stages: ["intake", "build"],
+    };
+
+    const expanded = {
+      ...original,
+      size: "standard",
+      stages: ["intake", "plan", "build"],
+    };
+
+    const again: Run = {
+      ...r,
+      status: "running",
+      entries: [
+        ...r.entries,
+        { ...running, kind: "log", factoryPlan: original },
+        { ...running, kind: "log", factoryPlan: expanded },
+        running,
+      ],
+    };
+
+    const progress = factoryProgress(r.factory, again);
+    expect(progress.plan).toEqual(expanded);
+    expect(progress.status(stage)).toBe("running");
+    expect(progress.visits.get(stage.id)?.at(-1)?.gate).toBeUndefined();
+    const request = r.entries.find((e) => e.kind === "request")!;
+
+    const later = factoryProgress(r.factory, {
+      ...again,
+      entries: [...again.entries, request, running],
+    });
+
+    expect(later.plan).toBeUndefined();
+    expect(later.completed).toBe(0);
+    expect(later.visits.size).toBe(1);
+    expect(later.decisions).toEqual([]);
+    expect(
+      retryTarget({ ...again, status: "interrupted", provider: "codex" })?.kind,
+    ).toBe("worker");
+    expect(
+      retryTarget({ ...again, status: "cancelled", provider: "codex" }),
+    ).toBeUndefined();
+  });
+
   it("honors rejection and isolates each run", async () => {
     const e = boot(temporary());
     const r = await until(e, "waiting");

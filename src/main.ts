@@ -45,6 +45,7 @@ import {
 } from "./adapters/http.ts";
 import { nativeLayer, windowLayer } from "./adapters/desktop.ts";
 import "./style.css";
+import "./features/studio/runView.css";
 import "./features/pdf/pdf.css";
 import "./features/archive/archive.css";
 import "./features/database/database.css";

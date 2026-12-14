@@ -1,3 +1,4 @@
+import { attached, hookLoader, type HookSource } from "./hooks.ts";
 import { parseSkill } from "./skill.ts";
 import { existsSync, readFileSync, readdirSync, lstatSync } from "node:fs";
 import { join, resolve, relative, sep } from "node:path";
@@ -14,6 +15,7 @@ import {
 } from "../../../shared/contracts.ts";
 
 interface Options {
+  hooks?: HookSource[];
   harness?: {
     type?: string;
     model?: string;
@@ -31,17 +33,20 @@ type Routes = string | { stage: string; when: string }[];
 
 interface Definition extends Options {
   name: string;
-  repositories: unknown[];
+  repositories: NonNullable<HookSource["repository"]>[];
+  codeForges?: string[];
   "x-factory-code"?: unknown;
   workerDefaults: Options;
   cloudProviders?: unknown;
   blueprint?: {
+    "x-sketchcast"?: unknown;
     worker: string;
     start: { to: Routes };
     stages: Record<
       string,
       {
         worker: string;
+        description?: string;
         displayName?: string;
         prompt?: string | { file: string };
         inputs?: string;
@@ -113,18 +118,21 @@ export function readFactory(project: string, draft?: string): Factory | null {
 
   if (Object.hasOwn(def, "x-sketchcast"))
     warnings.add(
-      "Sketchcast commands and playbooks require the Sketchcast runner. Preview the standard routes in Studio.",
+      "Sketchcast commands and blueprint routes require the Sketchcast runner. Preview the standard routes in Studio.",
     );
+
+  const localRepo = attached(project, def);
 
   if (def.repositories.length > 1)
     warnings.add("Multi-repository checkout is unsupported.");
-  else if (def.repositories.length)
+  else if (def.repositories.length && !localRepo)
     warnings.add("This runner cannot provision a declared repository.");
 
   const extension = Schema.decodeUnknownSync(
     Schema.Struct({
       environments: Schema.optionalKey(EnvironmentPolicy),
       github: Schema.optionalKey(Dispatch),
+      localRunner: Schema.optionalKey(Schema.Literal("sketchcast")),
     }),
   )(def["x-factory-code"] ?? {});
 
@@ -218,6 +226,20 @@ export function readFactory(project: string, draft?: string): Factory | null {
     return found;
   }
 
+  const sketchcast = extension.localRunner === "sketchcast";
+
+  if (
+    sketchcast &&
+    (!localRepo ||
+      path !== ".github/factory/factory.yaml" ||
+      !Object.hasOwn(def, "x-sketchcast") ||
+      !existsSync(join(root, "local.mjs")) ||
+      !existsSync(join(root, "line.mjs")))
+  )
+    throw Error(
+      "The Sketchcast runner needs its attached repository and local runner files.",
+    );
+  const loadHooks = hookLoader(project, def, localRepo, sketchcast);
   const shared = skills("skills");
   const workers: Worker[] = [];
 
@@ -260,19 +282,38 @@ export function readFactory(project: string, draft?: string): Factory | null {
 
     if (body.length > 100000)
       throw Error("Combined worker and skills exceed 100,000 characters.");
-    workers.push({
+    const hooks = loadHooks(opts.hooks);
+
+    const worker = {
       id: dir.name,
       role: opts.workerRole ?? "custom",
       body,
       provider,
       model: opts.harness?.model ?? def.workerDefaults.harness?.model ?? "",
-    });
+    };
+
+    workers.push(hooks.length ? { ...worker, hooks } : worker);
   }
 
   const leaders = workers.filter((w) => w.role === "foreman");
 
   if (leaders.length !== 1 || (bp && bp.worker !== leaders[0].id))
     throw Error("Expected one foreman matching blueprint.worker.");
+
+  // Only recognize the local protocol used by the Sketchcast extension.
+  // Never run discovered files during inspection or accept a command from YAML.
+  let sketchcastRunner = "";
+
+  if (sketchcast) {
+    const hash = createHash("sha256").update(source);
+
+    for (const name of readdirSync(root).sort()) {
+      if (/\.(?:mjs|cjs|js|json)$/.test(name))
+        hash.update(JSON.stringify([name, read(name)]));
+    }
+
+    sketchcastRunner = hash.update(JSON.stringify(workers)).digest("hex");
+  }
 
   const base = { name: def.name, path, source, workers };
   const configured = policy ? { ...base, environments: policy } : base;
@@ -312,6 +353,7 @@ export function readFactory(project: string, draft?: string): Factory | null {
     return {
       id,
       label: s.displayName || label(id),
+      description: s.description ?? "",
       worker: s.worker,
       prompt: Predicate.isString(s.prompt) ? s.prompt : read(s.prompt.file),
       inputs: s.inputs ?? "",
@@ -342,7 +384,40 @@ export function readFactory(project: string, draft?: string): Factory | null {
 
   if (!reachable.has("end")) throw Error("No path from start to end.");
 
-  return { ...common, start, steps, warning: [...warnings].join(" ") };
+  const factory = { ...common, start, steps, warning: [...warnings].join(" ") };
+
+  if (!sketchcastRunner) return factory;
+
+  if (
+    steps.some((step) => step.gate) ||
+    start.length !== 1 ||
+    start[0].to !== "intake" ||
+    start[0].when
+  )
+    throw Error(
+      "The project runner requires intake and cannot enforce blueprint gates.",
+    );
+
+  const extensionData = Schema.decodeUnknownSync(
+    Schema.Struct({
+      routes: Schema.Record(
+        Schema.String,
+        Schema.Struct({ description: Schema.String }),
+      ),
+    }),
+  )(bp["x-sketchcast"]);
+
+  return {
+    ...factory,
+    playbooks: Object.entries(extensionData.routes).map(([id, book]) => ({
+      id,
+      description: book.description,
+    })),
+    sketchcastRunner: createHash("sha256")
+      .update(sketchcastRunner)
+      .update(JSON.stringify(steps))
+      .digest("hex"),
+  };
 }
 
 export function revision(factory: Factory | null) {

@@ -11,6 +11,7 @@ export const Approval = Html.component({
   name: "Approval",
   props: Schema.Struct({
     question: Schema.String,
+    transition: Schema.optionalKey(Schema.String),
     description: Schema.String,
     disabled: Schema.Boolean,
   }),
@@ -33,7 +34,12 @@ export const Approval = Html.component({
           .class(
             "tw:flex tw:items-center tw:gap-[7px] tw:text-[10.5px] tw:font-semibold tw:tracking-[0.95px] tw:text-muted tw:uppercase",
           )
-          .children(Icon(h, "ShieldCheck", 14), "Approval required"),
+          .children(
+            Icon(h, "ShieldCheck", 14),
+            "Approval required",
+            h.props.transition &&
+              h.span.class("approval-path").children(h.props.transition),
+          ),
         h.h3.class("tw:mt-[6px] tw:mb-[2px] tw:text-[15px]").children(question),
         description &&
           h.p.class("tw:text-[13px] tw:text-muted").children(description),

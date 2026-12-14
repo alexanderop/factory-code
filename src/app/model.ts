@@ -110,7 +110,7 @@ import {
   Action,
   CloudPlan,
   RemotePlan,
-  localFactoryReady,
+  hasProjectFactory,
   projectFactory,
   permitted,
   Provider,
@@ -812,6 +812,7 @@ export const Msg = UiSchema.TaggedEnum({
   ChangeSource: { source: S.String, stage: S.optionalKey(S.String) },
   ResetSource: {},
   Select: { id: S.String },
+  FactoryDraft: {},
   New: {
     id: S.String,
     group: S.optionalKey(S.String),
@@ -1154,7 +1155,9 @@ export function draftMode(
   const p = workspaces(m.data).find((p) => p.id === project);
   const draft = pending?.launch;
   const [first, ...comparisons] = draft?.models ?? [];
-  const factory = !!p && localFactoryReady(p);
+  const factory = !!p && hasProjectFactory(p);
+
+  if (p?.factory?.sketchcastRunner) return modeFor(m, true, undefined, project);
 
   return first && draft && (draft.direct || factory)
     ? {
@@ -1237,7 +1240,8 @@ export function usesDirect(m: Model) {
   return (
     !m.thread &&
     m.runner !== "github" &&
+    !(m.runner === "local" && p.factory?.sketchcastRunner) &&
     (m.workflow === "direct" ||
-      (m.runner === "local" ? !localFactoryReady(p) : !projectFactory(p)))
+      (m.runner === "local" ? !hasProjectFactory(p) : !projectFactory(p)))
   );
 }

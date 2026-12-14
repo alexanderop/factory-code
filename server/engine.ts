@@ -1,3 +1,5 @@
+import { savedClarification, sketchcast } from "./adapters/sketchcast.ts";
+import { waitForAnswers } from "./features/runs/questions.ts";
 import {
   available,
   destinationFolder,
@@ -19,7 +21,12 @@ import {
 import { modelWindow } from "./adapters/agents/discovery.ts";
 import { historyBudget } from "./domain/history.ts";
 import { rewindFiles } from "./adapters/rewind.ts";
-import { snapshot, turnPatch } from "./adapters/checkpoints.ts";
+import {
+  names,
+  repository,
+  snapshot,
+  turnPatch,
+} from "./adapters/checkpoints.ts";
 import { uploads } from "./adapters/uploads.ts";
 import { createProject } from "./adapters/projects/create.ts";
 import { worktreeFiles } from "./adapters/files.ts";
@@ -96,6 +103,7 @@ export function localAdapters(
       example: () => initExample(home),
     },
     workers: {
+      sketchcast: sketchcast(home),
       available,
       invoke: (
         run,
@@ -151,6 +159,16 @@ export function localAdapters(
               : details),
         };
       },
+      hookSnapshot: (run) => {
+        const before = snapshot(home, run);
+
+        return () =>
+          names(
+            repository(home, run).call,
+            before.tree,
+            snapshot(home, run).tree,
+          );
+      },
       snapshot: (run) => snapshot(home, run),
     },
     github,
@@ -168,7 +186,35 @@ export function engineLayer(
   const storage = Layer.effect(
     Storage,
     Effect.acquireRelease(
-      Effect.sync(() => openStore(home, installed())),
+      Effect.sync(() => {
+        const store = openStore(home, installed());
+
+        // Refresh saved checkouts too, including projects added before runner support.
+        for (const p of store.state().projects) {
+          if (p.example || p.folder) continue;
+
+          try {
+            const latest = inspect(p.id, p.path);
+
+            if (
+              latest.revision !== p.factoryRevision ||
+              latest.branch !== p.branch ||
+              latest.factoryProblem !== p.factoryProblem
+            )
+              store.put(latest);
+          } catch {
+            // An offline volume must not prevent other projects from opening.
+          }
+        }
+
+        for (const run of store.state().runs) {
+          const pending = savedClarification(home, run);
+
+          if (pending) store.save(waitForAnswers(run, pending));
+        }
+
+        return store;
+      }),
       (store) => Effect.sync(() => store.close()),
     ),
   );

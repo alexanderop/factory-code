@@ -11,6 +11,12 @@ export const rootSchema: Schema = {
       description:
         "Factory Code run environments and optional GitHub workflow dispatch.",
       properties: {
+        localRunner: {
+          type: "string",
+          enum: ["sketchcast"],
+          description:
+            "Use Sketchcast’s local blueprint routes after explicit project trust.",
+        },
         environments: {
           type: "object",
           description:
@@ -60,7 +66,7 @@ export type Schema = {
   type?: string | string[];
   description?: string;
   examples?: string[];
-  default?: boolean;
+  default?: boolean | string;
   const?: string;
   enum?: (string | null)[];
   required?: string[];
@@ -113,6 +119,8 @@ definitions.set("harnessDefault", {
 export const refName = (schema: Schema) => schema.$ref?.split("/").at(-1);
 
 export function resolve(schema: Schema): Schema {
+  if (schema.$ref === "#/$defs/requiredRepos/items")
+    return { ...common.$defs.requiredRepos.items, ...schema };
   const name = refName(schema);
 
   if (!name) return schema;

@@ -1,4 +1,6 @@
 import { workspaceStyle } from "../features/appearance/runtime.ts";
+import { factoryLink } from "../features/studio/runView.ts";
+import { directFactoryNotice } from "../features/threads/factoryDraft.ts";
 import { workspaceTools } from "./workspaceTools.ts";
 import { transferPanel } from "../features/environments/view.ts";
 import { canAsk, children } from "../../shared/sideChats.ts";
@@ -259,6 +261,12 @@ export function view(h: H, m: Model) {
                     variant: "icon",
                   }),
                 ),
+              r &&
+                !r.cloud &&
+                m.section === "Activity" &&
+                (r.factory.path
+                  ? !show && factoryLink(h, r.factory, r)
+                  : directFactoryNotice(h, m, r, p)),
               editing
                 ? studio(h, m, target)
                 : m.section === "Pull requests"

@@ -37,6 +37,15 @@ describe("factory YAML suggestions", () => {
       expect.arrayContaining(["workflow", "input"]),
     );
   });
+  it("offers hook sources in the factory and worker defaults", () => {
+    expect(labels("hooks:\n  - ¦")).toEqual(
+      expect.arrayContaining(["format", "path", "repository", "strict"]),
+    );
+    expect(labels("workerDefaults:\n  hooks:\n    - format: ¦")).toEqual([
+      "factory-code",
+    ]);
+    expect(labels("hooks:\n  - repository: {¦}")).toContain("owner");
+  });
   it("uses the current scope's workers and the local harnesses", () => {
     const worker = "blueprint:\n  stages:\n    build:\n      worker: ¦";
     expect(labels(worker)).toContain("investigator");
@@ -46,7 +55,7 @@ describe("factory YAML suggestions", () => {
       "codex",
       "claude-code",
     ]);
-    expect(labels("schemaVersion: ¦")).toEqual(["0.1"]);
+    expect(labels("schemaVersion: ¦")).toEqual(["0.2.0"]);
   });
   it("looks up stages after the cursor and reserves end for outgoing routes", () => {
     const draft = example.source.replace("    verify:", "    check_docs:");
@@ -66,20 +75,24 @@ describe("factory YAML suggestions", () => {
   it("offers a starter and missing fields, including fields defined after the cursor", () => {
     expect(labels("¦")).toContain("factory");
     expect(labels("na¦", false)).toContain("name");
-    const names = labels('schemaVersion: "0.1"\nwo¦\nname: Test');
+    const names = labels('schemaVersion: "0.2.0"\nwo¦\nname: Test');
     expect(names).toContain("workerDefaults");
 
     for (const key of ["factory", "name", "schemaVersion", "alias"])
       expect(names).not.toContain(key);
   });
   it("preserves values, existing quotes, whitespace and partial suffixes", () => {
-    expect(apply("sche¦ma: '0.1' # v", "schemaVersion")).toBe(
-      "schemaVersion: '0.1' # v",
+    expect(apply("sche¦ma: '0.2.0' # v", "schemaVersion")).toBe(
+      "schemaVersion: '0.2.0' # v",
     );
-    expect(apply("schemaVersion: ¦", "0.1")).toBe('schemaVersion: "0.1"');
-    expect(apply("schemaVersion:¦", "0.1")).toBe('schemaVersion: "0.1"');
-    expect(apply("schemaVersion: '0.¦'", "0.1")).toBe("schemaVersion: '0.1'");
-    expect(apply('schemaVersion: "0.¦', "0.1")).toBe('schemaVersion: "0.1"');
+    expect(apply("schemaVersion: ¦", "0.2.0")).toBe('schemaVersion: "0.2.0"');
+    expect(apply("schemaVersion:¦", "0.2.0")).toBe('schemaVersion: "0.2.0"');
+    expect(apply("schemaVersion: '0.¦'", "0.2.0")).toBe(
+      "schemaVersion: '0.2.0'",
+    );
+    expect(apply('schemaVersion: "0.¦', "0.2.0")).toBe(
+      'schemaVersion: "0.2.0"',
+    );
     expect(apply("repositories: [{owner: org, de¦}]", "deferred")).toBe(
       "repositories: [{owner: org, deferred: }]",
     );
@@ -146,7 +159,7 @@ describe("factory YAML suggestions", () => {
 });
 
 describe("factory YAML highlighting and help", () => {
-  it("recognizes fields in both bundled factories and links targets to definitions", () => {
+  it("recognizes fields in the starter and the fixture and links targets to definitions", () => {
     for (const { source } of [starter, example]) {
       const tokens = tokensFor(source);
       expect(tokens.filter((t) => t.kind === "unknown")).toEqual([]);

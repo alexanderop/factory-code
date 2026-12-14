@@ -10,7 +10,7 @@ import { GitRequest, Publication } from "../../shared/git.ts";
 import {
   Action,
   QueueChange,
-  localFactoryReady,
+  hasProjectFactory,
 } from "../../shared/contracts.ts";
 import {
   activeDraft,
@@ -124,7 +124,7 @@ export function actionResult(
     return {
       ...next,
       runner: "local",
-      ...modeFor(current, localFactoryReady(projectOf(current))),
+      ...modeFor(current, hasProjectFactory(projectOf(current))),
     };
   }
 
@@ -414,6 +414,7 @@ export function actionResult(
         ? { ...closed, draft: current.draft === prompt ? "" : current.draft }
         : idle,
     Stop: () => closed,
+    RetryFactory: () => closed,
     Answer: () => closed,
     SaveDefaults: () => closed,
     Remove: (removed) =>

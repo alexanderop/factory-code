@@ -1,3 +1,4 @@
+import { factoryQuestion } from "../../../shared/questions.ts";
 import { completion, contextUsage } from "../composer/tools.ts";
 import { goalBanner } from "./goals.ts";
 import { goalCommand } from "../../../shared/goals.ts";
@@ -63,6 +64,15 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
 
   const interactive = local || (paired && !r?.archived);
 
+  if (r && interactive && factoryQuestion(r))
+    return h.div
+      .class("bottom")
+      .children(
+        h.div
+          .class("stream")
+          .children(queuePanel(h, m, r), questionPanel(h, m, r)),
+      );
+
   const note = waiting && (!interactive || !m.followUp);
   const queueing = interactive && (running || (waiting && !note));
   const live = r && queueing ? draftControl(m, r) : undefined;
@@ -113,7 +123,11 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
 
   const linked = remoteEnv?.projects[p.id] === r?.remote?.project;
 
+  const projectRunner =
+    !cloud && !!(r ? r.factory : p.factory)?.sketchcastRunner;
+
   const attachable =
+    !projectRunner &&
     !note &&
     (r
       ? interactive
@@ -423,21 +437,23 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                         " · Default branch",
                 ),
             h.span.class("tool-spacer"),
-            permissionButton(h, m),
-            m.narrow && !fixed && !github && !m.comparisons.length
-              ? h.details.class("model-controls").children(
-                  h.summary
-                    .class("line")
-                    .attr("aria-label", "Model controls")
-                    .children(
-                      h.span
-                        .class("truncate")
-                        .children(m.model || providerName(provider)),
-                      Icon(h, "ChevronDown", 14),
-                    ),
-                  h.div.class("line").children(modelControls),
-                )
-              : modelControls,
+            !projectRunner && permissionButton(h, m),
+            projectRunner
+              ? h.span("Project runner · Claude Code")
+              : m.narrow && !fixed && !github && !m.comparisons.length
+                ? h.details.class("model-controls").children(
+                    h.summary
+                      .class("line")
+                      .attr("aria-label", "Model controls")
+                      .children(
+                        h.span
+                          .class("truncate")
+                          .children(m.model || providerName(provider)),
+                        Icon(h, "ChevronDown", 14),
+                      ),
+                    h.div.class("line").children(modelControls),
+                  )
+                : modelControls,
             live &&
               !usageCommand(m.draft) &&
               sideCommand(r, m.draft) === undefined &&

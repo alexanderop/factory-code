@@ -1,3 +1,4 @@
+import { factoryQuestion } from "../../../shared/questions.ts";
 import { workspaces } from "../../../shared/contracts.ts";
 import { Schema as S } from "effect";
 import { unread, needsReview } from "../../../shared/attention.ts";
@@ -41,7 +42,8 @@ export function groups(m: Model) {
       (m.filter === "Archived" ? r.archived : !r.archived) &&
       (m.filter !== "Unread" || unread(r)) &&
       (m.filter !== "Inbox" || needsReview(r, m.data.approvals)) &&
-      (m.filter !== "Approvals" || r.status === "waiting") &&
+      (m.filter !== "Approvals" ||
+        (r.status === "waiting" && !factoryQuestion(r))) &&
       (!m.projectFilter || r.project === m.projectFilter) &&
       (!sections.includes(m.filter) || m.filter === section(r, working)),
   );

@@ -66,7 +66,7 @@ import {
 import { FileRequest } from "../../shared/files.ts";
 import {
   Action,
-  localFactoryReady,
+  hasProjectFactory,
   promptLimit,
 } from "../../shared/contracts.ts";
 import { actionResult } from "./actionResult.ts";
@@ -266,10 +266,12 @@ export const update = Workspace.update({
       m.runner === "local" &&
       projectOf(m) &&
       (!projectOf($.model) ||
-        localFactoryReady(projectOf(m)) !==
-          localFactoryReady(projectOf($.model)))
+        hasProjectFactory(projectOf(m)) !==
+          hasProjectFactory(projectOf($.model)) ||
+        (!!projectOf(m).factory?.sketchcastRunner &&
+          !projectOf($.model).factory?.sketchcastRunner))
     )
-      return { ...m, ...modeFor(m, localFactoryReady(projectOf(m))) };
+      return { ...m, ...modeFor(m, hasProjectFactory(projectOf(m))) };
 
     return m;
   },

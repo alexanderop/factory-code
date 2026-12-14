@@ -1,3 +1,5 @@
+import { runnerTrust } from "./runnerTrust.ts";
+import { preview } from "../studio/runPath.ts";
 import { groupKey } from "../../../shared/sidebar.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import {
@@ -13,6 +15,8 @@ import {
 } from "../../app/model.ts";
 import {
   Action,
+  localFactoryReady,
+  runnerTrusted,
   projectFactory,
   promptExample,
   scratchId,
@@ -42,6 +46,32 @@ export function NewThread(h: H, m: Model) {
               (r) => !r.archived && groupKey(r) === m.draftGroup,
             )?.organization?.group ?? "a removed group"),
         ),
+      !cloud &&
+        !env &&
+        !usesDirect(m) &&
+        p.factory &&
+        preview(
+          h,
+          p.factory,
+          localFactoryReady(p) &&
+            (!p.factory.sketchcastRunner || runnerTrusted(p)),
+        ),
+      !cloud &&
+        !env &&
+        !usesDirect(m) &&
+        !localFactoryReady(p) &&
+        h.p
+          .class("problem")
+          .children(
+            p.factoryProblem ||
+              p.factory?.warning ||
+              "Choose an allowed factory environment.",
+          ),
+      !cloud &&
+        !env &&
+        !usesDirect(m) &&
+        p.factory?.sketchcastRunner &&
+        runnerTrust(h, p, m.busy),
       h.h2(
         cloud
           ? "Run on GitHub Actions"

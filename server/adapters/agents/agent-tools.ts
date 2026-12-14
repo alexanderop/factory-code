@@ -158,7 +158,7 @@ if (features.includes("questions"))
     "ask_user",
     {
       description:
-        "Ask the user non-blocking questions in this thread. Keep working on independent tasks. The user can steer this turn or answer in a follow-up. Never ask for secrets or tool permissions.",
+        "Ask the user non-blocking questions in this thread. When helpful, mark a recommended option and explain why in its description. Allow custom answers. Keep working on independent tasks. The user can steer this turn or answer in a follow-up. Never ask for secrets or tool permissions.",
       inputSchema: {
         questions: z
           .array(
@@ -170,6 +170,7 @@ if (features.includes("questions"))
                   z.object({
                     label: z.string(),
                     description: z.string().default(""),
+                    recommended: z.boolean().default(false),
                   }),
                 )
                 .default([]),
@@ -334,7 +335,7 @@ server.registerTool(
         model: w.model,
       })),
       rules:
-        "Open Factory Spec 0.1. Use repositories: [] and workerDefaults.harness with type codex or claude-code and model (empty for CLI default). Preserve blueprint.worker. Use named flat stages with worker, inline prompt and to. Routes are target strings or ordered lists of {stage, when}, first match wins. Start must target a stage. Allow rework loops and disconnected stages, with a path from start to end. Preserve route order and x- extensions. One optional gates.approval per stage with prompt and outputs describing approval. No external servers, secrets, setup or nested workflows. New factories install the starter workers automatically.",
+        "Open Factory Spec 0.2.0. Use repositories: [] and workerDefaults.harness with type codex or claude-code and model (empty for CLI default). Preserve blueprint.worker. Use named flat stages with worker, inline prompt and to. Routes are target strings or ordered lists of {stage, when}, first match wins. Start must target a stage. Allow rework loops and disconnected stages, with a path from start to end. Preserve route order and x- extensions. One optional gates.approval per stage with prompt and outputs describing approval. No external servers, secrets, setup or nested workflows. New factories install the starter workers automatically.",
     };
 
     return { content: [{ type: "text", text: JSON.stringify(info) }] };

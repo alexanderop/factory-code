@@ -603,6 +603,56 @@ Ask a live agent to show an interactive chart, diagram or mockup in the thread. 
 
 To try this without a provider, use **Add HTML** in an existing thread and paste a self-contained HTML page. Each preview runs in a sandboxed frame with inline CSS and JavaScript. Embed images using data URLs. External scripts and network requests are blocked by the content policy. **Source** shows the stored HTML and the expand button opens a larger view. The HTML persists across restarts. Interactive state inside the frame resets when it reloads. Changing the workspace theme updates the frame’s color scheme and CSS variables in place. Use `var(--background)`, `var(--foreground)`, `var(--card)`, `var(--border)`, `var(--accent)` and `var(--chart-1)` through `var(--chart-6)` to follow the selected palette. The agent’s standalone screenshot uses the default dark colors.
 
+## Follow a local factory run
+
+New local threads select the detected factory by default. Existing direct chats keep using their original workflow. If a factory is detected, **Copy request to factory draft** opens the latest text request in a separate draft for review. It leaves the original worktree and conversation in place. Requests with attachments or thread references offer a blank draft instead. If the manifest fails validation, the chat shows the error and **Refresh factory** checks the project again after a fix.
+
+Open a trusted Git project with a supported `factory/factory.yaml`. Choose **Local** and the project factory under the composer. The workflow button above the prompt opens the blueprint. Check its stages, workers and approval gates before sending a request. **Factory defaults** uses the configured harness per worker.
+
+- **Watch the work.** The factory panel shows the active stage, next handoff, hooks and approval gates. Expand a hook receipt in the conversation to inspect its checks. In Sketchcast, preview the available blueprint routes before intake. Once the local runner chooses a route, the panel follows its size and selected stages as the plan changes. Expand a completed stage for its report. The local run ends by applying a patch to the worktree. Select a stage to inspect its instructions, inputs, expected output and reports. The expanded **Blueprint** view pairs the map with the decisions for this request. A follow-up starts a new path through the same saved blueprint.
+- **Review a gate.** Inspect the changed files, add a decision note, then approve or reject. Reject stops the run. Approving a changed worktree refreshes its recorded changes and asks for another decision. The check compares a Git checkpoint when available and the recorded diff. Ignored files and external side effects are outside this review. A gate does not sandbox earlier workers.
+- **Trace a branch.** The foreman reports matching rules. The first matching rule in manifest order wins. The selected route is marked on the map. A missing or malformed match stops execution.
+- **Recover deliberately.** After a worker or foreman failure, expand **Retry stage** or **Retry routing**. Inspect the worktree first. Retry uses the saved request and blueprint, keeps earlier results and approvals and can incur new charges. It does not roll back partial edits or external actions. Only local runs with an unfinished recorded invocation are eligible. Rejection, cancellation and setup failures require a new decision about how to proceed. An interrupted worker is never restarted automatically.
+
+The [local factory journey](tests/localFactory.ts) uses a disposable Git checkout and scripted provider responses. It runs the regression tests inside the new worktree and checks that the original stays clean. Run it with `pnpm build && pnpm test:journeys localFactory`.
+
+### Hook profiles in Open Factory Spec 0.2.0
+
+Factory Code reads the [0.2.0 hook declaration](vendor/open-factory-spec/SPEC.md#hook-sources-and-enforcement). A profile defines the events and the files inside the hook directory. For a project with a single attached GitHub repository, add these fields to the manifest. Replace the owner and name with the checkout's GitHub origin.
+
+```yaml
+schemaVersion: "0.2.0"
+repositories: [{ owner: acme, name: editor }]
+hooks:
+  - format: factory-code
+    repository: { owner: acme, name: editor }
+    path: .github/factory/hooks/guard
+    strict: true
+```
+
+Create `.github/factory/hooks/guard/hooks.yaml` in the same project.
+
+```yaml
+afterWorker:
+  - name: Protect workflow files
+    protect: [.github/workflows/, .github/factory/]
+```
+
+- **Order.** Each worker inherits `workerDefaults.hooks` unless its frontmatter sets `hooks`. The worker list replaces the defaults. An empty list clears them. Factory hooks always run last and cannot be cleared by a worker.
+- **Edit rules.** The `factory-code` profile accepts an ordered `afterWorker` list. Each rule has a name and either `protect` or `allowOnly`. Values are literal, case-sensitive prefixes of Git paths. End a directory prefix with `/`. Use `allowOnly: []` for a read-only worker. A denial stops routing even when the source is non-strict. The worktree remains available for review. These checks compare Git trees at worker boundaries, including untracked files that Git sees. They cannot prevent a write, detect transient edits, or isolate external effects.
+- **Loading.** Repository paths are relative to the project root. With no repository, use an absolute path inside this project. The local checkout is already prepared, so even deferred sources load immediately. Symlinks and traversal are rejected. Missing or invalid strict sources block execution. Non-strict load and checkpoint errors produce a diagnostic. Unsupported profiles block execution even without `strict`. Neither profile prompts for approval or accepts shell commands. Use blueprint gates for human decisions.
+- **Inspection.** Select a stage in **Blueprint** to see its effective rules. The run history records hook activity. Each built-in run keeps its parsed rules with the workflow snapshot.
+
+### Sketchcast local runner
+
+When Intake or another stage asks questions, the thread shows **Needs input**. Review the questions in chat. Choose an option, type your own response, or add details to a selection. **Recommended** marks a suggestion from the worker. **Show full question** reveals its original wording. Unstructured questions accept a written answer.
+
+**Send answers and rerun** starts a fresh pass at Intake in the same thread with the original request and all answers so far. The previous runner has exited, so earlier stages may run again and incur charges. **Stop run** cancels the request. Opening a pending question never starts an agent. If an earlier build reported a matching local clarification as a failure, reopening Factory Code can recover it from the saved runner output.
+
+Sketchcast declares `x-factory-code.localRunner: sketchcast`. Opening the project reads its definition without launching code. Choose **Enable project runner** in a new local thread only after reviewing the checkout. This authorizes repository scripts, dependency installation and Claude Code with permission prompts bypassed. The local line runs without the CI network sandbox. It needs the project's tools, including the factory's YAML dependency, local Claude sign-in, pnpm, npm and ffmpeg. Changed runner code, hooks or blueprint can require enabling it again. If a stage is waiting for answers, review the changes and choose **Enable project runner** on the question card. **Send answers and rerun** then uses the updated blueprint. Choose **Disable project runner** in a new thread to revoke access.
+
+Review the confirmation and choose **Start run**. Sketchcast owns intake, size, model choices and rework. Intake chooses one of the blueprint routes declared in `blueprint.x-sketchcast.routes`. Its strict `sketchcast` profile maps `afterPass` stage IDs to ordered named checks (`cleanup`, `evidence`, `page`, `report`). The built-in runner cannot run these checks. The local adapter tracks progress in a disposable clone and applies the successful patch only if the thread worktree is unchanged. The final message shows the output directory. Review before publishing.
+
 ## Create or edit a factory
 
 Choose **Create project factory** in a new thread, open the pencil in the header or press Cmd/Ctrl + Shift + E. The **Project** and **Global** tabs keep separate drafts. The canvas illustrations and YAML language support are adapted from [Factory Studio](https://github.com/alexanderop/factory-studio). The **Blueprint** view shows the selected thread’s original snapshot.
@@ -741,7 +791,7 @@ A private server or cloud service can host this same runner. Provision the check
 
 ### Project configuration
 
-These optional settings are a Factory Code extension to Open Factory Spec 0.1. Studio provides YAML completion and field descriptions. They never install a runner, specify credentials or automatically select a remote target.
+These optional settings are a Factory Code extension to Open Factory Spec 0.2.0. Studio provides YAML completion and field descriptions. They never install a runner, specify credentials or automatically select a remote target.
 
 ```yaml
 x-factory-code:
@@ -811,11 +861,11 @@ New installs use `~/.factory-code/factory-code.sqlite`. Existing installs keep `
 
 ## Supported scope
 
-- The [vendored spec and schemas](vendor/open-factory-spec/SPEC.md) are from [Warp revision a2e08ab](https://github.com/warpdotdev/open-factory-spec/tree/a2e08ab586c0c962b19a74cec89781c8bd6f88fa), with [the upstream license](vendor/open-factory-spec/LICENSE). The local interpreter implements a subset of v0.1.
+- The [vendored spec and schemas](vendor/open-factory-spec/SPEC.md) are from [Warp revision cc7327b](https://github.com/warpdotdev/open-factory-spec/tree/cc7327b088b68f45a84b41153f2b9d6882b5b4cd), with [the upstream license](vendor/open-factory-spec/LICENSE). The local interpreter implements a subset of v0.2.0.
 - Flat stages, inline or file-based prompts, one foreman, per-worker Codex and Claude Code harnesses, worker-scoped skill overrides, and report handoffs are supported. Skills are included as text. Providers receive recent handoff context rather than a persistent native session. Follow-ups reuse the worktree and start the blueprint again.
-- Stage transitions can target sibling stages or `end`. Start must target a stage. The graph must contain a path from Start to End. Disconnected stages and loops are allowed. The foreman evaluates natural-language conditions and reports matching rule numbers. Factory Code chooses the earliest match in YAML order and stops on an invalid reply or no match. The local execution limit is 32 transitions per uninterrupted pass.
+- Stage transitions can target sibling stages or `end`. Start must target a stage. The graph must contain a path from Start to End. Disconnected stages and loops are allowed. The foreman evaluates natural-language conditions and reports matching rule numbers. Factory Code chooses the earliest match in YAML order and stops on an invalid reply or no match. A request can start up to 32 worker attempts across approvals and manual retries.
 - A single approve/reject gate per stage is supported. The literal condition “Manual review requested” always requests a review in this interactive client. Reject stops execution. Other conditional gates, nested scopes and factories without a blueprint cannot execute. Previously completed steps before a pending gate are not repeated. In-flight local runs left by server shutdown become interrupted and need review.
-- Unsupported runners, setup commands in factory manifests, network policies, declared secrets, MCP setup and external repositories block local execution. Benchmarks, scorers, webhooks, T3-operated hosting and native mobile clients remain outside the current implementation.
+- Unsupported runners, setup commands, network policies, declared secrets, MCP setup and external repositories block the built-in local interpreter. Benchmarks, scorers, webhooks, T3-operated hosting and native mobile clients remain outside the current implementation.
 
 ## Verification
 
@@ -825,4 +875,4 @@ Run `pnpm exec playwright install chromium` once after installing dependencies. 
 
 The [pull request journey](tests/pulls.ts) uses a local GitHub CLI fixture to check saved views, review drafts, changed commits, viewed files, reviewer requests and merge confirmation. The [PR checkout journey](tests/pull-checkout.ts) uses a disposable bare Git remote to check stale revisions, worktree isolation, agent input, branch updates and fork handling. The [diff journey](tests/diffs.ts) checks turn selection, cross-file search, saved settings and review comments in the provider input. The [model journey](tests/models.ts) checks project defaults, multi-model launches on independent worktrees, draft recovery and background starts. The [terminal journey](tests/terminals.ts) exercises four stacked and side-by-side shells, resizing, separate groups, shared sessions across tabs and keyboard focus. The [worktree journey](tests/worktree.ts) exercises two real shells, wrapped file links, editor jumps, file conflicts, commits, a local bare remote, a simulated GitHub PR, thread organization and project creation and cloning. The [composer journey](tests/composer.ts) checks queued turns through a CLI fixture, model handoff, citations, stash recovery and links across browser sessions. The [thread browser journey](tests/browser.ts) exercises local pages, isolated storage, captures and a fixture that calls the real MCP server. The browser suite includes a second runner process and checks remote dispatch, approval after restart, cancellation and local fallback. The [paired input journey](tests/runnerInput.ts) checks transfer failure, cross-tab cancellation while awaiting a receipt, live previews, steering, answered questions, paused queue editing, restart recovery, file delivery and follow-ups. Run `pnpm test:desktop` for an Electron smoke test. These tests use disposable data directories, real Git and SQLite and deterministic CLI fixtures. No live model account is needed.
 
-To test the Sketchcast integration, run `pnpm test:sketchcast /path/to/sketchcast` with a local checkout. The browser test copies the manifest, stages and workers into a temporary project and walks the intake, small feature, rework, escalation, blocked and shipping paths. A simulated GitHub CLI exercises cloud confirmation, cancellation before submission, new and existing issues and status recovery without publishing anything. Sketchcast’s `x-sketchcast` playbooks, size overrides and CI commands belong to its own runner. Factory Code displays the standard blueprint and offers a local direct agent or the published GitHub workflow. The test verifies both paths using deterministic CLI fixtures.
+To test the Sketchcast integration, prepare the factory dependencies and pinned pstack skills in Sketchcast, then run `pnpm test:sketchcast /path/to/sketchcast` here. The test copies the project factory into a temporary repository, walks the routes, enables its runner and applies two offline patches. Sketchcast's fake provider skips external checks. A simulated GitHub CLI covers confirmation, cancellation, issue creation, labeling and status recovery without publishing anything.

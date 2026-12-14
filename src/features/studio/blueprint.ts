@@ -1,5 +1,15 @@
+import { factoryQuestion } from "../../../shared/questions.ts";
+import { factoryProgress } from "../../../shared/factoryRun.ts";
+import { overview, runJournal } from "./runView.ts";
+import {
+  runPath,
+  elapsed,
+  stageArt,
+  localStageName,
+  localDescription,
+} from "./runPath.ts";
 import { Button, Icon, Property } from "../../components/controls.ts";
-import { CloseButton, type H, stageIcon } from "../../app/ui.ts";
+import { CloseButton, type H } from "../../app/ui.ts";
 import { Msg, set, projectOf, type Model } from "../../app/model.ts";
 import {
   type Factory,
@@ -13,6 +23,7 @@ import {
 const statusIcons = {
   completed: "CircleCheck",
   pending: "Circle",
+  skipped: "Minus",
   ready: "Circle",
   running: "LoaderCircle",
   cancelled: "CircleAlert",
@@ -30,12 +41,15 @@ export function pipeline(
   const step = f.steps.find((s) => s.id === m.detail);
   const worker = f.workers.find((w) => w.id === step?.worker);
 
-  const visits =
-    r?.entries.filter((e) => e.kind === "result" && e.stage === step?.id) ?? [];
+  const automated = !!f.sketchcastRunner && worker?.role === "foreman";
+  const hooks = automated ? undefined : worker?.hooks;
+  const local = !full && !r?.cloud;
 
-  const done = new Set(
-    r?.entries.filter((e) => e.kind === "result").map((e) => e.stage),
-  );
+  const description =
+    step && local ? localDescription(f, step) : step?.description;
+
+  const progress = factoryProgress(f, r);
+  const visits = progress.visits.get(step?.id ?? "") ?? [];
 
   const nodes: Stage[] = [];
 
@@ -61,15 +75,7 @@ export function pipeline(
     f.start.length !== 1 ||
     f.start.some((e) => e.when);
 
-  const lastGate = (s: Stage) =>
-    r?.entries.findLast(
-      (e) => e.stage === s.id && ["gate", "answer"].includes(e.kind),
-    );
-
-  const decisions =
-    r?.entries
-      .slice(r.entries.findLastIndex((e) => e.kind === "request"))
-      .filter((e) => e.kind === "route") ?? [];
+  const { decisions } = progress;
 
   const routes = (from: string, edges: readonly Edge[]) =>
     edges.map(({ when, to }, index) => {
@@ -97,7 +103,11 @@ export function pipeline(
           h.span
             .class("route-target")
             .children(
-              h.b(target?.label ?? label(to)),
+              h.b(
+                target && local
+                  ? localStageName(f, target)
+                  : (target?.label ?? label(to)),
+              ),
               target && target.label !== label(to) && h.small(to),
             ),
         );
@@ -110,7 +120,7 @@ export function pipeline(
         .children(
           Icon(h, "Workflow", 17),
           h.strong(full ? f.name : "Factory"),
-          !full && h.small.class("flow-title").children(f.name),
+          !full && r && h.small.class("flow-title").children(f.name),
         ),
       full
         ? Button(h, {
@@ -125,135 +135,223 @@ export function pipeline(
             variant: "icon",
           }),
     ),
-    step && worker
-      ? h.div.class("inspect scroll").children(
-          h.div.class("apart").children(h.h3(step.label), CloseButton(h)),
-          Property(h, "Worker", worker.id),
-          Property(
-            h,
-            "Harness",
-            r && r.provider !== "factory"
-              ? providerName(r.provider)
-              : providerName(worker.provider),
-          ),
-          Property(
-            h,
-            "Model",
-            r?.provider === "example"
-              ? "Deterministic"
-              : r?.model || worker.model || "Default",
-          ),
-          h.h4("Stage prompt"),
-          h.p(step.prompt),
-          step.inputs && h.div(h.h4("Inputs"), h.p(step.inputs)),
-          step.outputs && h.div(h.h4("Expected output"), h.p(step.outputs)),
-          step.gate &&
-            h.div(
-              h.h4("Approval"),
-              h.p(step.gate.question + " " + step.gate.answers),
-            ),
-          h.h4("Transitions"),
-          routes(step.id, step.edges),
-          visits.map((e, i) =>
-            h.div(
-              h.h4(
-                "Result " +
-                  (i + 1) +
-                  " · " +
-                  (e.duration < 1000
-                    ? e.duration + " ms"
-                    : (e.duration / 1000).toFixed(1) + " s"),
+    overview(h, f, progress, r),
+    h.div.class("factory-body", full && r && "with-journal").children(
+      step && worker
+        ? h.div.class("inspect scroll").children(
+            h.div
+              .class("apart")
+              .children(
+                h.h3(local ? localStageName(f, step) : step.label),
+                CloseButton(h),
               ),
-              h.pre(e.text),
-            ),
-          ),
-          Button(h, {
-            label: "All workers",
-            onClick: set("modal", "Workers"),
-            icon: "Users",
-          }),
-        )
-      : h.div.class("canvas scroll").children(
-          h.div.class("graph", graph && "branched").children(
-            h.div.class("endpoint").children(h.span.class("tiny-dot"), "Start"),
-            graph && routes("", f.start),
-            nodes.map((s) => {
-              const status =
-                r?.stage === s.id &&
-                r.status !== "waiting" &&
-                r.status !== "completed" &&
-                lastGate(s)?.kind !== "answer"
-                  ? r.status
-                  : done.has(s.id)
-                    ? "completed"
-                    : "pending";
-
-              const gate = lastGate(s);
-              const waiting = r?.stage === s.id && r.status === "waiting";
-
-              return h.div
-                .key(s.id)
-                .class("step-wrap", status)
+            Property(h, "Worker", worker.id),
+            automated
+              ? Property(h, "Execution", "Project runner")
+              : Property(
+                  h,
+                  "Harness",
+                  r && r.provider !== "factory"
+                    ? providerName(r.provider)
+                    : providerName(worker.provider),
+                ),
+            !automated &&
+              Property(
+                h,
+                "Model",
+                r?.provider === "example"
+                  ? "Deterministic"
+                  : r?.model || worker.model || "Default",
+              ),
+            !!hooks?.length && h.h4("Hooks"),
+            hooks?.flatMap((hook) => [
+              hook.diagnostic && h.p(hook.diagnostic),
+              ...hook.afterWorker.map((rule) =>
+                h.p
+                  .attr("title", hook.path)
+                  .children(
+                    rule.name +
+                      " · " +
+                      hook.scope +
+                      (hook.strict ? " · strict" : "") +
+                      " · " +
+                      ("protect" in rule
+                        ? "Protect " + rule.protect.join(", ")
+                        : rule.allowOnly.length
+                          ? "Allow only " + rule.allowOnly.join(", ")
+                          : "No file edits"),
+                  ),
+              ),
+              ...hook.afterPass
+                .filter((rule) => rule.stages.includes(step.id))
+                .map((rule) =>
+                  h.p
+                    .attr("title", hook.path)
+                    .children("After pass · " + rule.checks.join(" → ")),
+                ),
+            ]),
+            description && h.p.class("stage-description").children(description),
+            !(local && f.sketchcastRunner && step.id === "ship") &&
+              h.div(h.h4("Stage prompt"), h.p(step.prompt)),
+            step.inputs && h.div(h.h4("Inputs"), h.p(step.inputs)),
+            step.outputs && h.div(h.h4("Expected output"), h.p(step.outputs)),
+            step.gate &&
+              h.div(
+                h.h4("Approval"),
+                h.p(step.gate.question + " " + step.gate.answers),
+              ),
+            h.h4("Transitions"),
+            routes(step.id, step.edges),
+            visits.map((visit, i) =>
+              h.div
+                .class("factory-visit")
                 .children(
-                  !graph &&
-                    h.div
-                      .class("connector")
-                      .children(Icon(h, "ChevronDown", 12)),
-                  h.button
-                    .class("node")
-                    .on("click", set("detail", s.id))
-                    .attr("aria-label", "Inspect " + s.label)
-                    .children(
-                      h.span
-                        .class("symbol")
-                        .children(Icon(h, stageIcon(s.id), 17)),
-                      h.span
-                        .class("node-text")
-                        .children(
-                          h.strong(s.label),
-                          h.small(
-                            s.label !== label(s.id)
-                              ? s.id + " · " + s.worker
-                              : s.worker,
-                          ),
-                        ),
-                      h.span
-                        .class("node-state")
-                        .children(Icon(h, statusIcons[status], 16)),
-                    ),
-                  s.gate &&
-                    h.div.class("gate-step", waiting && "waiting").children(
-                      h.div
-                        .class("connector")
-                        .children(Icon(h, "ChevronDown", 12)),
-                      h.button
-                        .class("gate-node")
-                        .on("click", set("detail", s.id))
-                        .children(
-                          Icon(
-                            h,
-                            waiting
-                              ? "Pause"
-                              : gate?.kind === "answer"
-                                ? "Check"
-                                : "UserRound",
-                            14,
-                          ),
-                          waiting
-                            ? "Awaiting approval"
-                            : gate?.kind === "answer"
-                              ? gate.text.split(" · ")[0]
-                              : "Human approval",
-                        ),
-                    ),
-                  graph && routes(s.id, s.edges),
-                );
+                  h.h4(
+                    "Attempt " +
+                      (i + 1) +
+                      (visit.result && !f.sketchcastRunner
+                        ? " · " + elapsed(visit.result.duration)
+                        : ""),
+                  ),
+                  visit.result && h.pre(visit.result.text),
+                  visit.error && h.p.class("red").children(visit.error.text),
+                  visit.gate && h.p(visit.gate.text),
+                  visit.answer && h.strong(visit.answer.text),
+                  visit.route && h.p(visit.route.text),
+                ),
+            ),
+            Button(h, {
+              label: "All workers",
+              onClick: set("modal", "Workers"),
+              icon: "Users",
             }),
-            !graph &&
-              h.div.class("connector").children(Icon(h, "ChevronDown", 12)),
-            h.div.class("endpoint").children(h.span.class("tiny-dot"), "End"),
-          ),
-        ),
+          )
+        : !full
+          ? runPath(h, f, progress, nodes, r)
+          : h.div.class("canvas scroll").children(
+              h.div.class("graph", graph && "branched").children(
+                h.div
+                  .class("endpoint")
+                  .children(h.span.class("tiny-dot"), "Start"),
+                f.start.some((e) => e.when) && routes("", f.start),
+                nodes.map((s, i) => {
+                  const previous = i ? nodes[i - 1].edges : f.start;
+
+                  const connected =
+                    previous.length === 1 &&
+                    previous[0].to === s.id &&
+                    !previous[0].when;
+
+                  const simple =
+                    s.edges.length === 1 &&
+                    !s.edges[0].when &&
+                    s.edges[0].to === (nodes[i + 1]?.id ?? "end");
+
+                  const status = progress.status(s);
+                  const attempts = progress.visits.get(s.id) ?? [];
+                  const visit = attempts.at(-1);
+                  const gate = visit?.answer ?? visit?.gate;
+
+                  const rejected =
+                    gate?.kind === "answer" && gate.text.startsWith("Rejected");
+
+                  const waiting = r?.stage === s.id && r.status === "waiting";
+
+                  return h.div
+                    .key(s.id)
+                    .class("step-wrap", status, waiting && "at-gate")
+                    .children(
+                      connected &&
+                        h.div
+                          .class("connector")
+                          .children(Icon(h, "ChevronDown", 12)),
+                      h.button
+                        .class("node")
+                        .on("click", set("detail", s.id))
+                        .attr("aria-label", "Inspect " + s.label)
+                        .attr(
+                          "aria-description",
+                          waiting
+                            ? factoryQuestion(r)
+                              ? "Waiting for input"
+                              : "Awaiting approval"
+                            : status + " · " + s.worker,
+                        )
+                        .children(
+                          h.span.class("symbol").children(stageArt(h, s.id)),
+                          h.span
+                            .class("node-text")
+                            .children(
+                              h.strong(
+                                s.label +
+                                  (attempts.length > 1
+                                    ? " ×" + attempts.length
+                                    : ""),
+                              ),
+                              h.small(
+                                s.label !== label(s.id)
+                                  ? s.id + " · " + s.worker
+                                  : s.worker,
+                              ),
+                            ),
+                          status === "skipped"
+                            ? h.small("Skipped")
+                            : visit?.result && !f.sketchcastRunner
+                              ? h.small
+                                  .class("stage-duration")
+                                  .children(elapsed(visit.result.duration))
+                              : false,
+                          h.span
+                            .class("node-state")
+                            .children(Icon(h, statusIcons[status], 16)),
+                        ),
+                      s.gate &&
+                        h.div
+                          .class(
+                            "gate-step",
+                            waiting && "waiting",
+                            rejected && "denied",
+                            gate?.kind === "answer" && !rejected && "accepted",
+                          )
+                          .children(
+                            h.div
+                              .class("connector")
+                              .children(Icon(h, "ChevronDown", 12)),
+                            h.button
+                              .class("gate-node")
+                              .on("click", set("detail", s.id))
+                              .children(
+                                Icon(
+                                  h,
+                                  waiting
+                                    ? "Pause"
+                                    : gate?.kind === "answer"
+                                      ? rejected
+                                        ? "X"
+                                        : "Check"
+                                      : "UserRound",
+                                  14,
+                                ),
+                                waiting
+                                  ? "Awaiting approval"
+                                  : gate?.kind === "answer"
+                                    ? gate.text.split(" · ")[0]
+                                    : "Human approval",
+                              ),
+                          ),
+                      !simple && routes(s.id, s.edges),
+                    );
+                }),
+                nodes.at(-1)?.edges.length === 1 &&
+                  nodes.at(-1)?.edges[0].to === "end" &&
+                  h.div.class("connector").children(Icon(h, "ChevronDown", 12)),
+                h.div
+                  .class("endpoint")
+                  .children(h.span.class("tiny-dot"), "End"),
+              ),
+            ),
+      full && r && runJournal(h, f, progress, r),
+    ),
     projectOf(m).factory &&
       Button(h, {
         label: projectOf(m).inherited

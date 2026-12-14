@@ -69,7 +69,12 @@ export function wakeOnActivity(run: Run, now = Date.now()): Run {
     (run.status !== "running" || run.archived) &&
     run.questions?.some((q) => q.blocking)
   )
-    run = { ...run, questions: run.questions.filter((q) => !q.blocking) };
+    run = {
+      ...run,
+      questions: run.questions.filter((q) =>
+        q.factoryStage ? run.status === "waiting" : !q.blocking,
+      ),
+    };
   const sleep = run.triage?.snooze;
 
   if (!sleep) return run;

@@ -27,8 +27,13 @@ import {
   githubAvailable,
 } from "../../app/model.ts";
 import { setupBrief, designForm } from "../studio/setup.ts";
+import { factoryDraft } from "./factoryDraft.ts";
 import { Request } from "../../app/ports.ts";
-import { Action } from "../../../shared/contracts.ts";
+import {
+  Action,
+  runnerTrusted,
+  localFactoryReady,
+} from "../../../shared/contracts.ts";
 
 export const threadUpdates = {
   Branch: Workspace.update("Branch", ($, { id, reply }) => {
@@ -58,6 +63,7 @@ export const threadUpdates = {
     }),
   ),
   Select: Workspace.update("Select", ($, { id }) => choose($.model, id)),
+  FactoryDraft: Workspace.update("FactoryDraft", ($) => factoryDraft($.model)),
   New: Workspace.update("New", ($, { id, github, group }) => {
     const draft = fresh($.model, id, group);
 
@@ -112,6 +118,24 @@ export const threadUpdates = {
       return $.evolve({
         error:
           "Choose a local or updated paired thread without pending fork context.",
+      });
+
+    if (!r && m.runner === "local" && !usesDirect(m) && !localFactoryReady(p))
+      return $.evolve({
+        error:
+          p.factoryProblem ||
+          p.factory?.warning ||
+          "Choose an allowed factory environment.",
+      });
+
+    if (
+      !r &&
+      m.runner === "local" &&
+      p.factory?.sketchcastRunner &&
+      !runnerTrusted(p)
+    )
+      return $.evolve({
+        error: "Enable this project’s local factory runner before sending.",
       });
     const issue = effortIssue(m);
 

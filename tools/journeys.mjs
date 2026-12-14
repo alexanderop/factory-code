@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 // One process per journey keeps test databases, CLI fixtures and browser sessions isolated.
 const journeys = [
   "journey",
+  "localFactory",
   "environments",
   "runnerInput",
   "worktree",

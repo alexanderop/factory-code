@@ -1,4 +1,10 @@
-import { Action, type Run } from "../../../shared/contracts.ts";
+import { runnerTrust } from "../threads/runnerTrust.ts";
+import {
+  Action,
+  localFactoryReady,
+  runnerTrusted,
+  type Run,
+} from "../../../shared/contracts.ts";
 import {
   currentQuestion,
   type QuestionSet,
@@ -11,7 +17,13 @@ import { picker, shelf } from "../attachments/view.ts";
 import { keyFor, responses } from "./state.ts";
 
 function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
-  const { items, blocking } = set;
+  const { items, blocking, factoryStage } = set;
+
+  const stage = run.factory.steps.find(
+    (s) => s.id === (factoryStage ?? run.entries[set.index]?.stage),
+  );
+
+  const stageName = run.factory.path && stage ? stage.label + " · " : "";
   const index = m.questionPages[set.key] ?? 0;
   const key = keyFor(set, index);
   const item = items[index];
@@ -37,30 +49,51 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
 
   const locked = m.busy || !!m.steeringPending[run.id];
 
-  const unavailable =
-    !blocking &&
-    (control ? control.busy : !idle || !!run.pendingMerge || !!run.missing);
+  const project = factoryStage
+    ? m.data.projects.find((p) => p.id === run.project)
+    : undefined;
+
+  const runnerRevision = project?.factory?.sketchcastRunner;
+
+  const changed =
+    !!runnerRevision && runnerRevision !== run.factory.sketchcastRunner;
+
+  const available =
+    project &&
+    !project.inherited &&
+    localFactoryReady(project) &&
+    runnerRevision;
+
+  const unavailable = factoryStage
+    ? !available || !runnerTrusted(project)
+    : !blocking &&
+      (control ? control.busy : !idle || !!run.pendingMerge || !!run.missing);
 
   const missing = answers.findIndex(
     (a) => !a.text.trim() && !a.choices.length && !a.attachments.length,
   );
 
-  const message = (delivery: "reply" | "steer" | "start" | "dismiss") =>
-    send(
-      Action.cases.ReplyQuestion.make({
-        id: run.id,
-        key: set.key,
-        version: run.updated,
-        token: control?.token ?? "",
-        mode: delivery,
-        answers: delivery === "dismiss" ? [] : answers,
-      }),
+  const message = (delivery: "reply" | "steer" | "start" | "dismiss") => {
+    const reply = {
+      id: run.id,
+      key: set.key,
+      version: run.updated,
+      token: control?.token ?? "",
+      mode: delivery,
+      answers: delivery === "dismiss" ? [] : answers,
+    };
+
+    return send(
+      Action.cases.ReplyQuestion.make(
+        changed ? { ...reply, runnerRevision } : reply,
+      ),
     );
+  };
 
   const page = (i: number) => Msg.QuestionPage({ key: set.key, index: i });
 
   const label = {
-    reply: "Send answers",
+    reply: factoryStage ? "Send answers and rerun" : "Send answers",
     steer: "Steer with answers",
     start: "Start new turn with answers",
   }[mode];
@@ -68,22 +101,28 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
   return h.div
     .key(set.key)
     .class("question-card")
-    .attrs({ role: "group", "aria-label": "Agent questions" })
+    .attrs({
+      role: "group",
+      "aria-label": factoryStage ? "Factory questions" : "Agent questions",
+    })
     .children(
       h.div.class("apart").children(
         h.small
           .class("question-state")
           .attr("role", "status")
           .children(
+            stageName,
             blocking
-              ? "Waiting for your answer"
+              ? factoryStage
+                ? "Waiting for your input"
+                : "Waiting for your answer"
               : idle
                 ? "Open question"
                 : "Agent can keep working",
           ),
         Button(h, {
-          label: "Dismiss",
-          accessibleLabel: "Dismiss questions",
+          label: factoryStage ? "Stop run" : "Dismiss",
+          accessibleLabel: factoryStage ? "Stop run" : "Dismiss questions",
           variant: "plain",
           disabled: locked || !m.online,
           onClick: message("dismiss"),
@@ -97,10 +136,20 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
             .class("line")
             .children(
               items.length > 1 && h.small(index + 1 + " of " + items.length),
-              item.header && h.small(item.header),
+              !factoryStage && item.header && h.small(item.header),
               item.multiple && h.small("Select all that apply"),
             ),
           h.strong.attr("aria-live", "polite").children(item.question),
+          item.detail &&
+            (item.options.length > 1
+              ? h.details
+                  .class("question-context")
+                  .children(
+                    h.summary("Show full question"),
+                    h.p(item.detail),
+                    item.header && h.small(item.header),
+                  )
+              : h.p.class("question-detail").children(item.detail)),
           item.options.map((o, i) =>
             h.button
               .key(String(i))
@@ -109,6 +158,12 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                 type: "button",
                 "aria-pressed": String(answer.choices.includes(i)),
                 "aria-label": o.label,
+                "aria-description": [
+                  o.recommended && "Recommended",
+                  o.description,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
               })
               .disabled(locked)
               .on(
@@ -116,16 +171,21 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                 Msg.QuestionChoice({ key, index: i, multiple: item.multiple }),
               )
               .children(
-                h.span(o.label),
+                h.span.children(
+                  o.label,
+                  o.recommended &&
+                    h.small.class("recommended-option").children("Recommended"),
+                ),
                 o.description && h.small(o.description),
               ),
           ),
           item.custom &&
-            (item.multiple || !answer.choices.length) &&
+            (factoryStage || item.multiple || !answer.choices.length) &&
             h.div
               .class("question-custom")
               .attrs({
-                "data-upload-owner": locked || m.modal ? "" : key,
+                "data-upload-owner":
+                  factoryStage || locked || m.modal ? "" : key,
                 "data-count": String(count),
               })
               .children(
@@ -135,19 +195,23 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                     .attrs({
                       rows: "2",
                       "aria-label": "Custom answer",
-                      placeholder: item.options.length
-                        ? "Other answer…"
-                        : "Your answer…",
+                      placeholder:
+                        factoryStage && item.options.length
+                          ? "Write your own answer or add details…"
+                          : item.options.length
+                            ? "Other answer…"
+                            : "Your answer…",
                     })
                     .disabled(locked)
                     .value(answer.text)
                     .on("input", (e) =>
                       Msg.QuestionText({ key, text: e.value }),
                     ),
-                  picker(h, m, true),
+                  !factoryStage && picker(h, m, true),
                 ),
               ),
           item.custom &&
+            !factoryStage &&
             !item.multiple &&
             answer.choices.length > 0 &&
             Button(h, {
@@ -167,6 +231,23 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
             run.remote.name +
             " · " +
             run.remote.project,
+        ),
+      factoryStage &&
+        !available &&
+        h.small(
+          "The local project runner is unavailable. Check the project’s factory before answering.",
+        ),
+      changed &&
+        h.small(
+          "The project runner changed. Rerunning will use the updated blueprint and runner.",
+        ),
+      available &&
+        !runnerTrusted(project) &&
+        runnerTrust(h, project, locked || !m.online),
+      factoryStage &&
+        index === items.length - 1 &&
+        h.small(
+          "The factory will restart at Intake with your original request and answers. This may incur charges.",
         ),
       mode === "start" &&
         h.small(
@@ -220,7 +301,14 @@ export function questionPanel(h: H, m: Model, run: Run) {
   );
 
   return h.div
-    .key("questions-" + run.id)
-    .class("question-panel scroll")
+    .key(
+      "questions-" +
+        run.id +
+        (sets[0].factoryStage ? "-" + (m.questionPages[sets[0].key] ?? 0) : ""),
+    )
+    .class(
+      "question-panel scroll",
+      !!sets[0].factoryStage && "factory-questions",
+    )
     .children(sets.map((set) => questionCard(h, m, run, set)));
 }

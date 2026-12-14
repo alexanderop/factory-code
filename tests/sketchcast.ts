@@ -1,7 +1,10 @@
+import { Action } from "../shared/contracts.ts";
+import { factoryClient } from "../shared/client.ts";
 import { chromium } from "playwright";
 import { join, resolve } from "node:path";
 import { once } from "node:events";
 import {
+  readdirSync,
   existsSync,
   writeFileSync,
   readFileSync,
@@ -31,10 +34,49 @@ const factory = join(repo, ".github/factory");
 
 mkdirSync(factory, { recursive: true });
 
-for (const part of ["factory.yaml", "workers", "stages"])
-  cpSync(join(root, ".github/factory", part), join(factory, part), {
-    recursive: true,
-  });
+const original = join(root, ".github/factory");
+
+for (const part of readdirSync(original)) {
+  if (part === "node_modules") continue;
+  cpSync(join(original, part), join(factory, part), { recursive: true });
+}
+
+cpSync(
+  join(original, "node_modules/yaml"),
+  join(factory, "node_modules/yaml"),
+  { recursive: true, dereference: true },
+);
+
+cpSync(join(root, ".claude/skills"), join(repo, ".claude/skills"), {
+  recursive: true,
+});
+
+writeFileSync(join(repo, ".gitignore"), ".factory/\nnode_modules/\n.verify/\n");
+
+const cache = readdirSync(join(root, ".factory")).find((key) =>
+  key.startsWith("pstack-"),
+);
+
+assert(cache, "Prepare the pinned skills with line.mjs pstack first.");
+
+// Only the disposable project can use the offline line. It runs the real
+// local entry point and git protocol without a provider, install or network.
+const script = join(factory, "local.mjs");
+
+cpSync(
+  join(import.meta.dirname, "sketchcastQuestions.mjs"),
+  join(factory, "questions-fixture.mjs"),
+);
+
+writeFileSync(
+  script,
+  'import "./questions-fixture.mjs"; process.argv.push("--fake"); process.env.FACTORY_PSTACK=' +
+    JSON.stringify(join(root, ".factory", cache)) +
+    ";\n" +
+    readFileSync(script, "utf8"),
+);
+
+writeFileSync(join(home, "claude"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 
 cpSync(
   join(root, ".github/workflows/factory.yml"),
@@ -69,6 +111,22 @@ git(
   "https://github.com/alexanderop/sketchcast.git",
 );
 
+assert(source.sketchcastRunner);
+
+assert.doesNotMatch(source.source, /playbook/i);
+
+assert.deepEqual(readFactory(repo)?.workers, source.workers);
+
+// Reproduce a direct thread saved before this project had a supported runner.
+const manifest = join(repo, source.path);
+
+writeFileSync(
+  manifest,
+  source.source.replace('schemaVersion: "0.2.0"', 'schemaVersion: "0.1"'),
+);
+
+git(repo, "add", ".");
+
 git(
   repo,
   "-c",
@@ -80,8 +138,6 @@ git(
   "-m",
   "Initial commit",
 );
-
-assert.deepEqual(readFactory(repo), source);
 
 const server = spawn(process.execPath, ["server/main.ts"], {
   env: {
@@ -124,11 +180,76 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Add project", exact: true })
     .click();
+  const pathPanel = page.getByRole("region", { name: "Factory path" });
+
+  const showPanel = async () => {
+    if (
+      (await button("Toggle factory panel").getAttribute("aria-pressed")) ===
+      "false"
+    )
+      await click("Toggle factory panel");
+    await pathPanel.waitFor();
+  };
+
+  const capture = async (name: string) => {
+    if (process.env.TRACE_SCREEN)
+      await page.screenshot({
+        path: join(process.env.TRACE_SCREEN, name + ".png"),
+        animations: "disabled",
+      });
+  };
+
+  const message = page.getByRole("textbox", { name: "Message" });
+  const workflow = page.getByRole("combobox", { name: "Workflow" });
+  const request = "Can we add language support for Brazil, please?";
+  await page.getByText(/This project uses schemaVersion "0.1"/).waitFor();
+  assert.equal(await workflow.inputValue(), "factory");
+  await message.fill(request);
+  await message.press("Enter");
+  await button("Dismiss error").waitFor();
+  assert(!existsSync(join(home, "factory-runs")));
+  await click("Dismiss error");
+  await workflow.selectOption("direct");
+  await message.press("Enter");
+  await click("Start run");
+  await page.getByText("Local direct agent ready", { exact: true }).waitFor();
+  await page.getByText(/Factory unavailable .*schemaVersion "0.1"/).waitFor();
+  writeFileSync(manifest, source.source);
+  await click("Refresh factory");
+  await page.getByText(/sketchcast factory detected/).waitFor();
+  await page.reload();
+  await page.getByText(/sketchcast factory detected/).waitFor();
+  await message.fill("Keep this follow-up");
+  await capture("direct");
+  await click("Copy request to factory draft");
+  await button("Enable project runner").waitFor();
+  assert.equal(await message.innerText(), request);
+  assert.equal(await workflow.inputValue(), "factory");
+  assert(!existsSync(join(home, "factory-runs")));
+  await showPanel();
+  await pathPanel.getByText("Feature", { exact: true }).click();
+  await pathPanel.getByText(/A new capability/).waitFor();
+  assert.deepEqual(
+    await pathPanel
+      .getByRole("button", { name: /^Inspect / })
+      .evaluateAll((nodes) => nodes.map((el) => el.getAttribute("aria-label"))),
+    [
+      "Inspect Intake",
+      "Inspect Plan",
+      "Inspect Build",
+      "Inspect Checks",
+      "Inspect Review",
+      "Inspect Verify",
+    ],
+  );
+  await pathPanel.getByText("Blueprint routes", { exact: true }).waitFor();
+  await capture("blueprint-routes");
+  await pathPanel.getByText("Feature", { exact: true }).click();
   await click("Edit project factory");
   await page
     .getByText(".github/factory/factory.yaml", { exact: true })
     .waitFor();
-  await page.getByText(/Local factory unavailable/).waitFor();
+  await page.getByText(/Local project runner available/).waitFor();
   const choices = page.getByRole("button", { name: /^Follow route/ });
   assert.deepEqual(
     await choices.evaluateAll((nodes) =>
@@ -200,20 +321,153 @@ try {
   await button("Review cloud run").waitFor();
   await click("Run on GitHub Actions");
   await click("Local");
-  const message = page.getByRole("textbox", { name: "Message" });
   assert(await message.isEnabled());
   assert.equal(
     await page.getByRole("combobox", { name: "Workflow" }).inputValue(),
-    "direct",
+    "factory",
   );
-  await message.fill("Try a direct thread");
-  await click("Send request");
-  await page.getByText(/Its network policy/).waitFor();
+  await click("Unsent draft · sketchcast · " + request);
+  await showPanel();
+  await button("View factory workflow").getByText("3 routes").waitFor();
+  await capture("detected");
+  assert.equal(await message.innerText(), request);
+  await message.press("Enter");
+  await page
+    .getByText(/Enable this project’s local factory runner before sending/)
+    .first()
+    .waitFor();
+  assert(!existsSync(join(home, "factory-runs")));
+  await click("Enable project runner");
+  await button("Disable project runner").waitFor();
+  await capture("enabled");
+  await page.setViewportSize({ width: 390, height: 810 });
+  await button("View factory workflow").waitFor();
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  await capture("mobile");
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await message.press("Enter");
   await click("Start run");
-  await page.getByText("Local direct agent ready", { exact: true }).waitFor();
+  const card = page.getByRole("group", { name: "Factory questions" });
+  const answer = card.getByRole("textbox", { name: "Custom answer" });
+  const submit = button("Send answers and rerun");
+  await card.getByText("Intake · Waiting for your input").waitFor();
+  await showPanel();
+  await page.getByText("Needs input · Intake").waitFor();
+  assert.equal(await button("Approve & continue").count(), 0);
+  assert.equal(await button("Narration").getAttribute("aria-pressed"), "false");
+  await button("Narration").getByText("Recommended").waitFor();
+  await capture("questions");
+  await click("Narration");
+  await answer.fill("Also align recordings");
+  const client = factoryClient(new URL(page.url()).origin);
+
+  const project = (await client.state()).projects.find(
+    (p) => p.name === "sketchcast",
+  );
+
+  assert(project);
+  writeFileSync(manifest, source.source + "\n# Updated blueprint\n");
+  await client.act(Action.cases.Refresh.make({ id: project.id }));
+  await page.reload();
+  await card.waitFor();
+  assert.equal(await answer.inputValue(), "Also align recordings");
+  assert.equal(await button("Narration").getAttribute("aria-pressed"), "true");
+  await click("Next question");
+  await click("Choose per video");
+  await answer.fill("Use a Brazilian accent");
+  await click("Next question");
+  assert(await submit.isDisabled());
+  await page.setViewportSize({ width: 390, height: 810 });
+  await click("Not applicable");
+  await capture("questions-mobile");
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await card.getByText(/The project runner changed/).waitFor();
+  assert(await submit.isDisabled());
+  await capture("updated-runner");
+  await click("Enable project runner");
+  assert.equal(readdirSync(join(home, "factory-runs")).length, 1);
+  await submit.click();
+  await card.getByText("Review · Waiting for your input").waitFor();
+  await answer.fill("Keep English as default");
+  await submit.click();
+  const applied = page.getByText(/Applied the .* patch to your worktree/);
+  await applied
+    .first()
+    .waitFor({ timeout: 20000 })
+    .catch(async (error) => {
+      console.error((await page.locator("body").innerText()).slice(-1800));
+      throw error;
+    });
+  await showPanel();
+  assert.equal(await button("Copy request to factory draft").count(), 0);
+
+  const requests = readdirSync(join(home, "factory-runs")).map((run) =>
+    readFileSync(join(home, "factory-runs", run, "request.md"), "utf8"),
+  );
+
+  assert.equal(requests.length, 3);
+  assert(requests.includes(request));
+
+  const answered = requests.find((text) =>
+    text.includes("Keep English as default"),
+  );
+
+  assert(answered);
+  assert(answered.startsWith(request + "\n\n## Answers from the owner"));
+  assert(answered.includes("Narration\nAlso align recordings"));
+  assert(answered.includes("Choose per video\nUse a Brazilian accent"));
+  assert(answered.includes("Not applicable"));
+  await pathPanel.getByText("Bug fix", { exact: true }).waitFor();
+  await pathPanel.getByText("Standard", { exact: true }).waitFor();
+  assert.equal(
+    await pathPanel
+      .getByRole("button", { name: "Inspect Build", exact: true })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await pathPanel
+      .getByRole("button", { name: "Inspect Plan", exact: true })
+      .count(),
+    0,
+  );
+  await pathPanel
+    .getByRole("button", { name: "Inspect Apply patch", exact: true })
+    .waitFor();
+  await page.getByText("Patch applied locally", { exact: true }).waitFor();
+  await page.getByText("Blueprint route · Bug fix", { exact: true }).waitFor();
+  await capture("finished");
+
+  const receipt = page
+    .locator("summary")
+    .filter({ hasText: "Review" })
+    .filter({ hasText: "Reviewer" });
+
+  await receipt.click();
+  await page.getByText(/Review complete ·/).waitFor();
+  await receipt.click();
+  await page.reload();
+  await showPanel();
+  await pathPanel.getByText("Bug fix", { exact: true }).waitFor();
+  assert(!existsSync(join(repo, "factory-fake.txt")));
+  await message.fill("Refine the change");
+  await message.press("Enter");
+  await click("Start run");
+  await applied.nth(1).waitFor({ timeout: 20000 });
+  console.log("Sketchcast project runner applied both offline patches.");
   await page.keyboard.press("Control+n");
   await button("Run on Local").waitFor();
-  await message.fill("Try a direct thread");
+  await button("Disable project runner").waitFor();
+  await click("Disable project runner");
+  await button("Enable project runner").waitFor();
+  await message.fill("Try a cloud run");
 
   if (process.env.TRACE_SCREEN)
     await page.screenshot({
@@ -223,7 +477,7 @@ try {
   await click("Run on Local");
   await click("GitHub Actions");
   await button("Review cloud run").waitFor();
-  assert.equal(await message.innerText(), "Try a direct thread");
+  assert.equal(await message.innerText(), "Try a cloud run");
   const prompt = "Fix the timeline\nPreserve the playhead.";
   await message.fill(prompt);
 
@@ -282,7 +536,7 @@ try {
   console.log(
     "Sketchcast preview passed across " +
       source.steps.length +
-      " stages, intake priorities, all playbooks, rework, escalation, blocked and ship.",
+      " stages, intake priorities, all blueprint routes, rework, escalation, blocked and ship.",
   );
 } finally {
   await browser.close();

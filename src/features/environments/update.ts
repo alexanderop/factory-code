@@ -2,7 +2,7 @@ import { initialContext } from "../context/state.ts";
 import { Workspace } from "../../app/definition.ts";
 import { projectOf, environmentOf, modeFor } from "../../app/model.ts";
 import {
-  localFactoryReady,
+  hasProjectFactory,
   projectFactory,
 } from "../../../shared/contracts.ts";
 
@@ -17,7 +17,7 @@ export const environmentUpdates = {
 
     const factory =
       id === "local"
-        ? localFactoryReady(p)
+        ? hasProjectFactory(p)
         : !!projectFactory(p) && (caps?.factoryReady ?? true);
 
     return {

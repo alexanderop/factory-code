@@ -837,7 +837,7 @@ export function dialog(h: H, m: Model) {
           usesDirect(m) &&
             p.factory &&
             h.p(
-              "This runs outside the factory. Its network policy, secrets, playbooks and approval gates will not apply.",
+              "This runs outside the factory. Its network policy, secrets, blueprint routes and approval gates will not apply.",
             ),
           provider === "factory" &&
             f?.workers.map((w) =>

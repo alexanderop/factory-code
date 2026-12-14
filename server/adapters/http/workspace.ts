@@ -29,6 +29,8 @@ import {
   workspaceDocument,
   remoteDocument,
 } from "./documents.ts";
+import { IssueRequest, type IssueSnapshot } from "../../../shared/issues.ts";
+import { readIssue } from "../issues.ts";
 import { reconcilePulls } from "../../features/runs/linkedPulls.ts";
 import { pullRequest } from "../pulls.ts";
 import { PullRequest, type PullReply } from "../../../shared/pulls.ts";
@@ -150,6 +152,8 @@ export function listener(
       | typeof Reply.Type
       | BrowserReply
       | ContextResult
+      | IssueSnapshot
+      | null
       | PullReply
       | Discovery
       | readonly ListeningServer[]
@@ -299,6 +303,7 @@ export function listener(
             "/api/project-folders",
             "/api/project-actions",
             "/api/document",
+            "/api/issue",
             "/api/pulls",
             "/api/context",
             "/api/action",
@@ -429,6 +434,12 @@ export function listener(
             }
 
             return workspaceDocument(run, request, res);
+          }
+
+          if (url === "/api/issue") {
+            const request = Schema.decodeUnknownSync(IssueRequest)(data);
+
+            return send(res, await readIssue(store, request));
           }
 
           if (url === "/api/pulls") {

@@ -1,6 +1,7 @@
-import { WorkspaceOffer, type Detail } from "../../../shared/activity.ts";
+import { WorkspaceOffer } from "../../../shared/activity.ts";
 import { QuestionItem } from "../../../shared/questions.ts";
-import type { Ask } from "../../ports.ts";
+import type { Agent, Ask } from "../../ports.ts";
+import { AgentIssue, parseIssue } from "../../../shared/issues.ts";
 import { AgentPull } from "../../../shared/pulls.ts";
 import { validPull, pullUrl } from "../../../shared/linkedPulls.ts";
 import type { Source } from "../../domain/handoff.ts";
@@ -32,19 +33,14 @@ const decode = Schema.decodeUnknownSync(
     Schema.Struct({ questions: Schema.Array(QuestionItem) }),
     Schema.Struct({ offer: WorkspaceOffer }),
     Schema.Struct({ pull: AgentPull }),
+    Schema.Struct({ issue: AgentIssue }),
   ]),
 );
 
 // One inbox per provider invocation. Only complete, validated cards become events.
 export function attachments(
   cwd: string,
-  progress: (
-    text: string,
-    card?: HtmlCard,
-    proposal?: Proposal,
-    pull?: AgentPull,
-    detail?: Detail,
-  ) => void,
+  progress: Parameters<Agent>[4],
   target: string,
   scope: DesignScope,
   browser?: Grant,
@@ -113,6 +109,18 @@ export function attachments(
           );
         } else if ("questions" in value) {
           ask?.(value.questions);
+        } else if ("issue" in value) {
+          const ref = parseIssue(value.issue.url);
+
+          if (!ref) throw Error("Invalid issue URL");
+          progress(
+            "Agent linked " + ref.url,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            value.issue,
+          );
         } else if ("pull" in value) {
           if (!validPull(value.pull)) throw Error("Invalid PR link");
           progress(
@@ -161,6 +169,7 @@ export function attachments(
       "mcp__factory_code__add_project",
       "mcp__factory_code__request_worktree",
       "mcp__factory_code__group_thread",
+      "mcp__factory_code__link_issue",
       "mcp__factory_code__link_pull_request",
       "mcp__factory_code__watch_pull_request",
       "mcp__factory_code__unwatch_pull_request",

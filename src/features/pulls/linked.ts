@@ -1,3 +1,6 @@
+import { issueChange } from "../issues/view.ts";
+import { issueKey } from "../../components/IssueKey.ts";
+import { parseIssue, issueLabel } from "../../../shared/issues.ts";
 import { watchControls } from "./watch.ts";
 import { Action } from "../../../shared/contracts.ts";
 import {
@@ -9,7 +12,7 @@ import {
   pullUrl,
 } from "../../../shared/linkedPulls.ts";
 import type { PullRef } from "../../../shared/pulls.ts";
-import { projectOf, selected, send, type Model } from "../../app/model.ts";
+import { Msg, projectOf, selected, send, type Model } from "../../app/model.ts";
 import { type H, TextInput, focus } from "../../app/ui.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import { pullLink } from "../git/publish.ts";
@@ -46,31 +49,80 @@ export function linkedItems(h: H, m: Model) {
   const linked = linkedPulls(run);
   const repo = projectOf(m)?.githubRepo;
   const candidate = parsePull(m.query, repo);
+  const issue = parseIssue(m.query);
+  const issues = run.issueLinks?.items ?? [];
+  const already = issues.some((i) => i.url === issue?.url);
+  const disabled = m.busy || !m.online;
 
   return h.div.class("linked-items").children(
     h.p
       .class("muted")
       .children(
-        "Add GitHub PRs to " +
+        "Add Jira, GitHub or Linear issues and GitHub PRs to " +
           run.title +
-          ". The first link is used for sharing. Linking keeps your current checkout and push destination.",
+          ". The first issue appears in the header. The first PR is used for sharing.",
       ),
-    h.div
-      .class("line")
-      .children(
-        TextInput(
-          h,
-          "query",
-          "Pull request link",
-          m.query,
-          repo ? "PR URL, owner/repo#123 or #123" : "PR URL or owner/repo#123",
-        ).onMount(focus({})),
-        candidate && togglePull(h, m, candidate),
-      ),
+    h.div.class("line").children(
+      TextInput(
+        h,
+        "query",
+        "Issue or pull request link",
+        m.query,
+        repo
+          ? "Issue URL, PR URL or #123 for a PR"
+          : "Issue URL, PR URL or owner/repo#123",
+      ).onMount(focus({})),
+      candidate && togglePull(h, m, candidate),
+      issue &&
+        Button(h, {
+          label: already ? "Already linked" : "Link issue",
+          disabled: disabled || already,
+          onClick: issueChange(run.id, issue.url, "link"),
+        }),
+    ),
     !!m.query.trim() &&
-      (candidate
-        ? h.small.class("truncate").children(pullUrl(candidate))
-        : h.small("Enter a GitHub pull request URL or owner/repo#123.")),
+      (issue
+        ? h.small(issue.tracker + " · " + issueLabel(issue))
+        : candidate
+          ? h.small.class("truncate").children(pullUrl(candidate))
+          : h.small(
+              "Paste a Jira Cloud, Linear or GitHub issue URL, or a GitHub PR reference.",
+            )),
+    issues.length > 0 && h.h4("Issues"),
+    issues.map((item, index) =>
+      h.div
+        .key(item.url)
+        .class("pr-card")
+        .children(
+          h.button
+            .class("issue-row")
+            .attr("aria-label", "View issue " + issueLabel(item))
+            .on("click", Msg.ShowIssue({ url: item.url }))
+            .children(
+              issueKey(h, item),
+              h.span.class("truncate").children(item.title || item.scope),
+              index === 0 && h.small("Primary"),
+            ),
+          h.div.class("line").children(
+            index > 0 &&
+              Button(h, {
+                label: "Make primary",
+                accessibleLabel: "Make primary · " + issueLabel(item),
+                variant: "plain",
+                disabled,
+                onClick: issueChange(run.id, item.url, "primary"),
+              }),
+            Button(h, {
+              label: "Unlink issue",
+              accessibleLabel: "Unlink issue · " + issueLabel(item),
+              variant: "plain",
+              disabled,
+              onClick: issueChange(run.id, item.url, "unlink"),
+            }),
+          ),
+        ),
+    ),
+    linked.length > 0 && h.h4("Pull requests"),
     !linked.length && h.p("No linked pull requests."),
     linked.map((p, i) =>
       h.div

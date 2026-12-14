@@ -38,6 +38,7 @@ import { SideChat } from "./sideChats.ts";
 import { ThreadGoal } from "./goals.ts";
 import { Merge, Origin, branchRequest } from "./forks.ts";
 import { MoveTarget } from "./relocation.ts";
+import { IssueLinks } from "./issues.ts";
 import { Schema as S } from "effect";
 
 export const Provider = S.Literals([
@@ -531,6 +532,7 @@ export const Run = S.Struct({
   sidebarVersion: S.optionalKey(S.String),
   triage: S.optionalKey(Triage),
   watches: S.optionalKey(S.Array(Watch)),
+  issueLinks: S.optionalKey(IssueLinks),
   pullLinks: S.optionalKey(PullLinks),
   checkoutPull: S.optionalKey(PullCheckout),
   pullActionRevision: S.optionalKey(S.Int),
@@ -795,6 +797,11 @@ export const Action = S.TaggedUnion({
   },
   Stop: { id: S.String, turn: S.optionalKey(S.Int) },
   WatchPull: WatchRequest,
+  ChangeIssue: {
+    id: S.String,
+    url: S.String.check(S.isMaxLength(2048)),
+    operation: S.Literals(["link", "unlink", "primary"]),
+  },
   LinkPull: { id: S.String, pull: PullRef, link: S.Boolean },
   Organize: { id: S.String, organization: Organization },
   Archive: { id: S.String, value: S.Boolean },

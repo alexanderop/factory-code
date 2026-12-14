@@ -20,6 +20,8 @@ import {
   tabs,
 } from "../features/usage/state.ts";
 import { announcement, closedFind } from "../features/activity/state.ts";
+import { issueUpdates } from "../features/issues/update.ts";
+import { closedIssue } from "../features/issues/state.ts";
 import { sideUpdates, deleted } from "../features/sideChats/update.ts";
 import { draftUpdates } from "../features/drafts/update.ts";
 import {
@@ -107,6 +109,7 @@ export const update = Workspace.update({
     $.evolve({ copiedText: key, ...(error ? { error } : undefined) }),
   ...draftUpdates,
   ...sideUpdates,
+  ...issueUpdates,
   ...contextUpdates,
   ...pullUpdates,
   ...questionUpdates,
@@ -567,36 +570,43 @@ export const update = Workspace.update({
           $.model.activityFind.open &&
           $.model.section === "Activity"
         ? $.evolve({ activityFind: closedFind })
-        : $.model.modal === "Context"
-          ? $.evolve({
-              modal: $.model.context.returnModal,
-              context: initialContext,
-            })
-          : $.model.viewing
+        : !$.model.modal &&
+            $.model.issue.open &&
+            !$.model.preview.open &&
+            !$.model.sideId &&
+            $.model.section === "Activity" &&
+            selected($.model)?.issueLinks?.items.length
+          ? $.evolve({ issue: closedIssue })
+          : $.model.modal === "Context"
             ? $.evolve({
-                viewing: null,
-                fileContent: null,
-                modal:
-                  $.model.queueItem && $.model.modal === "Queue attachment"
-                    ? "Edit queued message"
-                    : "",
+                modal: $.model.context.returnModal,
+                context: initialContext,
               })
-            : $.model.recording
-              ? $.evolve({ recording: "", error: "" })
-              : $.evolve({
-                  modal: "",
-                  marked: [],
-                  heading: "",
-                  anchor: "",
-                  incoming: "",
-                  linkText: "",
-                  cloudPlan: null,
-                  remotePlan: null,
-                  error: "",
-                  detail: "",
-                  query: "",
-                  expanded: "",
-                }),
+            : $.model.viewing
+              ? $.evolve({
+                  viewing: null,
+                  fileContent: null,
+                  modal:
+                    $.model.queueItem && $.model.modal === "Queue attachment"
+                      ? "Edit queued message"
+                      : "",
+                })
+              : $.model.recording
+                ? $.evolve({ recording: "", error: "" })
+                : $.evolve({
+                    modal: "",
+                    marked: [],
+                    heading: "",
+                    anchor: "",
+                    incoming: "",
+                    linkText: "",
+                    cloudPlan: null,
+                    remotePlan: null,
+                    error: "",
+                    detail: "",
+                    query: "",
+                    expanded: "",
+                  }),
   QuickGit: ($, { branches }) => {
     const m = $.model;
     const run = selected(m);
@@ -841,9 +851,12 @@ export const update = Workspace.update({
           shellLarge: !$.model.shellLarge,
           shellFocus: $.model.shellFocus + 1,
         })
-      : key === "panel" && $.model.preview.open
+      : key === "panel" &&
+          ($.model.preview.open ||
+            ($.model.issue.open && selected($.model)?.issueLinks?.items.length))
         ? $.evolve({
             panel: true,
+            issue: closedIssue,
             preview: { ...$.model.preview, open: false, recording: false },
           })
         : key === "panel"

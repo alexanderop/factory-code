@@ -47,10 +47,10 @@ export function recordTools(
   const packets = new Map<string, unknown[]>();
   const started = new Map<string, typeof previous>();
 
-  return (line, card, proposal, pull, detail) => {
+  return (line, card, proposal, pull, detail, issue) => {
     const tool = detail?.tool;
 
-    if (!tool) return progress(line, card, proposal, pull, detail);
+    if (!tool) return progress(line, card, proposal, pull, detail, issue);
     const packet = toolPackets.get(tool);
     const events = packets.get(tool.id) ?? [];
 

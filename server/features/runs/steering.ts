@@ -7,6 +7,7 @@ import {
 import { expandReviews } from "../../../shared/context.ts";
 import { steerable } from "../../../shared/steering.ts";
 import type { Steer, Store, ProjectFiles } from "../../ports.ts";
+import { detectIssues } from "./linkedIssues.ts";
 import { append, entry } from "./events.ts";
 import { pauseQueue, requestText } from "./queue.ts";
 
@@ -129,7 +130,7 @@ export function steeringService(store: Pick<Store, "get" | "save">) {
         : latest;
 
       store.save(
-        append(answered, record, {
+        append(detectIssues(answered, record.text), record, {
           queue: {
             items,
             paused: queue.paused && !!items.length,

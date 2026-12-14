@@ -104,7 +104,12 @@ export function sidebarSearch(h: H, m: Model, matches: readonly Run[]) {
                     h.span.class("truncate").children(run.title),
                     h.small
                       .class("truncate")
-                      .children(project, run.branch && " · " + run.branch),
+                      .children(
+                        run.issueLinks?.items[0] &&
+                          run.issueLinks.items[0].key + " · ",
+                        project,
+                        run.branch && " · " + run.branch,
+                      ),
                   ),
                 active === index &&
                   h.span

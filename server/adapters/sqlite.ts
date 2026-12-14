@@ -1,3 +1,5 @@
+import { IssueSnapshot } from "../../shared/issues.ts";
+import type { SnapshotWrite } from "../features/runs/linkedIssues.ts";
 import { PermissionMode } from "../../shared/permissions.ts";
 import { Catalog } from "../../shared/projectActions.ts";
 import { scratchProject } from "./projects/scratch.ts";
@@ -62,6 +64,7 @@ export function openStore(home: string, providers: readonly string[]) {
  PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, path TEXT UNIQUE, doc TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, updated INTEGER, doc TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS issue_snapshots(run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, url TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY(run,url));
  CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, position INTEGER, doc TEXT NOT NULL, UNIQUE(run,position));
  CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, doc TEXT NOT NULL);
  PRAGMA user_version=2;`);
@@ -260,8 +263,18 @@ export function openStore(home: string, providers: readonly string[]) {
     return hydrate(row);
   }
 
-  function save(run: Run) {
-    saveAll([run]);
+  function issueSnapshot(id: string, url: string) {
+    const row = db
+      .prepare("SELECT doc FROM issue_snapshots WHERE run=? AND url=?")
+      .get(id, url);
+
+    return row
+      ? Schema.decodeSync(Schema.fromJsonString(IssueSnapshot))(String(row.doc))
+      : null;
+  }
+
+  function save(run: Run, issue?: SnapshotWrite) {
+    saveAll([run], undefined, undefined, issue);
   }
 
   const prior = db.prepare(
@@ -279,7 +292,12 @@ export function openStore(home: string, providers: readonly string[]) {
   const attention = Schema.decodeSync(Schema.fromJsonString(Attention));
   const triage = Schema.decodeSync(Schema.fromJsonString(Triage));
 
-  function saveAll(runs: readonly Run[], project?: Project, rewind?: Run) {
+  function saveAll(
+    runs: readonly Run[],
+    project?: Project,
+    rewind?: Run,
+    issue?: SnapshotWrite,
+  ) {
     if (!runs.length && !project) return;
     db.exec("BEGIN IMMEDIATE");
 
@@ -342,6 +360,16 @@ export function openStore(home: string, providers: readonly string[]) {
           run.updated,
           JSON.stringify(returned ? { ...doc, sidebarPosition: null } : doc),
         );
+
+        if (issue)
+          db.prepare(
+            "INSERT OR REPLACE INTO issue_snapshots VALUES (?,?,?)",
+          ).run(run.id, issue.url, JSON.stringify(issue.snapshot));
+
+        if (run.issueLinks?.dismissed.length)
+          db.prepare(
+            "DELETE FROM issue_snapshots WHERE run=? AND url IN (SELECT value FROM json_each(?))",
+          ).run(run.id, JSON.stringify(run.issueLinks.dismissed));
 
         for (let i = count; i < entries.length; i++)
           append.run(run.id, i, JSON.stringify(entries[i]));
@@ -464,6 +492,7 @@ export function openStore(home: string, providers: readonly string[]) {
     state,
     get,
     save,
+    issueSnapshot,
     saveAll,
     rewind: (before: Run, after: Run) => saveAll([after], undefined, before),
     put,

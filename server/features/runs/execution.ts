@@ -15,6 +15,8 @@ import { canWatch, watching } from "../../../shared/watches.ts";
 import { forget } from "./watch.ts";
 import type { AgentPull } from "../../../shared/pulls.ts";
 import { pullKey, hasPull } from "../../../shared/linkedPulls.ts";
+import { parseIssue } from "../../../shared/issues.ts";
+import { changeIssue, captureIssue } from "./linkedIssues.ts";
 import { linkPull } from "./linkedPulls.ts";
 import { capture } from "./checkpoints.ts";
 import { transcripts } from "./context.ts";
@@ -250,8 +252,37 @@ export function execution(
           worker,
           task,
           signal,
-          (line, card, proposal, pull, detail) => {
+          (line, card, proposal, pull, detail, issue) => {
             if (!reporting || signal.aborted) return;
+
+            if (issue && !summarizing) {
+              const current = store.get(id);
+              const ref = parseIssue(issue.url);
+
+              if (
+                !ref ||
+                current.status !== "running" ||
+                current.issueLinks?.dismissed.includes(ref.url)
+              )
+                return;
+              const next = changeIssue(current, ref.url, "agent");
+
+              const linked = next.issueLinks?.items.some(
+                (i) => i.url === ref.url,
+              );
+
+              if (!linked) return;
+
+              if (issue.snapshot) {
+                run = captureIssue(next, ref, issue.snapshot, "agent");
+                store.save(run, { url: ref.url, snapshot: issue.snapshot });
+              } else if (next !== current) {
+                run = next;
+                store.save(run);
+              }
+
+              return;
+            }
 
             if (detail?.nativeTurn) {
               const current = store.get(id);

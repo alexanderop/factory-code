@@ -22,6 +22,7 @@ import {
   promptLimit,
 } from "../../../shared/contracts.ts";
 import type { Attachments } from "../../../shared/uploads.ts";
+import { detectIssues } from "./linkedIssues.ts";
 import { append, entry } from "./events.ts";
 
 type Turn = Pick<
@@ -126,7 +127,7 @@ export function followUp(
   const next = merged ? { ...previous, pendingMerge: null } : previous;
 
   const request = append(
-    source === "watch" ? next : resumeThread(next),
+    source === "watch" ? next : detectIssues(resumeThread(next), message.text),
     compact
       ? { ...message, compactRequest: true }
       : merged

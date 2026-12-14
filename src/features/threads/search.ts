@@ -1,3 +1,4 @@
+import { issueLabel } from "../../../shared/issues.ts";
 import { matchRank } from "../../../shared/projectPicker.ts";
 import { workspaces } from "../../../shared/contracts.ts";
 import { linkedPulls, pullKey, pullUrl } from "../../../shared/linkedPulls.ts";
@@ -32,6 +33,13 @@ export function matchThreads(
       run.title,
       run.branch,
       projects.get(run.project) ?? "",
+      ...(run.issueLinks?.items ?? []).flatMap((i) => [
+        i.key,
+        issueLabel(i),
+        i.title ?? "",
+        i.tracker,
+        i.url,
+      ]),
       ...linkedPulls(run).flatMap((p) => [
         pullKey(p),
         pullUrl(p),

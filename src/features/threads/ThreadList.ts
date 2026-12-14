@@ -145,6 +145,8 @@ export function ThreadList(
       props: {
         id: r.id,
         title: r.title,
+        issue: r.issueLinks?.items[0] ?? null,
+        related: Math.max(0, (r.issueLinks?.items.length ?? 0) - 1),
         updated: r.updated,
         unread: unread(r),
         selected: r.id === m.thread,

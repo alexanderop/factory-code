@@ -1,3 +1,5 @@
+import { LinkedIssue } from "../../shared/issues.ts";
+import { issueKey } from "./IssueKey.ts";
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Schema } from "effect";
@@ -52,6 +54,8 @@ export const ThreadItem = Html.component({
   props: Schema.Struct({
     id: Schema.String,
     title: Schema.String,
+    issue: Schema.NullOr(LinkedIssue),
+    related: Schema.Int,
     updated: Schema.Number,
     project: Schema.String,
     dropCount: Schema.Int,
@@ -160,6 +164,7 @@ export const ThreadItem = Html.component({
             title,
           ),
         h.span.class(meta, "thread-location").children(
+          h.props.issue && issueKey(h, h.props.issue, h.props.related),
           Icon(h, locationIcon, 13),
           h.span
             .class("tw:truncate")

@@ -20,7 +20,7 @@ Jump to [remaining work by priority](#remaining-work-by-priority), [implemented 
 
 The remaining roadmap starts at P4. Priorities reflect how often a feature helps with coding and which other features depend on it. Each checkbox can cover several related capabilities.
 
-[P1 · 0 remaining](#p1-core-coding-workflows) | [P2 · 0 remaining](#p2-daily-development-and-review) | [P3 · 0 remaining](#p3-connected-workspaces-and-integrations) | [P4 · 12 items](#p4-mobile-media-and-customization)
+[P1 · 0 remaining](#p1-core-coding-workflows) | [P2 · 0 remaining](#p2-daily-development-and-review) | [P3 · 0 remaining](#p3-connected-workspaces-and-integrations) | [P4 · 11 items](#p4-mobile-media-and-customization)
 
 When a feature works, move it to [Implemented features](#implemented-features) and link its test under [Verification](#verification). Leave any unfinished scope here.
 
@@ -46,7 +46,6 @@ Expand device and file support, then fill in the remaining preferences and speci
 - [ ] Support mobile touch selection.
 - [ ] Support mobile transfers, native video input, additional preview controls and provider-specific limits.
 - [ ] Add Office document, ebook and disk image previews and cross-platform HEIC conversion.
-- [ ] Render Mermaid diagrams and embedded media, and highlight words during read-aloud playback.
 
 **Personalization and migration**
 
@@ -161,6 +160,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 
 #### Markdown editor and agent responses
 
+- [x] [Render Mermaid diagrams and media](../README.md#diagrams-and-media) in completed replies, side chats and Markdown previews. Expand and export diagrams, load external media on request and [read a reply or selection aloud](../README.md#read-a-reply-aloud) with word highlighting or a sentence fallback.
 - [x] Edit Markdown with formatting, lists, task boxes, quotes, headings, rules, fenced code, selection wrapping, per-draft undo and a plain-text option.
 - [x] Stream Claude and opt-in Codex replies, follow paired previews, reconnect during a running stage and identify incomplete replies.
 - [x] Render replies and side chats with Markdown, highlighted code, optional math, footnotes, tables, CSV or TSV export, citations and web or local file links.
@@ -313,6 +313,7 @@ The [testing guide](testing.md) maps local commands to the CI jobs. Tests run wi
 - [Archive tests](../tests/archive.test.ts) exercise archive types, path filtering, workspace access, encrypted members, links, corrupt input and size limits. The [archive journey](../tests/archive.ts) covers file browsing, keyboard navigation, search, copy, downloads, SVG isolation, joined gzip streams, recovery and password entry at desktop and phone widths. [Electron](../tests/desktop.ts) opens a password-protected ZIP entry and an SVG.
 - [PDF tests](../tests/pdf.test.ts) cover workspace access, rendering limits, zoom coordinates and literal search. The [browser journey](../tests/pdf.ts) checks page rendering, fit, zoom, rotated and split matches, original downloads, recovery from corrupt files, encrypted attachments and cleanup. [Electron](../tests/desktop.ts) opens and searches a local PDF attachment.
 - [File preview tests](../tests/viewer.test.ts) exercise delimited data, JSON fidelity and line links. The [viewer journey](../tests/viewer.ts) runs in the Markdown journey and checks HTML isolation, formatting, copy, search, responsive layouts, review chips and editor undo after a local fixture follow-up. Electron checks static HTML isolation and bridge access.
+- [Rich reply checks](../tests/richReplies.ts) in the Markdown journey cover diagram fallback and downloads, media decoding, external request consent and simulated speech events across formatted text.
 - [Markdown tests](../tests/markdown.test.ts) exercise formulas, spreadsheet exports, parser limits and path checks. The [Markdown journey](../tests/markdown.ts) covers rendering, copy, search, editor undo, local file navigation, network isolation and attachments. [Desktop checks](../tests/desktop.ts) intercept external link launches.
 - [Editing tests](../tests/composer-editing.test.ts) exercise Markdown commands. The [browser checks](../tests/rich-composer.ts) run in the composer journey and verify marker visibility, selection wrapping, list and code editing, and the saved plain text preference. The journey also tests undo across threads, queue editing and exact Markdown delivery to a local CLI fixture.
 - [Upload tests](../tests/uploads.test.ts) exercise file size and count limits, expiry, symlinks and metadata validation. The composer journey checks pick, composer and sidebar drops, paste, draft reload, previews, download bytes, queue edits and the Codex image path. The workspace journey checks Claude file access arguments. The desktop test uses a stubbed native folder dialog.

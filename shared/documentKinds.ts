@@ -1,3 +1,5 @@
+import { mediaKind } from "./media.ts";
+
 export const documentLimit = 64 * 1024 * 1024;
 export const entryLimit = 10 * 1024 * 1024;
 export const archiveEntries = 2048;
@@ -13,12 +15,8 @@ export function documentKind(path: string) {
 
   if (/\.tar$/i.test(path)) return "tar";
 
-  if (
-    /\.(png|jpe?g|gif|webp|avif|bmp|ico|mp3|wav|ogg|flac|m4a|mp4|webm|mov|ogv)$/i.test(
-      path,
-    )
-  )
-    return "media";
+  // Keep SVG editable as source in the file browser.
+  if (mediaKind(path) && !/\.svg$/i.test(path)) return "media";
 
   return null;
 }

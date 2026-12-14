@@ -136,9 +136,9 @@ function worktreeIndex(cwd: string, folder: boolean) {
 }
 
 export function openDocument(cwd: string, path: string, folder = false) {
-  const kind = documentKind(path);
+  const kind = /\.svg$/i.test(path) ? "media" : documentKind(path);
 
-  if (!kind) throw Error("Choose a PDF, archive or SQLite file.");
+  if (!kind) throw Error("Choose a PDF, media file, archive or SQLite file.");
   const { paths, root } = worktreeIndex(cwd, folder);
 
   if (!paths.includes(path)) throw Error("Choose a file in this workspace.");

@@ -410,7 +410,28 @@ Agent replies and side chats render Markdown. **Show source** reveals the origin
 - **Copy code** copies a block without the surrounding fence. Recognized languages use your theme’s syntax colors. **Copy TSV** and **Download CSV** export a table as plain cells. Exports prefix potential spreadsheet formulas with an apostrophe.
 - Enable **Settings → Appearance → Render math** on this device for `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and fenced `math` blocks. Invalid formulas stay readable as source. Code examples and sent requests stay literal.
 - Open a Markdown attachment to switch between preview and source. In **Browse files**, choose **Preview Markdown** to read the current draft. **Edit source** returns to the editor with undo history intact. Previewing a draft leaves the file on disk unchanged.
-- Local links in replies resolve from the checkout root. Links in workspace previews resolve from the file’s folder. The server checks that the target belongs to the workspace and can be opened as text, a PDF, a SQLite database or a supported archive. Web links open on click. Markdown displays raw HTML as text and shows image descriptions without fetching the images.
+- Local links in replies resolve from the checkout root. Links in workspace previews resolve from the file’s folder. The server checks that the target belongs to the workspace and can be opened as text, a PDF, media, a SQLite database or a supported archive. Web links open on click. Markdown displays raw HTML as text.
+
+#### Diagrams and media
+
+Use a fenced `mermaid` block in a reply or Markdown file. For example, try this in a workspace document and choose **Preview Markdown**.
+
+```mermaid
+flowchart LR
+  A[Request] --> B[Review] --> C[Ship]
+```
+
+Choose **Source** to inspect the diagram, **Copy Mermaid** to reuse it, or **Expand** to zoom and pan. Save a diagram as SVG or PNG. Diagrams follow light and dark mode. Invalid diagrams, configuration directives, external resources and blocks over 32,000 characters fall back to source. Streaming responses wait for the final reply before rendering diagrams and media.
+
+Use Markdown image syntax for workspace images, GIFs, audio and video, for example `![Preview](./output.svg)`, `![Narration](./speech.wav)` or `![Demo](./clip.webm)`. Choose **Expand** for a larger picture. **Pause animation** shows a still frame of a GIF. SVG previews use the image decoder and can be saved as PNG. Audio and video wait for **Load** before downloading. Workspace previews keep the 64 MiB limit and require a file visible in the checkout. Playback depends on the codecs on this device.
+
+An external HTTPS embed shows its host first. Choosing **Load** contacts that host in a sandboxed frame without sending the referring page. Only load hosts you trust. Plain HTTP embeds stay as descriptions.
+
+#### Read a reply aloud
+
+Choose the speaker button on a completed reply or side chat. To read just a passage, select it first. Use **Pause**, **Resume**, **Stop** and **Follow** to control playback and scrolling. You can choose a local voice or change speed from 0.5× to 2×. Changing either restarts the current passage. Settings last until reload.
+
+Read-aloud skips fenced code, diagrams and media controls. It highlights each word when the voice reports word positions. Otherwise it highlights the current sentence or part of a long sentence. Speech and highlighting depend on browser and system support. Starting a new reading or switching to source stops playback.
 
 ### Inspect a file or attachment
 

@@ -231,3 +231,151 @@
   max-width: 780px;
   margin: auto;
 }
+
+.md-media {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-block: 0.7em;
+  background: var(--card);
+}
+.md-media:has(iframe),
+.md-media:has(video) {
+  width: 100%;
+}
+.md-media > .plain,
+.md-media small,
+.md-diagram small {
+  display: block;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+  font: 12px/1.5 var(--chat-font);
+  color: var(--dim);
+}
+.md-media > .plain:hover {
+  color: var(--text);
+  background: var(--line);
+}
+.md-media :is(img, video, audio, iframe),
+.md-diagram img {
+  display: block;
+  max-width: 100%;
+  max-height: min(60vh, 520px);
+  margin: auto;
+  border: 0;
+}
+.md-media audio {
+  width: min(360px, 100%);
+}
+.md-media iframe {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+}
+.md-media .external-audio {
+  height: 60px;
+}
+.md-media img,
+.md-diagram img {
+  cursor: zoom-in;
+}
+.md-diagram img {
+  padding: 14px;
+}
+.md-diagram [hidden] {
+  display: none;
+}
+.md-diagram {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.md-diagram > div:not(.md-bar) {
+  display: contents;
+}
+.md-diagram .md-bar {
+  border: 0;
+}
+.md-diagram > .md-bar {
+  flex: auto;
+}
+.md-diagram :is(small, pre) {
+  width: 100%;
+}
+.md-diagram img {
+  width: 100%;
+  border-top: 1px solid var(--line);
+  object-fit: contain;
+}
+.md-diagram .md-bar:has(+ img) {
+  margin-left: auto;
+}
+.picture-dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+}
+.picture-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.picture-dialog .md-bar {
+  padding: 10px 16px;
+  overflow-wrap: anywhere;
+}
+.picture-scroll {
+  flex: 1;
+  cursor: grab;
+  display: flex;
+}
+.picture-scroll:active {
+  cursor: grabbing;
+}
+.picture-scroll img {
+  margin: auto;
+  flex: none;
+  max-width: none;
+  align-self: flex-start;
+}
+.read-panel:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  background: var(--card);
+  border-radius: 10px;
+  margin-block: 8px;
+  font: 12px/1.5 var(--chat-font);
+}
+.read-panel select {
+  padding: 4px;
+  max-width: min(160px, 100%);
+  text-overflow: ellipsis;
+}
+.read-panel progress {
+  height: 5px;
+  flex: 1;
+  min-width: 55px;
+  accent-color: var(--blue);
+}
+.read-panel [aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--line);
+}
+::highlight(reading) {
+  color: var(--text);
+  background-color: color-mix(in srgb, var(--blue) 38%, transparent);
+}

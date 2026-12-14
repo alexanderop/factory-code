@@ -18,7 +18,12 @@ import type { RunnerTransfers } from "../../../shared/uploads.ts";
 import { discover } from "../agents/discovery.ts";
 import { DiscoveryRequest, type Discovery } from "../../../shared/models.ts";
 import { WorkspaceDocument } from "../../../shared/documents.ts";
-import { pdfResource, workspaceDocument, remoteDocument } from "./documents.ts";
+import {
+  externalMediaFrame,
+  pdfResource,
+  workspaceDocument,
+  remoteDocument,
+} from "./documents.ts";
 import { reconcilePulls } from "../../features/runs/linkedPulls.ts";
 import { pullRequest } from "../pulls.ts";
 import { PullRequest, type PullReply } from "../../../shared/pulls.ts";
@@ -157,6 +162,14 @@ export function listener(
       const url = req.url ?? "/";
 
       try {
+        if (
+          req.method === "GET" &&
+          url.startsWith("/api/external-media?") &&
+          req.headers["sec-fetch-dest"] === "iframe" &&
+          req.headers["sec-fetch-site"] === "same-origin"
+        )
+          return externalMediaFrame(url, res);
+
         if (req.method === "GET" && pdfResource(url, res)) return;
 
         if (url === "/api/uploads" || url.startsWith("/api/uploads/"))

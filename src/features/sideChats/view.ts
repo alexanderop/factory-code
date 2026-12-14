@@ -338,6 +338,7 @@ export function sidePanel(h: H, m: Model, parent: Run, chat: Run) {
                           row.kind === "result"
                             ? rendered(h, m, row.text, {
                                 scope: "side-" + chat.id + "-" + i,
+                                workspace: chat,
                                 root: chat.missing ? undefined : chat.cwd,
                               })
                             : h.div(row.text),

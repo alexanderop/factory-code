@@ -1,3 +1,4 @@
+import { mediaKind } from "../../../shared/media.ts";
 import { once } from "node:events";
 import type { Connection } from "../../ports.ts";
 import { RunnerRequest } from "../../../shared/runner.ts";
@@ -128,4 +129,33 @@ export async function remoteDocument(
   } catch {
     res.destroy();
   }
+}
+
+// The browser loads approved media in an opaque, script-free frame. The
+// workspace server never fetches a supplied URL or forwards its credentials.
+export function externalMediaFrame(path: string, res: ServerResponse) {
+  const url = new URL(
+    new URL(path, "http://localhost").searchParams.get("url") ?? "",
+  );
+
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw Error("Choose an HTTPS media URL.");
+  const tag = mediaKind(url.pathname) ?? "img";
+  const src = url.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy":
+      "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'; " +
+      (tag === "img" ? "img-src " : "media-src ") +
+      url.origin,
+  });
+  res.end(
+    "<!doctype html><style>body{margin:0}img,video,audio{width:100%;height:100vh;object-fit:contain}</style><" +
+      tag +
+      ' controls src="' +
+      src +
+      '">',
+  );
 }

@@ -1,5 +1,7 @@
 # Factory Code
 
+[Watch the Factory Code demo](https://alexanderop.github.io/factory-code/#watch) · [Try the interactive workflow](https://alexanderop.github.io/factory-code/#try) · [Landing page source](site/)
+
 A local coding workspace built with Electron, Effect 4, Effect UI, TypeScript, SQLite and Git. A project can supply an [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) blueprint. The server follows the blueprint, the UI shows progress, and a human can review the patch before allowing a gated stage to continue.
 
 Factory Code runs independently of T3 Code. It uses Git and SQLite locally and runs Codex, Claude Code and ACP-compatible agents for live work. The offline example works without either agent CLI.

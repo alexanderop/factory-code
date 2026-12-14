@@ -1,0 +1,208 @@
+WEBVTT
+
+00:00.180 --> 00:03.248 line:2%
+Imagine you make a video.
+It looks great.
+
+00:03.258 --> 00:06.338 line:2%
+Then you export it,
+and the captions disappear.
+
+00:06.680 --> 00:09.130
+You report the bug. A day later,
+
+00:09.140 --> 00:11.460
+someone says it's fixed.
+How do you know?
+
+00:11.980 --> 00:15.095
+In Factory Code, you can
+see how the team got there.
+
+00:15.105 --> 00:16.845
+And you can ask for proof.
+
+00:17.180 --> 00:20.418
+A software factory is a set
+of steps your team agrees on
+
+00:20.428 --> 00:21.948
+that a computer can run.
+
+00:22.280 --> 00:24.651
+It tells each coding agent what to do,
+
+00:24.661 --> 00:27.381
+what to check, and when
+to wait for a person.
+
+00:27.880 --> 00:29.492
+Let's take Sketchcast.
+
+00:29.502 --> 00:32.482
+It turns a written script
+into a narrated video.
+
+00:32.780 --> 00:35.268
+Here are two requests
+for the same team.
+
+00:35.278 --> 00:39.098
+Fix those missing captions.
+And let me add a second language.
+
+00:39.380 --> 00:41.673
+When you open Sketchcast
+in Factory Code,
+
+00:41.683 --> 00:43.623
+it finds the project's factory.
+
+00:43.980 --> 00:47.555
+The first step reads the
+request and picks a workflow.
+
+00:47.565 --> 00:49.365
+Sketchcast calls it a playbook.
+
+00:49.880 --> 00:52.648
+For the bug, we have to
+see it happen first.
+
+00:52.658 --> 00:55.958
+Export the video. Are the
+captions really gone?
+
+00:56.280 --> 00:57.891
+Now an agent can fix it,
+
+00:57.901 --> 01:01.121
+and write a test to catch it
+if it ever happens again.
+
+01:01.480 --> 01:05.634
+For a bigger feature, like bilingual
+captions, we start with a plan.
+
+01:05.980 --> 01:09.671
+Should viewers switch languages,
+or see both lines at once?
+
+01:09.681 --> 01:12.021
+That decision changes what we build.
+
+01:12.380 --> 01:14.293
+Both paths include automatic checks
+
+01:14.303 --> 01:16.443
+and a second opinion from a reviewer.
+
+01:16.780 --> 01:19.770 line:2%
+Then Sketchcast records the
+result in the real app.
+
+01:19.780 --> 01:23.080 line:2%
+You can watch the proof, even if
+you never read a line of code.
+
+01:23.580 --> 01:26.679
+So who decides how your
+factory works? You do.
+
+01:26.980 --> 01:29.756
+In Factory Studio, select a step,
+
+01:29.766 --> 01:32.226
+choose an agent, and tell
+it what to look for.
+
+01:32.580 --> 01:35.345
+Want the final say?
+Turn on human approval.
+
+01:35.355 --> 01:37.555
+Write the question you
+want your team to answer.
+
+01:37.880 --> 01:39.897
+Now the run stops at that step.
+
+01:39.907 --> 01:43.647
+You can inspect the changes,
+leave a note, or let it continue.
+
+01:44.180 --> 01:48.306
+Underneath that diagram is a
+text file called factory.yaml.
+
+01:48.316 --> 01:50.356
+It lives alongside your code.
+
+01:50.680 --> 01:53.888
+Warp's Open Factory Spec
+gives teams a common way
+
+01:53.898 --> 01:58.198
+to describe the workers, the steps,
+and the rules that connect them.
+
+01:58.480 --> 02:01.232
+You can add hooks, too. In Sketchcast,
+
+02:01.242 --> 02:04.882
+a hook blocks a change if an
+agent edits a protected file.
+
+02:05.180 --> 02:06.972
+You can run the factory locally.
+
+02:06.982 --> 02:10.862
+Or connect it to GitHub Actions,
+like Sketchcast does.
+
+02:11.180 --> 02:14.284
+When the project owner adds
+this label to a bug report,
+
+02:14.294 --> 02:16.094
+GitHub starts the workflow.
+
+02:16.380 --> 02:17.990
+The team gets a proposed change
+
+02:18.000 --> 02:20.500
+and a video to review
+before they accept it.
+
+02:20.980 --> 02:23.151
+Infrastructure as code lets us describe
+
+02:23.161 --> 02:25.178
+the machines we need in a file.
+
+02:25.480 --> 02:27.864
+Now we can describe
+how we build software,
+
+02:27.874 --> 02:30.874
+from the first request
+to the final review.
+
+02:31.180 --> 02:34.211
+That's the software
+development lifecycle as code.
+
+02:34.221 --> 02:37.341
+Your team can review and
+improve the process itself.
+
+02:37.880 --> 02:41.068
+Just need a quick change?
+Work directly with Codex
+
+02:41.078 --> 02:43.758
+or Claude Code. No factory required.
+
+02:44.080 --> 02:48.338
+Factory Code. Open your project,
+and see how the work gets done.

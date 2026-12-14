@@ -231,7 +231,7 @@ dialog { width: min(94vw, 1100px, 123dvh); scrollbar-color: #484b53 #101216 }
   border-bottom: 1px solid var(--line);
   font-size: 14px;
 }
-#chapters {
+.film-tools select {
   font: inherit;
   color: var(--ink);
   background: #191c21;
@@ -243,17 +243,69 @@ dialog { width: min(94vw, 1100px, 123dvh); scrollbar-color: #484b53 #101216 }
 }
 #version, summary { color: var(--accent); cursor: pointer; font-weight: 500 }
 #version:hover, summary:hover { color: var(--ink) }
-#explainer-notes details { padding: 0 20px 14px; font-size: 14px }
-#explainer-notes h3 { margin-top: 20px; font-size: 17px }
-#explainer-notes details p { padding: 0; max-width: 74ch; font-size: 16px }
+:is(#proof-notes, #explainer-notes) details { padding: 0 20px 14px; font-size: 14px }
+:is(#proof-notes, #explainer-notes) h3 { margin-top: 20px; font-size: 17px }
+:is(#proof-notes, #explainer-notes) details p { padding: 0; max-width: 74ch; font-size: 16px }
 .portrait video { max-height: 59dvh }
 .portrait .film-tools { padding: 10px 15px; font-size: 13px }
-.portrait #explainer-notes details { padding-inline: 15px }
+.portrait :is(#proof-notes, #explainer-notes) details { padding-inline: 15px }
 @media (max-width: 540px) {
-  #chapters { width: 100% }
+  .film-tools select { width: 100% }
   #version { padding-block: 4px }
 }
 @media (max-height: 540px) {
   dialog { width: 94vw }
   video { max-height: 68dvh }
+}
+
+[hidden] { display: none !important }
+.film-tools .button { font-size: 14px; height: 39px; padding-inline: 16px }
+.film-tools select { min-width: 0; width: min(335px, 100%) }
+#review { width: min(1050px, 95vw); background: #0e1014 }
+#review .movie-bar { border-bottom: 1px solid var(--line); background: #14171c }
+.workbench { display: grid; grid-template-columns: 1.53fr 1fr; align-items: center }
+.workbench section { min-width: 0; padding: 14px 26px 24px }
+.workbench .choices { font-size: 14px; color: var(--muted) }
+#play-clip { margin-left: auto; padding: 0 4px; font-size: 13px }
+.clip { position: relative; overflow: hidden; border-radius: 12px; border: 1px solid var(--line) }
+.clip video { max-height: none; object-fit: cover }
+#clip-caption { position: absolute; left: 50%; bottom: 8%; translate: -50% 0; font-size: clamp(12px, 1.75vw, 19px); width: max-content; max-width: 93%; text-align: center; font-weight: 600; line-height: 1.3; letter-spacing: -.025em; padding: .35em .8em; background: #000d; border-radius: 6px }
+#review p { padding: 0; font-size: 14px }
+#review .comparison { padding-top: 13px }
+.workbench .decision { border-left: 1px solid var(--line); padding: 30px 26px 18px; align-self: stretch; background: #14161b }
+.statusline { display: flex; justify-content: space-between; gap: 5px; font-size: 12px; font-weight: 520; color: var(--muted) }
+.statusline span { flex: 1; text-align: center; border-top: 3px solid #44474d; padding-top: 6px }
+.statusline span:nth-child(-n+2), [data-outcome=passed] .statusline span { border-color: #54deae; color: #86e9c6 }
+.statusline span:nth-child(3) { border-color: var(--accent); color: var(--accent) }
+#question { margin: 28px 0 20px; font-size: 26px; letter-spacing: -.04em; font-weight: 580; line-height: 1.16 }
+.decision label { display: flex; justify-content: space-between; font-size: 14px }
+.decision label span { color: var(--muted); font-size: 13px }
+.decision textarea { resize: vertical; width: 100%; margin-top: 8px; padding: 12px; font: 15px/1.5 Geist, sans-serif; color: inherit; background: #0c0e12; border: 1px solid #35383f; border-radius: 9px }
+.decision .primary { width: 100%; justify-content: center; height: 46px; margin-top: 16px; font-size: 15px }
+#reject, #again { margin: 4px auto 0; font-size: 14px; color: #c9cbd0; padding: 10px 20px }
+#reject:hover, #again:hover { color: var(--ink) }
+#result, #decision-note { margin: 12px 0; font-size: 15px; line-height: 1.8 }
+[data-outcome=passed] #result { color: #8fe6c2 }
+#review #decision-note { overflow-wrap: anywhere; max-height: 92px; overflow: auto; border-left: 2px solid var(--accent); padding-inline: 12px }
+#review .disclaimer { border-top: 1px solid var(--line); font-size: 13px; padding: 12px 24px }
+@media (max-width: 845px) {
+  #review { width: min(94vw, 508px) }
+  .workbench { grid-template-columns: 100% }
+  .workbench section { padding: 0 16px 12px }
+  .workbench .decision { padding: 16px 16px 6px; border-left: 0; border-top: 1px solid var(--line) }
+  .workbench .choices { height: 44px; font-size: 13px }
+  .workbench .choices button { padding: 0 9px }
+  #review .comparison { padding-top: 8px; font-size: 13px }
+  #question { font-size: 21px; margin: 14px 0 }
+  .decision textarea { font-size: 16px; padding: 8px }
+  #review .disclaimer { padding: 9px 16px }
+  .decision .primary { margin-top: 9px }
+  .movie-bar { position: sticky; top: 0; z-index: 1; background: #101216 }
+}
+@media (max-width: 580px) {
+  .film-tools { gap: 6px 12px }
+  .film-tools select { order: 1; width: 100% }
+  .film-tools .button, #version { font-size: 12px }
+  .film-tools .button { padding-inline: 10px; height: 34px }
+  .portrait video { max-height: 56dvh }
 }

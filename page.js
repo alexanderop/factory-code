@@ -1,53 +1,65 @@
-const dialog = document.querySelector("dialog");
+const dialog = document.getElementById("film");
 const video = dialog.querySelector("video");
-const chapters = document.getElementById("chapters");
 const version = document.getElementById("version");
 const movie = document.querySelector(".movie");
+const films = {
+  proof: ["proof", "proof-portrait", "proof", "Would you ship it?"],
+  explainer: ["explainer", "explainer-portrait", "explainer", "How a software factory works"],
+  trailer: ["factory-code", "portrait", "demo", "Factory Code trailer"],
+};
+const chapterMenus = {
+  proof: document.getElementById("chapters"),
+  explainer: document.getElementById("long-chapters"),
+};
+let current = "proof";
 
-function playFilm(short) {
+function playFilm(id) {
+  current = id;
+  const [wide, mobile, captions, title] = films[id];
   const portrait = window.matchMedia("(max-width: 700px) and (orientation: portrait)").matches;
   dialog.classList.toggle("portrait", portrait);
-  const wide = short ? "factory-code" : "explainer";
-  const mobile = short ? "portrait" : "explainer-portrait";
-  const path = "assets/" + (portrait ? mobile : wide) + ".mp4";
+  const name = portrait ? mobile : wide;
+  const path = "assets/" + name + ".mp4";
   if (video.getAttribute("src") !== path) {
     const track = video.querySelector("track");
     const captionsOn = track.track.mode === "showing";
-    video.poster = portrait
-      ? (short ? "assets/portrait.jpg" : "assets/explainer-portrait.jpg")
-      : (short ? "assets/share.jpg" : "assets/explainer.jpg");
-    track.src = short ? "assets/demo.vtt" : "assets/explainer.vtt";
+    video.poster = "assets/" + (name === "factory-code" ? "share" : name) + ".jpg";
+    track.src = "assets/" + (id === "proof" ? name : captions) + ".vtt";
     video.src = path;
     if (captionsOn) track.track.mode = "showing";
   }
-  video.setAttribute("aria-label", short ? "Factory Code trailer" : "How a software factory works");
-  version.textContent = short ? "Full explainer · 2:50" : "Short trailer · 1:00";
-  version.href = short ? movie.href : "assets/factory-code.mp4";
-  chapters.hidden = short;
-  document.getElementById("explainer-notes").hidden = short;
-  document.getElementById("trailer-notes").hidden = !short;
+  video.setAttribute("aria-label", title);
+  version.textContent = id === "proof" ? "Full explainer · 2:50" : "Launch film · 1:30";
+  version.href = id === "proof" ? "assets/explainer.mp4" : movie.href;
+  for (const key of Object.keys(films)) {
+    if (chapterMenus[key]) chapterMenus[key].hidden = id !== key;
+    document.getElementById(key + "-notes").hidden = id !== key;
+  }
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
-  // Direct links may need a second click under the browser's autoplay policy.
   video.play().catch(() => {});
 }
 
-for (const link of [movie, version]) {
+for (const link of [movie, version, document.getElementById("trailer")]) {
   link.addEventListener("click", (event) => {
     if (!dialog.showModal || event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
-    playFilm(link === version && !chapters.hidden);
+    playFilm(link.id === "trailer" ? "trailer" : link === version && current === "proof" ? "explainer" : "proof");
+    if (link.id === "trailer") version.focus();
   });
 }
-chapters.addEventListener("change", () => {
-  video.currentTime = Number(chapters.value);
-  video.play().catch(() => {});
-});
+for (const menu of Object.values(chapterMenus)) {
+  menu.addEventListener("change", () => {
+    video.currentTime = Number(menu.value);
+    video.play().catch(() => {});
+  });
+}
 video.addEventListener("timeupdate", () => {
-  if (chapters.hidden || document.activeElement === chapters) return;
-  for (const option of Array.from(chapters.options).reverse()) {
+  const menu = chapterMenus[current];
+  if (!menu || document.activeElement === menu) return;
+  for (const option of Array.from(menu.options).reverse()) {
     if (Number(option.value) <= video.currentTime) {
-      chapters.value = option.value;
+      menu.value = option.value;
       break;
     }
   }
@@ -58,13 +70,8 @@ dialog.addEventListener("click", (event) => {
 });
 dialog.addEventListener("close", () => {
   video.pause();
-  if (location.hash === "#watch") history.replaceState(null, "", location.pathname + location.search);
+  if (["#watch", "#explainer"].includes(location.hash)) history.replaceState(null, "", location.pathname + location.search);
 });
-function openLinkedFilm() {
-  if (location.hash === "#watch" && dialog.showModal) playFilm(false);
-}
-window.addEventListener("hashchange", openLinkedFilm);
-openLinkedFilm();
 
 function switchChoice(button, key) {
   for (const option of button.parentElement.children) {

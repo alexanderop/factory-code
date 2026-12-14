@@ -1,0 +1,112 @@
+WEBVTT
+
+00:00.120 --> 00:03.052
+Your coding agent says it's fixed.
+Would you ship it?
+
+00:03.420 --> 00:05.950 line:21%
+Watch the captions.
+They're here in the preview.
+
+00:05.960 --> 00:07.880 line:21%
+Export the video, and they're gone.
+
+00:08.120 --> 00:10.321 line:21%
+Here's the same clip after the fix.
+
+00:10.331 --> 00:12.811
+Now you can see exactly what changed.
+
+00:13.020 --> 00:15.088
+That's what I want from a coding agent.
+
+00:15.098 --> 00:17.718
+Show me the proof. Then let me decide.
+
+00:18.020 --> 00:19.280
+Meet Factory Code.
+
+00:19.520 --> 00:21.950
+Open a project. Ask Codex
+
+00:21.960 --> 00:25.020
+or Claude Code for a change,
+right on your machine.
+
+00:25.220 --> 00:27.408
+And when your team has
+a way of doing things,
+
+00:27.418 --> 00:30.018
+save it once, as a software factory.
+
+00:30.220 --> 00:33.521
+Take Sketchcast, a tool for
+making narrated videos.
+
+00:33.820 --> 00:37.344
+Report a bug, and the first job
+is to make it happen again.
+
+00:37.520 --> 00:39.975
+Ask for a feature,
+like bilingual captions,
+
+00:39.985 --> 00:42.225
+and the team starts with a plan.
+
+00:42.420 --> 00:46.177 line:21%
+Do we let people switch languages?
+Or show both at once?
+
+00:46.520 --> 00:49.862
+You get to answer that before
+anyone builds the wrong thing.
+
+00:50.020 --> 00:52.693
+In Factory Studio,
+pick who does the work.
+
+00:52.703 --> 00:54.483
+Add the checks you care about.
+
+00:54.720 --> 00:57.729
+And right here, ask a human
+to look at the result.
+
+00:57.920 --> 01:00.771
+The whole workflow lives
+with your code, in a file
+
+01:00.781 --> 01:03.161
+that follows Warp's Open Factory Spec.
+
+01:03.320 --> 01:06.659
+So the next person who opens your
+project gets the same process,
+
+01:06.669 --> 01:08.269
+without having to ask.
+
+01:08.620 --> 01:11.258
+Sketchcast can even start
+from a GitHub issue,
+
+01:11.268 --> 01:14.108
+and send back a video
+with the proposed change.
+
+01:14.320 --> 01:17.084 line:21%
+Look at the export. Read the captions.
+
+01:17.094 --> 01:19.834
+Leave a note. Now you're
+ready to approve.
+
+01:20.120 --> 01:24.001
+That's software development as code.
+And you can try it right now.
+
+01:24.320 --> 01:28.686 line:1%
+Open Factory Code. Try the review
+yourself. No account needed.

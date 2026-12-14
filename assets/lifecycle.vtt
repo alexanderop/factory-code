@@ -1,0 +1,122 @@
+WEBVTT
+
+00:00.120 --> 00:03.148
+How often do you tell a
+coding agent, write a test,
+
+00:03.158 --> 00:05.718
+get a review, and wait for my approval?
+
+00:06.020 --> 00:07.520
+What if you could say it once?
+
+00:07.720 --> 00:11.203
+With Factory Code, you define
+your software development
+
+00:11.213 --> 00:14.653
+lifecycle in one file.
+It's called factory.yaml.
+
+00:14.820 --> 00:16.948
+Let's build one for a checkout team.
+
+00:17.320 --> 00:21.298
+In Factory Studio, choose who does
+each job, and connect the steps.
+
+00:21.520 --> 00:24.379
+Investigate the request.
+Make the change.
+
+00:24.389 --> 00:27.089
+Review the patch. Then run the tests.
+
+00:27.320 --> 00:31.141
+Here, let's make the agent wait
+for my approval before testing.
+
+00:31.320 --> 00:33.692
+Save that workflow alongside your code.
+
+00:33.702 --> 00:36.275
+It uses Warp's Open Factory Spec.
+
+00:36.620 --> 00:40.390
+Now watch. Three items at
+twenty-four dollars each,
+
+00:40.400 --> 00:42.280
+and checkout only charges for one.
+
+00:42.520 --> 00:44.690
+I type, "Fix checkout totals for
+
+00:44.700 --> 00:47.220
+multiple items." That's
+the whole prompt.
+
+00:47.420 --> 00:49.361
+Factory Code finds our file,
+
+00:49.371 --> 00:52.591
+creates a fresh worktree,
+and starts the investigation.
+
+00:52.920 --> 00:57.217
+The agent fixes the calculation,
+adds three tests, and stops.
+
+00:57.227 --> 00:58.827
+Right where we asked.
+
+00:59.020 --> 01:02.064
+I approve. All three tests pass.
+
+01:02.074 --> 01:04.514
+The new total is seventy-two dollars.
+
+01:04.720 --> 01:08.683
+Now a feature request. Add a
+five dollar gift wrap option.
+
+01:08.920 --> 01:13.042
+Same file. Same four steps.
+And there's my approval again.
+
+01:13.220 --> 01:14.810
+I approve. The tests pass.
+
+01:14.820 --> 01:17.230
+A twenty-four dollar gift now
+
+01:17.240 --> 01:19.643
+costs twenty-nine dollars, wrapped.
+
+01:20.020 --> 01:22.310
+Want a second review on every change?
+
+01:22.320 --> 01:24.900
+Update the workflow once,
+in a pull request.
+
+01:25.120 --> 01:27.309
+Just like a GitHub Actions workflow,
+
+01:27.319 --> 01:30.039
+your team can see exactly what changed.
+
+01:30.320 --> 01:32.324
+Two requests. One file.
+
+01:32.334 --> 01:35.254
+Your software development
+lifecycle, as code.
+
+01:35.620 --> 01:38.547
+Try it yourself.
+Change the approval step,
+
+01:38.557 --> 01:41.277
+then run both examples
+right in your browser.

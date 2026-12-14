@@ -3,7 +3,7 @@ const video = dialog.querySelector("video");
 const version = document.getElementById("version");
 const movie = document.querySelector(".movie");
 const films = {
-  proof: ["proof", "proof-portrait", "proof", "Would you ship it?"],
+  proof: ["lifecycle", "lifecycle-portrait", "lifecycle", "Define it once"],
   explainer: ["explainer", "explainer-portrait", "explainer", "How a software factory works"],
   trailer: ["factory-code", "portrait", "demo", "Factory Code trailer"],
 };
@@ -24,12 +24,12 @@ function playFilm(id) {
     const track = video.querySelector("track");
     const captionsOn = track.track.mode === "showing";
     video.poster = "assets/" + (name === "factory-code" ? "share" : name) + ".jpg";
-    track.src = "assets/" + (id === "proof" ? name : captions) + ".vtt";
+    track.src = "assets/" + captions + ".vtt";
     video.src = path;
     if (captionsOn) track.track.mode = "showing";
   }
   video.setAttribute("aria-label", title);
-  version.textContent = id === "proof" ? "Full explainer · 2:50" : "Launch film · 1:30";
+  version.textContent = id === "proof" ? "Sketchcast example · 2:50" : "Define it once · 1:44";
   version.href = id === "proof" ? "assets/explainer.mp4" : movie.href;
   for (const key of Object.keys(films)) {
     if (chapterMenus[key]) chapterMenus[key].hidden = id !== key;

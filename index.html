@@ -4,20 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080a0e">
-  <title>Factory Code — A local workspace for coding agents</title>
-  <meta name="description" content="Code with Codex or Claude Code in a local workspace. Turn your team's workflow into repeatable steps with a factory.yaml, watch agents work and review the diff.">
+  <title>Factory Code — Your software lifecycle as code</title>
+  <meta name="description" content="Define your software development lifecycle once in factory.yaml. See Codex or Claude Code follow the steps, pause for review and run tests on your machine.">
   <link rel="canonical" href="https://alexanderop.github.io/factory-code/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Factory Code — Your agents. Your workflow.">
-  <meta property="og:description" content="Work directly with a coding agent or run a team workflow from your repository. See how a bug report becomes a fix you can verify.">
+  <meta property="og:title" content="Factory Code — Define your workflow once.">
+  <meta property="og:description" content="One factory.yaml guides every change. Watch a bug fix and a feature follow the same review and testing rules.">
   <meta property="og:url" content="https://alexanderop.github.io/factory-code/">
-  <meta property="og:image" content="https://alexanderop.github.io/factory-code/assets/proof.jpg">
-  <meta property="og:image:alt" content="Factory Code. Would you ship it? A solar eclipse illustrates the caption review.">
+  <meta property="og:image" content="https://alexanderop.github.io/factory-code/assets/lifecycle.jpg">
+  <meta property="og:image:alt" content="Factory Code. Define it once. Run it on every request.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=3">
-  <script defer src="page.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script defer src="page.js?v=4"></script>
 </head>
 <body id="top">
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -47,12 +47,12 @@
     <section class="hero wrap" aria-labelledby="headline">
       <img class="chip" src="assets/chip.webp" width="1600" height="1200" fetchpriority="high" alt="">
       <div class="intro">
-        <p class="label">Local-first coding workspace</p>
-        <h1 id="headline">Your agents.<br><em>Your workflow.</em></h1>
-        <p class="lead">Code directly with Codex or Claude Code. Add a <code>factory.yaml</code> to your repo and watch your agents follow the steps your team already uses.</p>
+        <p class="label">Software lifecycle as code</p>
+        <h1 id="headline">Define it once.<br><em>Run it again.</em></h1>
+        <p class="lead">Define how your team builds software in one <code>factory.yaml</code>. Give Codex or Claude Code a bug or a feature. Factory Code follows the steps, asks for approval and runs the tests you specified.</p>
         <div class="actions">
           <a class="button primary" href="#try">Try it now <span aria-hidden="true">→</span></a>
-          <a class="button movie" href="assets/proof.mp4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg>Watch demo <small>1:30</small></a>
+          <a class="button movie" href="assets/lifecycle.mp4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg>Watch demo <small>1:44</small></a>
         </div>
       </div>
     </section>
@@ -81,7 +81,7 @@
       <div>
         <p class="label">Open Factory Spec</p>
         <h2 id="factory">A workflow that lives in your repo.</h2>
-        <p>A software factory turns your team’s process into steps a computer can run. A bug fix can start by reproducing the problem. A new feature can start with a plan. You decide when a person needs to review the work.</p>
+        <p>A software factory turns your team’s process into steps a computer can run. Choose who investigates, who implements and when a person has to approve. Commit the file alongside your code so the next request follows the same rules.</p>
         <a class="link" href="https://github.com/warpdotdev/open-factory-spec">Explore Warp’s Open Factory Spec <svg><use href="#out"/></svg></a>
       </div>
       <ol>
@@ -126,19 +126,19 @@
   </footer>
   <dialog id="film" aria-labelledby="movie-title">
     <div class="movie-bar"><h2 id="movie-title">Factory Code <span>Development preview</span></h2><button aria-label="Close demo" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button></div>
-    <video controls playsinline preload="none" poster="assets/proof.jpg" aria-label="Would you ship it?">
-      <source src="assets/proof.mp4" type="video/mp4">
-      <track kind="captions" label="English" srclang="en" src="assets/proof.vtt">
+    <video controls playsinline preload="none" poster="assets/lifecycle.jpg" aria-label="Define it once">
+      <source src="assets/lifecycle.mp4" type="video/mp4">
+      <track kind="captions" label="English" srclang="en" src="assets/lifecycle.vtt">
     </video>
     <div class="film-tools">
-      <a class="button primary" href="#try">Try the review →</a>
+      <a class="button primary" href="#try">Try both requests →</a>
       <select aria-label="Jump to chapter" id="chapters">
-        <option value="0">0:00 · Would you ship it?</option>
-        <option value="17.9">0:18 · Your coding workspace</option>
-        <option value="30.1">0:30 · Two Sketchcast playbooks</option>
-        <option value="49.9">0:50 · Factory Studio and Warp’s spec</option>
-        <option value="63.2">1:03 · Shared workflows and GitHub Actions</option>
-        <option value="74.2">1:14 · Review the proof</option>
+        <option value="0">0:00 · Define it once</option>
+        <option value="14.7">0:15 · Build the workflow</option>
+        <option value="36.5">0:37 · Fix checkout totals</option>
+        <option value="64.6">1:05 · Add gift wrap</option>
+        <option value="79.9">1:20 · Review a workflow change</option>
+        <option value="95.5">1:36 · Try both requests</option>
       </select>
       <select aria-label="Jump to chapter" id="long-chapters" hidden>
         <option value="0">0:00 · The missing captions</option>
@@ -152,18 +152,17 @@
         <option value="140.8">2:21 · The development lifecycle as code</option>
         <option value="157.7">2:38 · Code without a factory</option>
       </select>
-      <a id="version" href="assets/explainer.mp4">Full explainer · 2:50</a>
+      <a id="version" href="assets/explainer.mp4">Sketchcast example · 2:50</a>
     </div>
     <div id="proof-notes">
-      <p>The caption requests are examples. The interactive review runs in your browser. <a href="https://github.com/alexanderop/factory-code#supported-scope">Check current app support</a>.</p>
+      <p>Development preview with scripted agents. Factory Code ran both requests locally in separate worktrees. <a href="assets/checkout/runs.json">View test results and file hashes</a>.</p>
       <details>
         <summary>Read the transcript</summary>
-        <p>Your coding agent says it's fixed. Would you ship it? Watch the captions. They're here in the preview. Export the video, and they're gone. Here's the same clip after the fix. Now you can see exactly what changed. That's what I want from a coding agent. Show me the proof. Then let me decide.</p>
-        <p>Meet Factory Code. Open a project. Ask Codex or Claude Code for a change, right on your machine. And when your team has a way of doing things, save it once, as a software factory.</p>
-        <p>Take Sketchcast, a tool for making narrated videos. Report a bug, and the first job is to make it happen again. Ask for a feature, like bilingual captions, and the team starts with a plan. Do we let people switch languages? Or show both at once? You get to answer that before anyone builds the wrong thing.</p>
-        <p>In Factory Studio, pick who does the work. Add the checks you care about. And right here, ask a human to look at the result. The whole workflow lives with your code, in a file that follows Warp's Open Factory Spec.</p>
-        <p>So the next person who opens your project gets the same process, without having to ask. Sketchcast can even start from a GitHub issue, and send back a video with the proposed change.</p>
-        <p>Look at the export. Read the captions. Leave a note. Now you're ready to approve. That's software development as code. And you can try it right now. Open Factory Code. Try the review yourself. No account needed.</p>
+        <p>How often do you tell a coding agent, write a test, get a review, and wait for my approval? What if you could say it once? With Factory Code, you define your software development lifecycle in one file. It's called factory.yaml.</p>
+        <p>Let's build one for a checkout team. In Factory Studio, choose who does each job, and connect the steps. Investigate the request. Make the change. Review the patch. Then run the tests. Here, let's make the agent wait for my approval before testing. Save that workflow alongside your code. It uses Warp's Open Factory Spec.</p>
+        <p>Now watch. Three items at twenty-four dollars each, and checkout only charges for one. I type, "Fix checkout totals for multiple items." That's the whole prompt. Factory Code finds our file, creates a fresh worktree, and starts the investigation. The agent fixes the calculation, adds three tests, and stops. Right where we asked. I approve. All three tests pass. The new total is seventy-two dollars.</p>
+        <p>Now a feature request. Add a five dollar gift wrap option. Same file. Same four steps. And there's my approval again. I approve. The tests pass. A twenty-four dollar gift now costs twenty-nine dollars, wrapped.</p>
+        <p>Want a second review on every change? Update the workflow once, in a pull request. Just like a GitHub Actions workflow, your team can see exactly what changed. Two requests. One file. Your software development lifecycle, as code. Try it yourself. Change the approval step, then run both examples right in your browser.</p>
       </details>
     </div>
     <div id="explainer-notes" hidden>
@@ -196,41 +195,38 @@
   </dialog>
   <dialog id="review" aria-labelledby="review-title">
     <div class="movie-bar">
-      <h2 id="review-title">Review an export <span>Interactive example</span></h2>
-      <button type="button" aria-label="Close review" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
+      <h2 id="review-title">One workflow, two requests <span>Browser simulation</span></h2>
+      <button type="button" aria-label="Close sample" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
     </div>
     <div class="workbench">
-      <section aria-label="Compare exports">
-        <div class="choices" role="group" aria-label="Export version">
-          <button type="button" data-export="before" aria-pressed="true">Before</button>
-          <button type="button" data-export="after" aria-pressed="false">After fix</button>
-          <button type="button" id="play-clip">Play clip</button>
-        </div>
-        <div class="clip">
-          <video aria-label="A solar eclipse, without sound" muted playsinline preload="none" poster="assets/eclipse.jpg" src="assets/eclipse.mp4"></video>
-          <span id="clip-caption" hidden></span>
-        </div>
-        <p class="comparison" aria-live="polite"></p>
+      <section aria-label="Workflow settings">
+        <h3><code>factory.yaml</code> <small id="revision"></small></h3>
+        <label class="gate-toggle"><input id="approval" type="checkbox" checked>Require approval before tests</label>
+        <pre id="snippet" aria-label="Review stage excerpt"></pre>
+        <p id="rule"></p>
+        <a href="assets/checkout/factory.yaml" download>Get original YAML ↓</a>
+        <a href="assets/checkout/northstar.zip" download>Example project ↓</a>
       </section>
-      <section class="decision" aria-label="Your decision">
-        <div class="statusline"><span>Reproduce</span><span>Fix</span><span>Review</span><span>Verify</span></div>
-        <h3 id="question">Do the exported captions look right?</h3>
-        <div id="pending">
-          <label for="note">Decision note <span>Optional</span></label>
-          <textarea id="note" rows="2" maxlength="400" placeholder="What did you notice?"></textarea>
-          <button class="button primary" id="approve" type="button">View the fix →</button>
-          <button id="reject" type="button">Request changes</button>
+      <section class="decision" aria-label="Checkout requests">
+        <div class="statusline" aria-label="Workflow stages"></div>
+        <div class="requests">
+          <button type="button" data-task="0"><small>01 · Bug fix</small>Fix checkout totals for multiple items.</button>
+          <button type="button" data-task="1"><small>02 · Feature</small>Add a $5 gift wrap option.</button>
         </div>
-        <div id="verdict" hidden>
-          <div id="result" aria-live="polite"></div>
-          <p id="decision-note" hidden></p>
-          <a class="button primary" href="#install">Install Factory Code ↓</a>
-          <button id="again" type="button">Review again</button>
+        <div role="status" aria-live="polite">
+          <h3 id="question"></h3>
+          <p id="result"></p>
+        </div>
+        <div class="controls">
+          <button class="button primary" id="run" type="button"></button>
+          <button id="stop" type="button" hidden>Stop run</button>
+          <a id="install-link" href="#install" hidden>Install Factory Code ↓</a>
         </div>
       </section>
     </div>
-    <p class="disclaimer">This sample runs locally in your browser. Your note is cleared when you close the review.</p>
+    <p class="disclaimer">Open Factory Spec 0.2.0 preview. This simulation uses scripted changes and runs checkout checks in your browser. The desktop app in the film runs the workflow locally.</p>
+    <script type="application/json" id="sample-paths">[{"path": [{"id": "investigate", "worker": "reviewer"}, {"id": "implement", "worker": "developer"}, {"id": "review", "worker": "reviewer", "approval": "Run the checkout tests?"}, {"id": "verify", "worker": "developer"}], "excerpt": "review:\n  worker: reviewer\n  gates:\n    release:\n      prompt: Run the checkout tests?", "revision": "430c0486"}, {"path": [{"id": "investigate", "worker": "reviewer"}, {"id": "implement", "worker": "developer"}, {"id": "review", "worker": "reviewer"}, {"id": "verify", "worker": "developer"}], "excerpt": "review:\n  worker: reviewer\n  to: verify", "revision": "8b3b56b8"}]</script>
   </dialog>
-  <script src="review.js?v=3" defer></script>
+  <script src="review.js?v=4" defer></script>
 </body>
 </html>

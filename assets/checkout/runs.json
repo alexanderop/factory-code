@@ -1,0 +1,48 @@
+[
+  {
+    "request": "Fix checkout totals for multiple items.",
+    "worktree": "b7080a16-9743-40f7-85c8-28f7c64a089a",
+    "sha256": "430c0486c271333567ad6072451ea04e4ce4593f8bb5ee5756adee25de08b063",
+    "calls": [
+      "investigate",
+      "implement",
+      "review",
+      "route",
+      "verify"
+    ],
+    "pausedBeforeTests": true,
+    "tests": [
+      "ℹ tests 3",
+      "ℹ suites 0",
+      "ℹ pass 3",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      ""
+    ]
+  },
+  {
+    "request": "Add a $5 gift wrap option.",
+    "worktree": "653bb39a-b593-4927-93c0-a6cfacf5ff4c",
+    "sha256": "430c0486c271333567ad6072451ea04e4ce4593f8bb5ee5756adee25de08b063",
+    "calls": [
+      "investigate",
+      "implement",
+      "review",
+      "route",
+      "verify"
+    ],
+    "pausedBeforeTests": true,
+    "tests": [
+      "ℹ tests 5",
+      "ℹ suites 0",
+      "ℹ pass 5",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      ""
+    ]
+  }
+]

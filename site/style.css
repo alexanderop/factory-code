@@ -39,10 +39,10 @@ header { border-bottom: 1px solid #ffffff12 }
 nav { gap: 34px; font-size: 14px; font-weight: 500; color: #c1c3c9 }
 nav a, .caption a, .link { gap: 5px }
 a svg:has(use[href="#out"]) { width: .93em; height: .93em }
-.github, .movie { border: 1px solid #37393f; background: #ffffff06 }
+.github, .secondary { border: 1px solid #37393f; background: #ffffff06 }
 .github { padding: 8px 15px; border-radius: 9px; gap: 8px; color: var(--ink) }
 .github svg { width: 18px; height: 18px }
-.github:hover, .movie:hover { border-color: #666970; background-color: #1b1d22 }
+.github:hover, .secondary:hover { border-color: #666970; background-color: #1b1d22 }
 .hero { position: relative; padding-block: clamp(72px, 6.7vw, 101px) clamp(74px, 7.1vw, 110px) }
 .chip {
   position: absolute;
@@ -84,7 +84,8 @@ code { font-family: var(--mono) }
 .primary:hover { color: black; background: #ffa16e }
 .primary svg { stroke-width: 2.2 }
 .movie svg { width: 20px; height: 20px }
-.movie small { font: 13px var(--mono); color: var(--muted) }
+.movie { gap: 10px }
+.movie small { font: 13px var(--mono); color: #51200a }
 .frame, .terminal, dialog {
   background: #101216;
   border: 1px solid #32343a;
@@ -101,6 +102,7 @@ code { font-family: var(--mono) }
 #zoom, .movie-bar button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; font-size: 17px }
 #zoom:hover, .movie-bar button:hover { background: #ffffff0f }
 .shot, .shot img { display: block; width: 100%; height: auto }
+.shot img { aspect-ratio: 16/10; object-fit: contain }
 .shot { cursor: zoom-in; background: #000 }
 .shot:focus-visible { outline-offset: -3px }
 .caption { gap: 24px; margin: 20px 2px 0; font-size: 14px; color: var(--muted) }
@@ -140,6 +142,7 @@ html:has(dialog[open]) { overflow: hidden }
 .movie-bar h2 { font-size: 18px; letter-spacing: -.03em }
 .movie-bar span { font-size: 13px; font-weight: 450; margin-left: 9px; color: var(--muted); letter-spacing: 0 }
 video { display: block; width: 100%; aspect-ratio: 16/9; max-height: 70dvh; background: black }
+video::cue { background: rgb(0 0 0 / 94%); color: white }
 dialog p { padding: 14px 20px; font-size: 14px }
 dialog.portrait { width: min(96vw, 40dvh + 36px) }
 .portrait video { aspect-ratio: 9/16; max-height: 67dvh }
@@ -243,12 +246,12 @@ dialog { width: min(94vw, 1100px, 123dvh); scrollbar-color: #484b53 #101216 }
 }
 #version, summary { color: var(--accent); cursor: pointer; font-weight: 500 }
 #version:hover, summary:hover { color: var(--ink) }
-:is(#proof-notes, #explainer-notes) details { padding: 0 20px 14px; font-size: 14px }
-:is(#proof-notes, #explainer-notes) h3 { margin-top: 20px; font-size: 17px }
-:is(#proof-notes, #explainer-notes) details p { padding: 0; max-width: 74ch; font-size: 16px }
+:is(#proof-notes, #checkout-notes, #explainer-notes) details { padding: 0 20px 14px; font-size: 14px }
+:is(#proof-notes, #checkout-notes, #explainer-notes) h3 { margin-top: 20px; font-size: 17px }
+:is(#proof-notes, #checkout-notes, #explainer-notes) details p { padding: 0; max-width: 74ch; font-size: 16px }
 .portrait video { max-height: 59dvh }
 .portrait .film-tools { padding: 10px 15px; font-size: 13px }
-.portrait :is(#proof-notes, #explainer-notes) details { padding-inline: 15px }
+.portrait :is(#proof-notes, #checkout-notes, #explainer-notes) details { padding-inline: 15px }
 @media (max-width: 540px) {
   .film-tools select { width: 100% }
   #version { padding-block: 4px }
@@ -312,5 +315,5 @@ dialog { width: min(94vw, 1100px, 123dvh); scrollbar-color: #484b53 #101216 }
   .film-tools select { order: 1; width: 100% }
   .film-tools .button, #version { font-size: 12px }
   .film-tools .button { padding-inline: 10px; height: 34px }
-  .portrait video { max-height: 56dvh }
+  .portrait video { max-height: min(66dvh, 480px) }
 }

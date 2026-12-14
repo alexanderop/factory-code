@@ -27,6 +27,7 @@ export function availability(m: Model): Record<Surface, boolean> {
 
   return {
     Browser: workspace,
+    CloudWatch: !!r && localThread(r) && !r.design,
     Terminal: canOpenTerminal(m),
     Files: workspace && !r.missing,
     Diff: !!r && !r.cloud && !r.missing && !r.folder,

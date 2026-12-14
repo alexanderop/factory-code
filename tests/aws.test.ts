@@ -1,0 +1,232 @@
+import { expect, it, vi } from "vitest";
+import { Schema } from "effect";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { profiles } from "../server/adapters/aws/sdk.ts";
+import { awsHost } from "../server/adapters/aws/host.ts";
+import type { Connection } from "../server/adapters/aws/query.ts";
+import {
+  AwsAction,
+  AwsQuery,
+  AwsSource,
+  sameIdentity,
+  type AwsSummary,
+} from "../shared/aws.ts";
+
+const identity = {
+  account: "123456789012",
+  arn: "arn:aws:sts::123456789012:assumed-role/Observer/session",
+  principal: "role-id",
+  profile: "team",
+  region: "eu-central-1",
+};
+
+const source = AwsSource.make({ ...identity, group: "/checkout" });
+const query = AwsQuery.make({ minutes: 30, mode: "Errors" });
+const signal = new AbortController().signal;
+const metadata = { $metadata: {} };
+const actions = AwsAction.cases;
+
+function fixture(overrides: Partial<Connection> = {}) {
+  const client: Connection = {
+    identity,
+    close: vi.fn(),
+    groups: async () => ({ ...metadata, logGroups: [] }),
+    start: vi.fn(async () => ({ ...metadata, queryId: "q" })),
+    poll: async () => ({
+      ...metadata,
+      status: "Complete",
+      results: [
+        [
+          { field: "@timestamp", value: "2026-03-08 02:05:00.000" },
+          { field: "@message", value: "Error password=secret" },
+        ],
+      ],
+    }),
+    stop: vi.fn(async () => metadata),
+    ...overrides,
+  };
+
+  const login = vi.fn(async () => {});
+
+  const host = awsHost({
+    profiles: async () => [
+      { name: "team", region: identity.region, sso: true },
+    ],
+    connect: async () => client,
+    login,
+  });
+
+  host.start("http://127.0.0.1:8080");
+
+  return {
+    host,
+    client,
+    login,
+    enable: () => host.handle("a", actions.Enable.make({ source }), signal),
+  };
+}
+
+it("discovers credentials and SSO profiles without exporting configuration or executing providers", async () => {
+  const root = mkdtempSync(join(tmpdir(), "factory-aws-profiles-"));
+
+  const paths = {
+    configFilepath: join(root, "config"),
+    filepath: join(root, "credentials"),
+  };
+
+  try {
+    writeFileSync(
+      paths.configFilepath,
+      "[profile team]\nsso_session = staff\nregion = eu-west-2\n[sso-session staff]\nsso_region = eu-west-1\n[services local]\nkey = value\n",
+    );
+    writeFileSync(
+      paths.filepath,
+      "[dev]\naws_secret_access_key=hidden\nregion=eu-central-1\n",
+    );
+    expect(await profiles(paths)).toEqual([
+      { name: "dev", region: "eu-central-1", sso: false },
+      { name: "team", region: "eu-west-2", sso: true },
+    ]);
+    writeFileSync(paths.configFilepath, "");
+    expect(await profiles(paths)).toHaveLength(1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("allows only bounded query windows and literal log group names", () => {
+  expect(Schema.is(AwsQuery)({ mode: "Trend", minutes: 720 })).toBe(false);
+  expect(Schema.is(AwsQuery)({ mode: "custom", minutes: 30 })).toBe(false);
+  expect(Schema.is(AwsSource)({ ...source, group: "*" })).toBe(false);
+  expect(
+    sameIdentity(identity, { ...identity, arn: identity.arn + "-2" }),
+  ).toBe(true);
+  expect(sameIdentity(identity, { ...identity, principal: "other-role" })).toBe(
+    false,
+  );
+});
+
+it("uses the CLI sign-in flow only on explicit request for a known SSO profile", async () => {
+  const { host, login } = fixture();
+  const target = { profile: "team", region: identity.region };
+  await host.handle("a", actions.Connect.make({ target }), signal);
+  await host.handle(
+    "a",
+    actions.Login.make({ target: { ...target, profile: "unknown" } }),
+    signal,
+  );
+  expect(login).not.toHaveBeenCalled();
+  await host.handle("a", actions.Login.make({ target }), signal);
+  expect(login).toHaveBeenCalledOnce();
+  expect(login).toHaveBeenCalledWith("team", expect.any(AbortSignal));
+});
+
+it("scopes access to one invocation, group and thread and records only a summary", async () => {
+  const { host, client, enable } = fixture();
+  const reports: AwsSummary[] = [];
+  const report = (summary: AwsSummary) => reports.push(summary);
+  expect(host.grant("a", report)).toBeUndefined();
+  await enable();
+  expect(host.grant("b", report)).toBeUndefined();
+  const grant = host.grant("a", report);
+
+  if (!grant) throw Error("Expected access");
+  const result = await host.agent(grant.token, query, signal);
+  expect(result).toMatchObject({
+    result: { logs: [{ message: "Error password=[redacted]" }] },
+  });
+  expect(client.start).toHaveBeenCalledWith(
+    "/checkout",
+    expect.stringContaining("limit 40"),
+    expect.any(Number),
+    expect.any(Number),
+    expect.any(AbortSignal),
+  );
+  expect(reports).toHaveLength(1);
+  expect(reports[0]).not.toHaveProperty("logs");
+  grant.release();
+  expect(await host.agent(grant.token, query, signal)).toMatchObject({
+    kind: "Changed",
+  });
+  expect(client.start).toHaveBeenCalledOnce();
+  host.prune(new Set());
+  expect(host.grant("a", report)).toBeUndefined();
+});
+
+it("stops a running query when access is revoked and discards partial results", async () => {
+  const started = Promise.withResolvers<void>();
+
+  const { host, client, enable } = fixture({
+    poll: async () => {
+      started.resolve();
+
+      return { ...metadata, status: "Running", results: [] };
+    },
+  });
+
+  await enable();
+  const report = vi.fn();
+  const grant = host.grant("a", report);
+
+  if (!grant) throw Error("Expected access");
+  const pending = host.agent(grant.token, query, signal);
+  await started.promise;
+  await host.handle("a", actions.Disconnect.make({}), signal);
+  await pending;
+  expect(client.stop).toHaveBeenCalledWith("q");
+  expect(report).not.toHaveBeenCalled();
+  expect(host.grant("a", report)).toBeUndefined();
+});
+
+it("rejects account drift and returns safe permission failures", async () => {
+  const { host, client, enable } = fixture({
+    identity: { ...identity, account: "999999999999" },
+  });
+
+  expect(await enable()).toMatchObject({ kind: "Changed" });
+  expect(client.start).not.toHaveBeenCalled();
+  expect(host.grant("a", vi.fn())).toBeUndefined();
+
+  const denied = fixture({
+    start: async () => {
+      throw Object.assign(Error("sensitive"), {
+        name: "AccessDeniedException",
+      });
+    },
+  });
+
+  const result = await denied.host.handle(
+    "a",
+    actions.Query.make({ source, query }),
+    signal,
+  );
+
+  expect(result).toMatchObject({
+    kind: "Permission",
+    message: expect.stringContaining("logs:StartQuery"),
+  });
+  expect(JSON.stringify(result)).not.toContain("sensitive");
+});
+
+it("removes the grant on expired credentials without leaking the failure text", async () => {
+  const { host, enable } = fixture({
+    start: async () => {
+      throw Object.assign(Error("sensitive"), {
+        name: "ExpiredTokenException",
+      });
+    },
+  });
+
+  await enable();
+  const report = vi.fn();
+  const grant = host.grant("a", report);
+
+  if (!grant) throw Error("Expected access");
+  const response = await host.agent(grant.token, query, signal);
+  expect(response).toMatchObject({ kind: "Credentials" });
+  expect(JSON.stringify(response)).not.toContain("sensitive");
+  expect(host.grant("a", report)).toBeUndefined();
+  expect(report).not.toHaveBeenCalled();
+});

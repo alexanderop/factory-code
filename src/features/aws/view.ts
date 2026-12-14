@@ -1,0 +1,476 @@
+import { Mount } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { Effect, Schema as S, Stream } from "effect";
+import {
+  AwsAction,
+  AwsReply,
+  AwsSource,
+  AwsTarget,
+  windows,
+  modes,
+  type AwsSummary,
+} from "../../../shared/aws.ts";
+import { sizeLabel } from "../../../shared/uploads.ts";
+import {
+  Button,
+  Icon,
+  inputStyle,
+  Segmented,
+  Switch,
+} from "../../components/controls.ts";
+import { Select } from "../../components/Select.ts";
+import { Draft, Event, Panel, initial, update } from "./state.ts";
+import "./aws.css";
+
+const request = Mount.makeStream(
+  "CloudWatchRequest",
+  { args: { id: S.String, attempt: S.Number, action: AwsAction } },
+  (_node: HTMLElement, { id, attempt, action }) =>
+    Stream.fromEffect(
+      Effect.tryPromise({
+        try: async (signal) => {
+          const response = await fetch("/api/aws", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Factory-Code": "1",
+            },
+            body: JSON.stringify({ id, action }),
+            signal,
+          });
+
+          const data: unknown = await response.json();
+
+          return response.ok
+            ? S.decodeUnknownSync(AwsReply)(data)
+            : AwsReply.cases.Error.make({
+                kind: "Unavailable",
+                message: S.decodeUnknownSync(S.String)(data),
+              });
+        },
+        catch: () =>
+          AwsReply.cases.Error.make({
+            kind: "Unavailable",
+            message: "Cannot reach AWS from this workspace.",
+          }),
+      }).pipe(
+        Effect.match({
+          onSuccess: (reply) => Event.Loaded({ attempt, reply }),
+          onFailure: (reply) => Event.Loaded({ attempt, reply }),
+        }),
+      ),
+    ),
+);
+
+function time(seconds: number) {
+  return new Date(seconds * 1000).toISOString().slice(11, 16);
+}
+
+export function summary<M>(h: Html.H<M>, s: AwsSummary) {
+  const max = Math.max(1, ...s.buckets);
+  const start = s.end - s.minutes * 60;
+
+  const label = {
+    Trend: "error matches",
+    Errors: "recent matches",
+    Recent: "recent events",
+  }[s.mode];
+
+  return h.div.class("aws-summary").children(
+    h.div
+      .class("aws-line")
+      .children(
+        h.strong(s.count.toLocaleString() + " " + label),
+        h.small(sizeLabel(s.scanned) + " scanned"),
+      ),
+    s.buckets.length > 0 &&
+      h.div
+        .class("aws-chart")
+        .attrs({
+          role: "img",
+          "aria-label":
+            s.count +
+            " matches in " +
+            s.minutes +
+            " minutes, peak " +
+            Math.max(...s.buckets) +
+            " per minute",
+        })
+        .children(
+          s.buckets.map((n, i) =>
+            h.i
+              .attr("title", time(start + i * 60) + " UTC · " + n)
+              .style({ height: (100 * n) / max + "%" }),
+          ),
+        ),
+    h.div
+      .class("aws-line")
+      .children(
+        h.small(
+          new Date(start * 1000).toISOString().slice(0, 10) +
+            " · " +
+            time(start) +
+            "–" +
+            time(s.end) +
+            " UTC",
+        ),
+        h.small(s.region),
+      ),
+    h.code(s.group),
+  );
+}
+
+type H = Html.H<Event>;
+
+const actions = AwsAction.cases;
+
+function send(action: AwsAction) {
+  return Event.Request({ action });
+}
+
+function field(
+  h: H,
+  m: Panel,
+  name: "region" | "group" | "filter",
+  label: string,
+  placeholder: string,
+) {
+  return h.label.children(
+    label,
+    h.input
+      .class(inputStyle)
+      .attrs({ "aria-label": label, placeholder, spellcheck: "false" })
+      .value(m[name])
+      .disabled(name !== "filter" && !!(m.request || m.enabled))
+      .on("input", (e) => Event.Field({ name, value: e.value.slice(0, 512) })),
+  );
+}
+
+function connection(h: H, m: Panel) {
+  const busy = !!m.request;
+  const profile = m.profiles.find((p) => p.name === m.profile);
+  const target = { profile: m.profile, region: m.region.trim() };
+  const disabled = busy || !!m.enabled || !S.is(AwsTarget)(target);
+  const verified = m.identity;
+
+  if (verified)
+    return h.section.class("aws-identity").children(
+      h.div.class("aws-line").children(
+        h.div
+          .class("line")
+          .children(
+            Icon(h, "CircleCheck", 15),
+            h.strong("Account " + verified.account),
+          ),
+        !m.enabled &&
+          Button(h, {
+            label: "Switch profile",
+            variant: "plain",
+            disabled: busy,
+            onClick: send(actions.Profiles.make({})),
+          }),
+      ),
+      h.div
+        .class("aws-line")
+        .children(h.span(verified.profile), h.small(verified.region)),
+      h.code(verified.arn),
+    );
+
+  return h.section.class("aws-controls").children(
+    h.div.class("aws-line").children(
+      h.h3("AWS connection"),
+      Button(h, {
+        label: "Refresh profiles",
+        icon: "RefreshCw",
+        variant: "icon",
+        disabled: busy || !!m.enabled,
+        onClick: send(actions.Profiles.make({})),
+      }),
+    ),
+    !m.profiles.length &&
+      !busy &&
+      h.div
+        .class("aws-empty")
+        .children(
+          h.strong("No AWS profiles found"),
+          h.p(
+            "Configure a profile on this machine with the AWS CLI, then refresh profiles.",
+          ),
+          h.code("aws configure sso"),
+        ),
+    !!m.profiles.length &&
+      h.div.class("aws-inputs").children(
+        h.label.children(
+          "Profile",
+          Select(h, {
+            key: "profile",
+            props: {
+              label: "AWS profile",
+              value: m.profile,
+              framed: true,
+              disabled: busy || !!m.enabled,
+              options: m.profiles.map((p) => ({
+                value: p.name,
+                label: p.name + (p.sso ? " · SSO" : ""),
+              })),
+            },
+            onEmit: {
+              Changed: ({ value }) => Event.Field({ name: "profile", value }),
+            },
+          }),
+        ),
+        field(h, m, "region", "Region", "eu-central-1"),
+      ),
+    !!m.profiles.length &&
+      !m.enabled &&
+      h.div.class("aws-line").children(
+        Button(h, {
+          label: "Connect",
+          icon: "ShieldCheck",
+          variant: "primary",
+          disabled,
+          onClick: disabled
+            ? Event.Cancel()
+            : send(actions.Connect.make({ target })),
+        }),
+        profile?.sso &&
+          Button(h, {
+            label: "Sign in with AWS SSO",
+            variant: "plain",
+            disabled,
+            onClick: disabled
+              ? Event.Cancel()
+              : send(actions.Login.make({ target })),
+          }),
+      ),
+    !!profile &&
+      h.small(
+        "Uses your local AWS configuration. Connect only with a trusted profile.",
+      ),
+  );
+}
+
+function investigation(h: H, m: Panel) {
+  const identity = m.identity;
+
+  if (!identity) return false;
+  const source = { ...identity, group: m.group.trim() };
+  const valid = S.is(AwsSource)(source);
+  const busy = !!m.request;
+
+  return h.section.class("aws-controls").children(
+    m.enabled
+      ? h.code(m.group)
+      : h.div.class("aws-search").children(
+          m.groups.length
+            ? h.label.children(
+                "Log group",
+                Select(h, {
+                  key: "group",
+                  props: {
+                    label: "Available log groups",
+                    value: m.groups.includes(m.group) ? m.group : "",
+                    framed: true,
+                    disabled: busy,
+                    options: [
+                      {
+                        label: "Choose a log group…",
+                        value: "",
+                        disabled: true,
+                      },
+                      ...m.groups.map((value) => ({ value, label: value })),
+                    ],
+                  },
+                  onEmit: {
+                    Changed: ({ value }) =>
+                      Event.Field({ name: "group", value }),
+                  },
+                }),
+              )
+            : field(h, m, "group", "Log group name or prefix", "/aws/lambda/"),
+          Button(h, {
+            label: m.groups.length
+              ? "Enter a group name or prefix"
+              : "Find groups",
+            variant: "icon",
+            icon: m.groups.length ? "Pencil" : "Search",
+            disabled: busy,
+            onClick: m.groups.length
+              ? Event.Manual()
+              : send(actions.Groups.make({ identity, prefix: m.group.trim() })),
+          }),
+        ),
+    !m.enabled &&
+      m.more &&
+      h.small("First 50 · enter a narrower prefix to search"),
+    h.div.class("aws-line").children(
+      h.strong("Agent access"),
+      Switch(h, {
+        label: "Allow CloudWatch queries in this thread",
+        checked: !!m.enabled,
+        disabled: !m.enabled && (busy || !valid),
+        onToggle: () =>
+          send(
+            m.enabled
+              ? actions.Disconnect.make({})
+              : actions.Enable.make({ source }),
+          ),
+      }),
+    ),
+    h.small(
+      "Allow Codex and Claude to query this group and receive log excerpts in this thread until disabled or the server restarts.",
+    ),
+    h.div.class("aws-line aws-options").children(
+      Segmented(h, "Query type", m.query.mode, modes, (mode) =>
+        Event.Change({ query: { ...m.query, mode } }),
+      ),
+      Select(h, {
+        key: "minutes",
+        props: {
+          label: "Time window",
+          value: String(m.query.minutes),
+          disabled: busy,
+          options: windows.map((n) => ({
+            label: n + " min",
+            value: String(n),
+          })),
+        },
+        onEmit: {
+          Changed: ({ value }) =>
+            Event.Change({
+              query: {
+                ...m.query,
+                minutes: windows.find((n) => String(n) === value) ?? 30,
+              },
+            }),
+        },
+      }),
+    ),
+    h.small(
+      (m.query.mode === "Trend"
+        ? "Count matches per minute. "
+        : "Show up to 40 " +
+          (m.query.mode === "Errors" ? "matches" : "events") +
+          ". ") +
+        (m.query.mode === "Recent"
+          ? ""
+          : "Matches error, exception, fatal or timeout. ") +
+        "Uses complete minutes. AWS scan charges may apply.",
+    ),
+    !busy &&
+      Button(h, {
+        label: "Run query",
+        icon: "Play",
+        variant: "primary",
+        disabled: !valid,
+        onClick: valid
+          ? send(actions.Query.make({ source, query: m.query }))
+          : Event.Cancel(),
+      }),
+  );
+}
+
+function results(h: H, m: Panel) {
+  if (!m.result) return false;
+  const { summary: s, logs } = m.result;
+
+  const evidence =
+    "CloudWatch Logs · " +
+    s.group +
+    " · " +
+    s.region +
+    " · " +
+    s.minutes +
+    " minutes ending " +
+    new Date(s.end * 1000).toISOString();
+
+  const shown = logs.filter((l) =>
+    l.message.toLowerCase().includes(m.filter.toLowerCase()),
+  );
+
+  return h.section.class("aws-results").children(
+    summary(h, s),
+    s.mode === "Trend" &&
+      Button(h, {
+        label: "Investigate with agent",
+        icon: "MessageSquare",
+        onClick: Event.Quote({
+          text:
+            "Investigate these error matches and check the relevant code.\n\n" +
+            evidence +
+            "\nMatches per minute: " +
+            s.buckets.join(", "),
+        }),
+      }),
+    !!logs.length &&
+      field(h, m, "filter", "Filter results", "Filter loaded messages"),
+    !!logs.length && !shown.length && h.p("No matching messages."),
+    !!logs.length &&
+      h.small(
+        "Messages are shortened to 800 characters. Check for sensitive data before sharing.",
+      ),
+    shown.map((log) =>
+      h.article.children(
+        h.div.class("aws-line").children(
+          h.small(log.time + " UTC"),
+          Button(h, {
+            label: "Add to draft",
+            variant: "plain",
+            icon: "Quote",
+            onClick: Event.Quote({
+              text:
+                evidence +
+                "\n> " +
+                log.time +
+                " UTC · " +
+                log.message.replaceAll("\n", "\n> "),
+            }),
+          }),
+        ),
+        h.pre(log.message),
+      ),
+    ),
+  );
+}
+
+export const CloudWatch = Html.component({
+  name: "CloudWatch",
+  props: S.Struct({ id: S.String }),
+  model: Panel,
+  message: Event,
+  events: Draft,
+}).make({
+  init: () => initial,
+  update: ($, e) =>
+    Event.guards.Quote(e)
+      ? $.emit(Draft.Quote({ text: e.text }))
+      : update($.model, e),
+  view: (h, m) =>
+    h.div.class("aws-panel scroll").children(
+      h.div
+        .class("line")
+        .children(Icon(h, "Cloud", 20), h.h2("CloudWatch Logs")),
+      connection(h, m),
+      investigation(h, m),
+      m.request &&
+        h.div
+          .key("request-" + m.attempt)
+          .class("aws-line")
+          .attr("role", "status")
+          .onMount(
+            request({ id: h.props.id, attempt: m.attempt, action: m.request }),
+          )
+          .children(
+            AwsAction.guards.Login(m.request)
+              ? "Complete sign-in in your browser…"
+              : AwsAction.guards.Query(m.request)
+                ? "Running query…"
+                : "Contacting AWS…",
+            (AwsAction.guards.Query(m.request) ||
+              AwsAction.guards.Login(m.request)) &&
+              Button(h, { label: "Cancel", onClick: Event.Cancel() }),
+          ),
+      m.error && h.div.class("error").attr("role", "alert").children(m.error),
+      results(h, m),
+    ),
+});

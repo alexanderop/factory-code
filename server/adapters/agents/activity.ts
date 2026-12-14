@@ -52,7 +52,7 @@ export const item = S.Struct({
   changes: S.optionalKey(S.Array(S.Struct({ path: S.String, kind: string }))),
 });
 
-function clean(value: string) {
+export function clean(value: string) {
   return stripVTControlCharacters(value)
     .replace(
       /-----BEGIN [^\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^\n]*PRIVATE KEY-----|$)/g,
@@ -233,7 +233,11 @@ export function toolStream(
     calls.set(id, next);
     lastUpdate.set(id, now);
 
-    if (details && process.env.FACTORY_CODE_TOOL_PAYLOADS === "1")
+    if (
+      details &&
+      process.env.FACTORY_CODE_TOOL_PAYLOADS === "1" &&
+      !call.name.endsWith("cloudwatch_investigate")
+    )
       toolPackets.set(next, packet);
     report(call.name, { tool: next });
   }

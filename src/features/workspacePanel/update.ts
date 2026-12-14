@@ -11,6 +11,22 @@ import {
 } from "./state.ts";
 
 export const panelUpdates = {
+  AwsQuote: Workspace.update("AwsQuote", ($, { id, text }) => {
+    const m = $.model;
+
+    if (m.thread !== id) return m;
+    const panel = panelOf(m);
+
+    return changePanel(
+      {
+        ...m,
+        draft: [m.draft, text].filter(Boolean).join("\n\n"),
+        draftEpoch: m.draftEpoch + 1,
+        recall: -1,
+      },
+      { ...panel, open: !m.narrow, maximized: false },
+    );
+  }),
   Details: Workspace.update("Details", ($, { open }) =>
     $.evolve({ detailsOpen: open }),
   ),

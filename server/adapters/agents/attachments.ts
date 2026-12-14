@@ -46,11 +46,19 @@ export function attachments(
   browser?: Grant,
   threads: readonly Source[] = [],
   ask?: Ask,
+  aws?: Grant,
 ) {
   const dir = mkdtempSync(join(tmpdir(), "factory-code-html-"));
   const command = process.execPath;
 
   try {
+    if (aws)
+      writeFileSync(
+        join(dir, "aws.json"),
+        JSON.stringify({ url: aws.url, token: aws.token }),
+        { flag: "wx", mode: 0o600 },
+      );
+
     if (browser)
       writeFileSync(
         join(dir, "browser.json"),
@@ -71,6 +79,7 @@ export function attachments(
     target,
     scope,
     ...(browser ? ["browser"] : []),
+    ...(aws ? ["aws"] : []),
     ...(threads.length ? ["threads"] : []),
     ...(ask ? ["questions"] : []),
   ];
@@ -174,6 +183,7 @@ export function attachments(
       "mcp__factory_code__watch_pull_request",
       "mcp__factory_code__unwatch_pull_request",
       ...(ask ? ["mcp__factory_code__ask_user"] : []),
+      ...(aws ? ["mcp__factory_code__cloudwatch_investigate"] : []),
       "mcp__factory_code__html_preview",
       "mcp__factory_code__html_render",
       "mcp__factory_code__factory_inspect",

@@ -7,6 +7,7 @@ export const Surface = S.Literals([
   "Diff",
   "Pull requests",
   "Linked items",
+  "CloudWatch",
   "Side chat",
   "Subagents",
   "Factory",

@@ -1,3 +1,4 @@
+import { joinGroup } from "../../domain/groups.ts";
 import { Action, permitted } from "../../../shared/contracts.ts";
 
 import { Effect, type Scope } from "effect";
@@ -20,6 +21,7 @@ export type CloudAction = Extract<
 type Checked = Awaited<ReturnType<typeof inspectCloud>>;
 
 type Approval = {
+  draftGroup: string;
   project: string;
   prompt: string;
   checked: Checked;
@@ -175,6 +177,7 @@ export function cloudRunner(
         if (value.expires < Date.now()) approvals.delete(key);
       const token = crypto.randomUUID();
       approvals.set(token, {
+        draftGroup: action.draftGroup ?? "",
         project,
         prompt,
         checked,
@@ -249,33 +252,36 @@ export function cloudRunner(
       if (dispatch) cloud = { ...cloud, dispatch };
 
       // Persist the intent before either network write. Restart never retries a write.
-      store.save({
-        id,
-        project,
-        cloud,
-        title,
-        provider: "factory",
-        model: "",
-        branch: checked.branch,
-        base: "",
-        cwd: "",
-        stage: "",
-        status: "running",
-        created: now,
-        updated: now,
-        archived: false,
-        diff: "",
-        factory: p.factory!,
-        entries: [
-          {
-            stage: "",
-            kind: "request",
-            text: checked.issue ? "#" + checked.issue + " · " + title : body,
-            time: now,
-            duration: 0,
-          },
-        ],
-      });
+      const join = joinGroup(store.state().runs, approval.draftGroup, now);
+      store.save(
+        join({
+          id,
+          project,
+          cloud,
+          title,
+          provider: "factory",
+          model: "",
+          branch: checked.branch,
+          base: "",
+          cwd: "",
+          stage: "",
+          status: "running",
+          created: now,
+          updated: now,
+          archived: false,
+          diff: "",
+          factory: p.factory!,
+          entries: [
+            {
+              stage: "",
+              kind: "request",
+              text: checked.issue ? "#" + checked.issue + " · " + title : body,
+              time: now,
+              duration: 0,
+            },
+          ],
+        }),
+      );
 
       try {
         if (dispatch) {

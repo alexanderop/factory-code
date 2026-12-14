@@ -12,34 +12,34 @@
   color: var(--dim);
 }
 .target-button {
-  border: 1px solid #39393e;
+  border: 1px solid var(--edge);
   border-radius: 8px;
-  background: #232325;
+  background: var(--field);
   font-size: 12px;
-  color: #eee;
+  color: var(--subtle);
   padding: 6px 9px;
   max-width: 48%;
 }
 .target-button.away {
-  background: #152540;
-  border-color: #2d4d7b;
-  color: #bdd7ff;
+  background: var(--blue-bg);
+  border-color: var(--blue);
+  color: var(--blue);
 }
 .target-row select {
   max-width: 45%;
   background: transparent;
-  color: #ccc;
+  color: var(--dim);
   padding: 5px;
 }
 .target-row option {
-  background: #171719;
+  background: var(--card);
 }
 .target-row small {
   max-width: 35%;
   font: 11px var(--mono);
 }
 .target-help {
-  background: #ffffff09;
+  background: var(--hover);
   padding: 12px;
   border-radius: 10px;
   margin-top: 12px;
@@ -70,12 +70,12 @@
 }
 .direct-info button {
   font-size: 13px;
-  color: #9ebdfb;
+  color: var(--blue);
 }
 .remote-line {
   font-size: 12px;
   gap: 10px;
-  color: #a6c8fb;
+  color: var(--blue);
   margin: 12px 0;
   flex-wrap: wrap;
 }
@@ -96,4 +96,32 @@
   .toolbar {
     flex-wrap: wrap;
   }
+}
+.runner-transfers {
+  max-height: 30vh;
+  overflow: auto;
+  flex: none;
+  background: var(--card);
+  border-bottom: 1px solid var(--edge);
+}
+.runner-transfer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 12px;
+}
+.runner-transfer > div {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 4px;
+}
+.runner-transfer progress {
+  accent-color: var(--accent);
+  width: 100%;
+  height: 6px;
+}
+.runner-transfer small {
+  color: var(--dim);
 }

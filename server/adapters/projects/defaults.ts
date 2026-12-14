@@ -119,8 +119,9 @@ export function writeInstructions(current: Defaults, text: string) {
 // checked again against the filesystem before creating a worktree.
 export function effective(local: Project, defaults: Defaults) {
   const inherited =
-    defaults.mode === "all" ||
-    (defaults.mode === "fallback" && !local.factory && !local.problem);
+    !local.folder &&
+    (defaults.mode === "all" ||
+      (defaults.mode === "fallback" && !local.factory && !local.problem));
 
   const factory = inherited ? defaults.factory : local.factory;
 

@@ -4,13 +4,21 @@ import { cpSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join, basename, resolve } from "node:path";
 import { Predicate } from "effect";
 import { explain } from "../domain/errors.ts";
-import { actionsRepo } from "./github.ts";
+import { actionsRepo, githubRepo } from "./github.ts";
 import { readFactory, revision } from "./projects/factory.ts";
 import type { Project, Run } from "../../shared/contracts.ts";
 
 const sample = resolve(import.meta.dirname, "../../example");
 
 export function git(cwd: string, ...args: string[]) {
+  return gitWith(cwd, {}, ...args);
+}
+
+export function gitWith(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  ...args: string[]
+) {
   return execFileSync(
     "git",
     [
@@ -24,6 +32,7 @@ export function git(cwd: string, ...args: string[]) {
     ],
     {
       cwd,
+      env: { ...process.env, ...env },
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
       timeout: 20000,
@@ -62,9 +71,27 @@ export function resolvePath(input: string) {
   return resolve(path);
 }
 
-export function inspect(id: string, dir: string, example = false): Project {
+export function inspect(
+  id: string,
+  dir: string,
+  example = false,
+  folder = false,
+): Project {
   const path = realpathSync(dir);
   let branch = "";
+
+  if (folder && !existsSync(join(path, ".git")))
+    return {
+      id,
+      path,
+      name: basename(path),
+      branch: "",
+      revision: "folder",
+      folder: true,
+      problem: "",
+      example: false,
+      factory: null,
+    };
 
   if (existsSync(join(path, ".git"))) {
     if (realpathSync(git(path, "rev-parse", "--show-toplevel").trim()) !== path)
@@ -94,31 +121,20 @@ export function inspect(id: string, dir: string, example = false): Project {
     branch = "Preview";
   }
 
-  let cloud: string | undefined;
+  let origin = "";
 
-  if (
-    factory &&
-    branch !== "Preview" &&
-    existsSync(
-      join(
-        path,
-        ".github/workflows",
-        factory.dispatch?.workflow ?? "factory.yml",
-      ),
-    )
-  ) {
+  if (branch !== "Preview") {
     try {
-      cloud = actionsRepo(
-        path,
-        git(path, "remote", "get-url", "origin"),
-        factory.dispatch,
-      );
+      origin = git(path, "remote", "get-url", "origin");
     } catch {
       /* No origin. */
     }
   }
 
-  const project = {
+  const repo = githubRepo(origin);
+  const cloud = factory && actionsRepo(path, origin, factory.dispatch);
+
+  const local = {
     id,
     name: basename(path),
     path,
@@ -129,6 +145,7 @@ export function inspect(id: string, dir: string, example = false): Project {
     revision: revision(factory),
   };
 
+  const project = repo ? { ...local, githubRepo: repo } : local;
   const configured = cloud ? { ...project, actionsRepo: cloud } : project;
 
   return factoryProblem && branch !== "Preview"
@@ -136,20 +153,33 @@ export function inspect(id: string, dir: string, example = false): Project {
     : configured;
 }
 
-export function checkout(home: string, project: Project, id: string) {
+export function checkout(
+  home: string,
+  project: Project,
+  id: string,
+  pinnedBase?: string,
+) {
   const cwd = join(home, "worktrees", id),
     branch = "factory-code/" + id.replace(/^remote-/, "").slice(0, 8);
 
   mkdirSync(join(home, "worktrees"), { recursive: true });
-  const base = git(project.path, "rev-parse", "HEAD").trim();
+  const base = pinnedBase ?? git(project.path, "rev-parse", "HEAD").trim();
   git(project.path, "worktree", "add", "-b", branch, cwd, base);
 
   return { cwd, branch, base };
 }
 
-export function changes(run: Run) {
+export function changes(run: Run, unstaged = false) {
+  if (run.folder) return "";
   const args = ["--no-ext-diff", "--no-textconv", "--no-color"];
-  let patch = git(run.cwd, "diff", ...args, run.base, "--");
+
+  let patch = git(
+    run.cwd,
+    "diff",
+    ...args,
+    ...(unstaged ? ["--no-renames"] : [run.base]),
+    "--",
+  );
 
   for (const path of git(
     run.cwd,

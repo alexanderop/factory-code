@@ -26,9 +26,11 @@ writeFileSync(
   join(bin, "codex"),
   `#!/bin/sh
 test -z "$FACTORY_CODE_RUNNER_TOKEN" && test -z "$FACTORY_CODE_TOKEN_TEST" || exit 6
+if test "$TEST_LOCATION" = remote && ! printf '%s\\n' "$@" | grep -q 'tools.ask_user'; then exit 7; fi
 cat > request.txt
 if grep -q "wait for cancellation" request.txt; then exec sleep 45; fi
 echo "$TEST_LOCATION" > where.txt
+echo '{"type":"turn.completed","usage":{"input_tokens":800,"output_tokens":200}}'
 printf '%s\\n' '{"type":"item.completed","item":{"type":"agent_message","text":"Work done on '${"$TEST_LOCATION"}'"}}'
 `,
   { mode: 0o755 },
@@ -119,7 +121,7 @@ try {
   await click("Run on Local");
   await shot("picker");
   await click("Studio Mac");
-  assert.equal(await message.inputValue(), "Please improve the example");
+  assert.equal(await message.innerText(), "Please improve the example");
   await click("Review remote run");
   await button("Start remote run").waitFor();
   await shot("remote");
@@ -153,6 +155,23 @@ try {
   await click("Send request");
   await click("Start run");
   await page.getByText("Work done on local", { exact: true }).waitFor();
+  await click("Usage");
+  const usage = page.getByRole("dialog", { name: "Usage" });
+
+  const environment = usage.getByRole("combobox", {
+    name: "Usage environment",
+  });
+
+  await environment.selectOption({ label: "Studio Mac" });
+  await usage.getByText("4,000", { exact: true }).first().waitFor();
+  await usage
+    .locator(".usage-group")
+    .filter({ has: page.getByRole("heading", { name: "Projects" }) })
+    .getByText("todo-app", { exact: true })
+    .waitFor();
+  await environment.selectOption({ label: "Local" });
+  await usage.getByText("1,000", { exact: true }).first().waitFor();
+  await page.keyboard.press("Escape");
   assert.equal(git(local, "status", "--short"), "");
   assert.equal(git(checkout, "status", "--short"), "");
   assert(

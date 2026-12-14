@@ -1,3 +1,22 @@
+import {
+  available,
+  destinationFolder,
+  checkFolder,
+  scratchProject,
+  plainProject,
+  openFolder,
+  promote,
+  initializeGit,
+} from "./adapters/projects/scratch.ts";
+import { preparePull, checkPullPush } from "./adapters/pullCheckout.ts";
+import { modelWindow } from "./adapters/agents/discovery.ts";
+import { historyBudget } from "./domain/history.ts";
+import { rewindFiles } from "./adapters/rewind.ts";
+import { snapshot, turnPatch } from "./adapters/checkpoints.ts";
+import { uploads } from "./adapters/uploads.ts";
+import { createProject } from "./adapters/projects/create.ts";
+import { worktreeFiles } from "./adapters/files.ts";
+import { review, push } from "./adapters/git.ts";
 import { Effect, Layer } from "effect";
 import { openStore } from "./adapters/sqlite.ts";
 import { github } from "./adapters/github.ts";
@@ -32,28 +51,97 @@ export function localAdapters(
   tokens: ReadonlyMap<string, string>,
   invoke: Agent = agent,
 ): Omit<Dependencies, "store"> {
+  const storage = uploads(home);
+
   return {
     files: {
+      scratch: (defaults) => scratchProject(home, defaults),
+      plainProject: (dir) => plainProject(home, dir),
+      destinationFolder: (dir, id) => destinationFolder(home, dir, id),
+      openFolder,
+      promote,
+      initializeGit,
+      preparePull,
+      checkPullPush,
+      verifyUploads: storage.verify,
+      review: (run, request) =>
+        review(run, request, (index) => turnPatch(home, run, index)),
+      push,
+      worktreeFiles,
+      createProject: (name, source) => createProject(home, name, source),
       inspect,
       resolvePath,
       createGlobal,
       writeInstructions,
       editFactory,
       effective,
-      checkout: (project, id) => checkout(home, project, id),
+      checkout: (project, id, base) => checkout(home, project, id, base),
       example: () => initExample(home),
     },
-    workers: { invoke, demo, changes },
+    workers: {
+      available,
+      invoke: (
+        run,
+        worker,
+        instruction,
+        signal,
+        progress,
+        target,
+        _paths,
+        threads,
+        control,
+      ) => {
+        if (run.inPlace) checkFolder(run.cwd);
+
+        const files =
+          run.entries.findLast((e) => e.kind === "request")?.attachments ?? [];
+
+        return invoke(
+          run,
+          worker,
+          instruction,
+          signal,
+          progress,
+          target,
+          storage.verify(files),
+          threads,
+          control,
+        );
+      },
+      demo,
+      changes,
+      rewindFiles: (run, project, index, runs, apply) =>
+        rewindFiles(home, run, project, index, runs, apply),
+      summaryOptions: (run, worker, details) => {
+        const { provider, model } = run.provider === "factory" ? worker : run;
+
+        return {
+          budget: historyBudget(
+            run.entries.at(-1)!,
+            "",
+            Number(process.env.FACTORY_CODE_CONTEXT_HANDOFF_TOKEN_CAP ?? 16000),
+            modelWindow(provider, model, run.usage),
+          ),
+          details:
+            process.env.FACTORY_CODE_TOOL_DETAILS !== "0" &&
+            (run.paired
+              ? process.env.FACTORY_CODE_RUNNER_HANDOFF_DETAILS === "1"
+              : details),
+        };
+      },
+      snapshot: (run) => snapshot(home, run),
+    },
     github,
-    runner: runnerClient(tokens),
+    runner: runnerClient(tokens, storage),
   };
 }
 
 export function engineLayer(
   home: string,
   tokens: ReadonlyMap<string, string> = new Map(),
+  invoke: Agent = agent,
 ) {
-  const adapters = localAdapters(home, tokens);
+  const adapters = localAdapters(home, tokens, invoke);
 
   const storage = Layer.effect(
     Storage,

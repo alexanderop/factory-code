@@ -37,14 +37,18 @@ it("asks for confirmation before submitting and keeps the draft after a failed r
         }),
       )
       .send(set("draft", "Fix the preview"))
-      .send(Msg.Submit());
+      .send(Msg.Submit({ background: false }));
     expect(story.model.modal).toBe("Confirm run");
     expect(story.pending).toHaveLength(0);
-    story.send(Msg.Submit()).send(Msg.Submit()).expectExact(Request);
+    story
+      .send(Msg.Submit({ background: false }))
+      .send(Msg.Submit({ background: false }))
+      .expectExact(Request);
     expect(story.pending[0].command.args).toEqual({
       action: Action.cases.Start.make({
         project: project.id,
         revision: "v1",
+        permission: "standard",
         from: "",
         prompt: "Fix the preview",
         direct: true,
@@ -58,6 +62,38 @@ it("asks for confirmation before submitting and keeps the draft after a failed r
       busy: false,
       error: "Offline",
     });
+  }).pipe(Effect.scoped, Effect.runSync));
+
+it("requires a fresh confirmation if another client changes the default permissions", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(app, {});
+
+    const state = {
+      ...initial.data,
+      projects: [project],
+      providers: ["codex"],
+    };
+
+    story
+      .send(Msg.Live({ state }))
+      .send(set("draft", "Check this change"))
+      .send(Msg.Submit({ background: false }));
+    expect(story.model.modal).toBe("Confirm run");
+    story.send(
+      Msg.Live({
+        state: {
+          ...state,
+          threadSettings: {
+            ...state.threadSettings,
+            permissions: { mode: "full", projects: {} },
+          },
+        },
+      }),
+    );
+    expect(story.model.modal).toBe("");
+    expect(story.model.error).toMatch(/Permissions changed/);
+    expect(story.pending).toHaveLength(0);
+    expect(story.model.draft).toBe("Check this change");
   }).pipe(Effect.scoped, Effect.runSync));
 
 it("retains the active shortcut until storage confirms the change", () =>
@@ -76,4 +112,50 @@ it("retains the active shortcut until storage confirms the change", () =>
     expect(story.pending[0].command.args).toEqual({ keys });
     story.resolve(SaveKeys, Msg.KeysSaved({ keys }));
     expect(story.model).toMatchObject({ keys, recording: "", error: "" });
+  }).pipe(Effect.scoped, Effect.runSync));
+
+it("blocks submission while a file uploads and routes completion to the original draft", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(app, {});
+    const other = { ...project, id: "other" };
+    const file = { id: "file", name: "notes.md", size: 5, type: "text/plain" };
+    const token = "test";
+    story
+      .send(
+        Msg.Live({
+          state: {
+            ...initial.data,
+            projects: [project, other],
+            providers: ["codex"],
+          },
+        }),
+      )
+      .send(set("draft", "Read this"))
+      .send(
+        Msg.UploadProgress({
+          token,
+          owner: "new/project",
+          name: file.name,
+          percent: 20,
+        }),
+      )
+      .send(Msg.Submit({ background: false }))
+      .send(Msg.StashPrompt());
+    expect(story.model.modal).toBe("");
+    expect(story.pending).toHaveLength(0);
+    story
+      .send(Msg.New({ id: other.id }))
+      .send(Msg.UploadDone({ token, file, error: "" }));
+    expect(story.model.attachments).toEqual([]);
+    story.send(Msg.New({ id: project.id }));
+    expect(story.model.attachments).toEqual([file]);
+    story
+      .send(Msg.Submit({ background: false }))
+      .send(Msg.Submit({ background: false }))
+      .expectExact(Request);
+    expect(story.pending[0].command.args).toMatchObject({
+      action: { prompt: "Read this", attachments: [file] },
+    });
+    story.resolve(Request, Msg.Error({ message: "Try again" }));
+    expect(story.model.attachments).toEqual([file]);
   }).pipe(Effect.scoped, Effect.runSync));

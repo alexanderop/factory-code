@@ -38,7 +38,9 @@ for (const cli of ["codex", "claude"])
   writeFileSync(
     join(home, cli),
     `#!/bin/sh
+if [ "$1" = "app-server" ]; then exit 0; fi
 data=$(cat)
+printf '%s\\n' "$@" > "${home}/${cli}-args"
 printf '%s' "$data" > "${home}/${cli}-input"
 if printf '%s' "$data" | grep -q "You are running inside Factory Code"; then exit 6; fi
 if printf '%s' "$@" | grep -q "You are designing the"; then
@@ -147,6 +149,21 @@ try {
     "yes",
   );
   await page.locator('iframe[title="Manual widget"][height="80"]').waitFor();
+  await manual
+    .locator('html[data-appearance="dark"]')
+    .waitFor({ state: "attached" });
+  await click("Settings");
+  await click("Appearance");
+  await click("Harbor light");
+  await page.keyboard.press("Escape");
+  await manual
+    .locator('html[data-appearance="light"]')
+    .waitFor({ state: "attached" });
+  await manual.getByText("7", { exact: true }).waitFor();
+  await page.keyboard.press("Control+Alt+Shift+a");
+  await manual
+    .locator('html[data-appearance="dark"]')
+    .waitFor({ state: "attached" });
   await click("Expand preview");
   await manual.getByRole("button").click();
   await page.keyboard.press("Escape");
@@ -329,7 +346,7 @@ try {
   const message = page.getByRole("textbox", { name: "Message" });
   const brief = page.getByRole("textbox", { name: "Factory brief" });
   await message.fill("$set");
-  await page.getByRole("button", { name: /\$setup-factory/ }).click();
+  await page.getByRole("option", { name: /\$setup-factory/ }).click();
   assert.equal(await brief.inputValue(), "");
   await click("Cancel");
   await message.fill("/setup-factory Run checks before review");
@@ -337,7 +354,7 @@ try {
   assert.equal(await brief.inputValue(), "Run checks before review");
   await click("Cancel");
   assert.equal(
-    await message.inputValue(),
+    await message.innerText(),
     "/setup-factory Run checks before review",
   );
   await message.fill("");
@@ -392,10 +409,25 @@ try {
   await page
     .getByRole("combobox", { name: "Provider" })
     .selectOption("claude-code");
+  await page.getByLabel("Attach files").setInputFiles({
+    name: "notes.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("Review context"),
+  });
+  await button("Remove notes.md").waitFor();
   await message.fill("another request create widget");
   await click("Send request");
   await click("Start run");
   await see("Recorded by claude");
+
+  const directory = /--add-dir\n([^\n]+)/.exec(
+    readFileSync(join(home, "claude-args"), "utf8"),
+  )?.[1];
+
+  assert(directory && directory.startsWith(join(home, "uploads") + "/"));
+  const file = join(directory, "file.md");
+  assert(readFileSync(join(home, "claude-input"), "utf8").includes(file));
+  assert.equal(readFileSync(file, "utf8"), "Review context");
   await page
     .frameLocator('iframe[title="Claude widget"]')
     .getByRole("button", { name: "Compute" })
@@ -405,18 +437,48 @@ try {
   await page.keyboard.press("Control+d");
   await see("Claude widget");
   await message.fill("Keep me");
+  await page.reload();
+  await see("Claude widget");
+  assert.equal(await message.innerText(), "Keep me");
   await page.keyboard.press("Control+2");
   await see("Codex widget");
   await page.keyboard.press("Control+Shift+[");
   await see("Claude widget");
-  assert.equal(await message.inputValue(), "Keep me");
+  assert.equal(await message.innerText(), "Keep me");
   await page.keyboard.press("Control+n");
   await see("This repository opens in direct agent mode.");
   await page.keyboard.type("Typing works");
-  assert.equal(await message.inputValue(), "Typing works");
+  assert.equal(await message.innerText(), "Typing works");
   await message.fill("");
   await page.keyboard.press("Control+1");
   await see("Claude widget");
+  await page.getByRole("combobox", { name: "Provider" }).selectOption("codex");
+  await page.getByRole("textbox", { name: "Default model" }).fill("test-model");
+  await click("Browse files");
+  await click("Open proof.md");
+  await click("Mention in chat");
+  await message.getByRole("button", { name: "@proof.md" }).waitFor();
+  assert.equal(await message.innerText(), "Keep me @proof.md ");
+  await page.keyboard.press("Control+d");
+  await click("Comment on proof.md:1");
+  await page
+    .getByRole("textbox", { name: "Review comment" })
+    .fill("Explain this change");
+  await click("Add to message");
+  assert.match(
+    await message.innerText(),
+    /Keep me @proof.md [\s\S]*Review proof.md:1[\s\S]*Explain this change/,
+  );
+  await message.fill("first request after handoff");
+  await click("Send request");
+  await see("test-model");
+  await click("Start run");
+  await see("Recorded by codex");
+  await see("Switched to codex · test-model");
+  assert.match(
+    readFileSync(join(home, "codex-input"), "utf8"),
+    /another request create widget/,
+  );
   await click("Settings");
   await click("Global defaults");
   const rules = page.getByRole("textbox", { name: "Global CLAUDE.md" });
@@ -484,6 +546,13 @@ try {
   );
   await click("Start design");
   await see("Proposed factory");
+  assert.equal(
+    await page
+      .getByRole("region", { name: "Drafts" })
+      .getByText(request, { exact: true })
+      .count(),
+    0,
+  );
   const localManifest = join(repo, "factory/factory.yaml");
   assert(!existsSync(localManifest));
   await click("Open proposal in Studio");
@@ -547,6 +616,32 @@ try {
   await message.fill("first request for routing");
   await click("Send request");
   await click("Start run");
+  await button("Approve & continue").waitFor();
+
+  if (await button("Show sidebar").isVisible()) await click("Show sidebar");
+
+  if (await button("Clear filters").isVisible()) await click("Clear filters");
+  await page
+    .locator('[data-sidebar-id][aria-current="true"]')
+    .evaluate((node) => {
+      const data = new DataTransfer();
+      data.items.add(
+        new File(["for the next turn"], "follow-up.txt", {
+          type: "text/plain",
+        }),
+      );
+      node.dispatchEvent(
+        new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: data,
+        }),
+      );
+    });
+  await button("Remove follow-up.txt").waitFor();
+  await button("Queue follow-up").waitFor();
+  await click("Remove follow-up.txt");
+  await click("Decision note");
   await click("Approve & continue");
   await see("Run completed");
   await see("Route 2 · Otherwise");

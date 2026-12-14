@@ -1,3 +1,11 @@
+import { savedLayout } from "../terminal/update.ts";
+import { targets, optionsFor, setEffort, metadata } from "../models/catalog.ts";
+import { initialUsage } from "../usage/state.ts";
+import { visibleDrafts, openDraft, newThread } from "../drafts/sessions.ts";
+import { activeDraft } from "../../app/model.ts";
+import { scratchId } from "../../../shared/contracts.ts";
+import { groups } from "../threads/organization.ts";
+import { resetReview } from "../git/state.ts";
 import { edit } from "../studio/edit.ts";
 import { designForm } from "../studio/setup.ts";
 import {
@@ -16,6 +24,9 @@ export function execute(m: Model, command: string): Model {
   const r = selected(m),
     runs = visibleRuns(m);
 
+  const drafts = visibleDrafts(m);
+  const keys = [...drafts.map((d) => d.key), ...runs.map((r) => r.id)];
+
   const base = {
     ...m,
     modal: "",
@@ -27,7 +38,11 @@ export function execute(m: Model, command: string): Model {
   };
 
   const jump = (index: number) =>
-    runs[index] ? choose(base, runs[index].id) : base;
+    drafts[index]
+      ? openDraft(base, drafts[index].key)
+      : keys[index]
+        ? choose(base, keys[index])
+        : base;
 
   if (/^mod\+[1-9]$/.test(command)) return jump(Number(command.at(-1)) - 1);
   const spec = availableCommands(m).find(([id]) => id === command);
@@ -41,15 +56,56 @@ export function execute(m: Model, command: string): Model {
         ...base,
         modal: m.modal === "Command palette" ? "" : "Command palette",
       };
+    case "permissions":
+      return { ...base, modal: "Permissions" };
+    case "models":
+      return { ...base, modelFilter: "", modal: "Choose models" };
+    case "effortUp":
+    case "effortDown": {
+      const [choice] = targets(base);
+
+      if (!choice) return base;
+      const options = optionsFor(base, choice);
+
+      if (!options.length) return base;
+      const current = base.effort || metadata(m, choice)?.preferred || "medium";
+      const index = options.indexOf(current);
+
+      const next =
+        index < 0
+          ? id === "effortUp"
+            ? options.length - 1
+            : 0
+          : Math.max(
+              0,
+              Math.min(
+                options.length - 1,
+                index + (id === "effortUp" ? 1 : -1),
+              ),
+            );
+
+      return setEffort(base, choice, options[next]);
+    }
+
+    case "scratch":
+      return fresh(base, scratchId);
     case "new":
-      return fresh(base, m.projectFilter || projectOf(m).id);
+      return newThread(base, m.projectFilter || projectOf(m).id);
+    case "nextUnread": {
+      const unread = groups({ ...m, filter: "Unread" }).flatMap((g) => g.rows);
+      const current = unread.findIndex((t) => t.id === m.thread);
+      const next = unread[(current + 1) % unread.length];
+
+      return next ? choose({ ...base, filter: "Threads" }, next.id) : base;
+    }
+
     case "previous":
     case "next": {
-      if (!runs.length) return base;
-      const i = runs.findIndex((run) => run.id === m.thread);
+      if (!keys.length) return base;
+      const i = keys.indexOf(activeDraft(m));
 
       return jump(
-        i < 0 ? 0 : (i + (id === "next" ? 1 : -1) + runs.length) % runs.length,
+        i < 0 ? 0 : (i + (id === "next" ? 1 : -1) + keys.length) % keys.length,
       );
     }
 
@@ -62,18 +118,51 @@ export function execute(m: Model, command: string): Model {
       return edit(base);
     case "sidebar":
       return { ...base, side: !m.side };
+    case "browser":
+      return {
+        ...base,
+        preview: {
+          ...m.preview,
+          open: !m.preview.open,
+          recording: false,
+          large: false,
+          picking: false,
+          loading: false,
+          error: "",
+        },
+      };
     case "panel":
       return {
         ...base,
         section: "Activity",
-        panel: m.section === "Activity" ? !m.panel : true,
+        preview: { ...m.preview, open: false, recording: false },
+        panel: !m.preview.open && m.section === "Activity" ? !m.panel : true,
+      };
+    case "files":
+      return {
+        ...base,
+        ...resetReview,
+        section: m.section === "Files" ? "Activity" : "Files",
+      };
+    case "terminal":
+      return {
+        ...base,
+        shell: !m.shell,
+        terminals: { ...m.terminals, [m.thread]: savedLayout(m) },
+        panes: {},
+        shellPreview: null,
+        shellLarge: false,
       };
     case "changes":
     case "blueprint": {
       if (id === "changes" && r?.cloud) return m;
       const target = id === "changes" ? "Changes" : "Blueprint";
 
-      return { ...base, section: m.section === target ? "Activity" : target };
+      return {
+        ...base,
+        ...resetReview,
+        section: m.section === target ? "Activity" : target,
+      };
     }
 
     case "preview": {
@@ -93,6 +182,22 @@ export function execute(m: Model, command: string): Model {
         ...base,
         ...defaultsForm(m.data.defaults),
         modal: "Global defaults",
+      };
+    case "snooze":
+      return { ...base, modal: "Snooze", sleepDuration: "", sleepTime: "" };
+    case "findThread":
+      return {
+        ...base,
+        section: "Activity",
+        activityFind: { open: true, query: "", index: 0 },
+      };
+    case "theme":
+      return { ...base, modal: "Appearance" };
+    case "usage":
+      return {
+        ...base,
+        modal: "Usage",
+        usage: { ...initialUsage, days: m.usage.days },
       };
     case "search":
       return { ...base, modal: "Search" };

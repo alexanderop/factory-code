@@ -1,3 +1,4 @@
+import { groupKey } from "../../../shared/sidebar.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import {
   Msg,
@@ -5,6 +6,7 @@ import {
   send,
   type Model,
   projectOf,
+  draftFields,
   usesDirect,
   environmentOf,
   githubAvailable,
@@ -13,6 +15,7 @@ import {
   Action,
   projectFactory,
   promptExample,
+  scratchId,
 } from "../../../shared/contracts.ts";
 import type { H } from "../../app/ui.ts";
 
@@ -25,6 +28,13 @@ export function NewThread(h: H, m: Model) {
 
   return h.div.class("welcome scroll").children(
     h.div.class("welcome-body").children(
+      m.draftGroup &&
+        h.strong(
+          "New thread in " +
+            (m.data.runs.find(
+              (r) => !r.archived && groupKey(r) === m.draftGroup,
+            )?.organization?.group ?? "a removed group"),
+        ),
       h.img.attrs({ src: "/mark.svg", alt: "" }),
       h.h2(
         cloud
@@ -36,21 +46,25 @@ export function NewThread(h: H, m: Model) {
       h.p
         .class("muted")
         .children(
-          cloud
-            ? projectFactory(p)?.dispatch
-              ? "Send a task to the published workflow. Review the request before starting."
-              : "Describe a task to create an issue or enter an existing issue number like #123. Review the request before GitHub applies factory:go."
-            : env
-              ? direct
-                ? "A direct agent will use the remote checkout without running factory stages."
-                : "Review the remote checkout before sending your request."
-              : direct && p.factory
-                ? "Work directly with an agent in a new local worktree."
-                : p.factory
-                  ? "New runs follow the " +
-                    p.factory.name +
-                    (p.inherited ? " global blueprint." : " blueprint.")
-                  : "This repository opens in direct agent mode.",
+          p.folder
+            ? p.id === scratchId
+              ? "Start in a new local folder without Git. You can turn it into a project later."
+              : "Work directly in this folder. Threads in this project share the same files."
+            : cloud
+              ? projectFactory(p)?.dispatch
+                ? "Send a task to the published workflow. Review the request before starting."
+                : "Describe a task to create an issue or enter an existing issue number like #123. Review the request before GitHub applies factory:go."
+              : env
+                ? direct
+                  ? "A direct agent will use the remote checkout without running factory stages."
+                  : "Review the remote checkout before sending your request."
+                : direct && p.factory
+                  ? "Work directly with an agent in a new local worktree."
+                  : p.factory
+                    ? "New runs follow the " +
+                      p.factory.name +
+                      (p.inherited ? " global blueprint." : " blueprint.")
+                    : "This repository opens in direct agent mode.",
         ),
       !cloud &&
         !env &&
@@ -65,33 +79,41 @@ export function NewThread(h: H, m: Model) {
         m.data.projects.map((project) =>
           Button(h, {
             label: project.name,
-            onClick: Msg.New({ id: project.id }),
-            icon: "FolderGit2",
+            onClick: Msg.New({ id: project.id, group: m.draftGroup }),
+            icon: project.folder ? "Folder" : "FolderGit2",
             selected: project.id === p.id,
           }),
         ),
+        m.data.scratch &&
+          Button(h, {
+            label: "No project",
+            icon: "Folder",
+            selected: p.id === scratchId,
+            onClick: Msg.New({ id: scratchId, group: m.draftGroup }),
+          }),
         Button(h, {
           label: "Add project",
           onClick: set("modal", "Add project"),
           icon: "Plus",
         }),
       ),
-      h.div.class("choices factory-actions").children(
-        Button(h, {
-          label: (p.inherited ? p.localFactory : p.factory)
-            ? "Edit project factory"
-            : "Create project factory",
-          onClick: Msg.EditLocal(),
-          icon: "Workflow",
-          variant: "plain",
-        }),
-        Button(h, {
-          label: "Design with agent",
-          onClick: Msg.Design({ scope: "project" }),
-          icon: "MessageSquare",
-          variant: "plain",
-        }),
-      ),
+      !p.folder &&
+        h.div.class("choices factory-actions").children(
+          Button(h, {
+            label: (p.inherited ? p.localFactory : p.factory)
+              ? "Edit project factory"
+              : "Create project factory",
+            onClick: Msg.EditLocal(),
+            icon: "Workflow",
+            variant: "plain",
+          }),
+          Button(h, {
+            label: "Design with agent",
+            onClick: Msg.Design({ scope: "project" }),
+            icon: "MessageSquare",
+            variant: "plain",
+          }),
+        ),
       !cloud &&
         !env &&
         p.factoryProblem &&
@@ -133,11 +155,12 @@ export function NewThread(h: H, m: Model) {
         h.div.class("problem").children(
           Icon(h, "CircleAlert"),
           h.p(p.problem),
-          Button(h, {
-            label: "Refresh",
-            onClick: send(Action.cases.Refresh.make({ id: p.id })),
-            icon: "RefreshCw",
-          }),
+          !p.folder &&
+            Button(h, {
+              label: "Refresh",
+              onClick: send(Action.cases.Refresh.make({ id: p.id })),
+              icon: "RefreshCw",
+            }),
         ),
       p.example &&
         !env &&
@@ -149,6 +172,7 @@ export function NewThread(h: H, m: Model) {
             "click",
             send(
               Action.cases.Start.make({
+                ...draftFields(m),
                 provider: "example",
                 project: p.id,
                 prompt: promptExample,

@@ -1,5 +1,5 @@
 import { it, expect, afterEach } from "vitest";
-import { Effect, Exit, Scope } from "effect";
+import { Schema as S, Effect, Exit, Scope } from "effect";
 import { mkdtempSync, rmSync, appendFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,25 @@ import { makeEngine } from "../server/application.ts";
 import { localAdapters } from "../server/engine.ts";
 import { openStore } from "../server/adapters/sqlite.ts";
 import { initExample, inspect } from "../server/adapters/workspace.ts";
-import { RunnerRequest } from "../shared/runner.ts";
+import { once } from "node:events";
+import type { Agent } from "../server/ports.ts";
+import { hostedRuns } from "../server/features/runner/hosted.ts";
+import { runnerHost } from "../server/adapters/http/runner.ts";
+import { uploads } from "../server/adapters/uploads.ts";
+import { Attachment } from "../shared/uploads.ts";
+import { RemoteInfo } from "../shared/contracts.ts";
+import { runnerStamp } from "../server/features/runner/protocol.ts";
+import { runnerTransfers } from "../server/features/runner/transfers.ts";
+import {
+  restoreFiles,
+  translated,
+  transfer,
+} from "../server/features/runner/inputs.ts";
+import {
+  RunnerRequest,
+  RunnerSnapshot,
+  RunnerPulse,
+} from "../shared/runner.ts";
 import { Action, localFactoryReady, permitted } from "../shared/contracts.ts";
 import { runnerClient } from "../server/adapters/runner-client.ts";
 
@@ -17,7 +35,7 @@ afterEach(() => {
   while (cleanup.length) cleanup.pop()?.();
 });
 
-function setup() {
+function setup(invoke: Agent = async () => "Direct success") {
   const dir = mkdtempSync(join(tmpdir(), "factory-code-profiles-"));
   const repo = initExample(dir);
   const store = openStore(dir, ["codex"]);
@@ -26,7 +44,7 @@ function setup() {
   const engine = makeEngine(
     {
       store,
-      ...localAdapters(store.home, new Map(), async () => "Direct success"),
+      ...localAdapters(store.home, new Map(), invoke),
     },
     scope,
   );
@@ -58,7 +76,7 @@ function setup() {
     return { project, start };
   };
 
-  return { file, inspectProject, store };
+  return { file, inspectProject, store, engine, repo, dir };
 }
 
 it("keeps local direct conversations available when a project restricts execution", () => {
@@ -102,4 +120,369 @@ it("rejects untrusted credential names and non-loopback HTTP before connecting",
   await expect(
     call({ url: "https://example.org", tokenKey: "GH_TOKEN" }, body),
   ).rejects.toThrow();
+});
+
+it("streams authenticated transfers into the intended thread and refuses foreign receipts, stale messages and unsupported clients", async () => {
+  const { engine, repo, dir, store } = setup();
+  const storage = uploads(store.home);
+  const local = uploads(join(dir, "desktop"));
+  const tokenKey = "FACTORY_CODE_TOKEN_TEST";
+  const token = crypto.randomUUID();
+  const host = runnerHost(engine, { demo: repo }, token, false, storage);
+  host.listen(0, "127.0.0.1");
+  await once(host, "listening");
+  cleanup.push(() => {
+    host.close();
+    host.closeAllConnections();
+  });
+  const address = host.address();
+
+  if (!address || S.is(S.String)(address))
+    throw Error("Server failed to start.");
+  const env = { url: "http://127.0.0.1:" + address.port, tokenKey };
+  const call = runnerClient(new Map([[tokenKey, token]]), local);
+  const project = "demo";
+
+  const info = S.decodeUnknownSync(RemoteInfo)(
+    await call(env, RunnerRequest.cases.Inspect.make({ project })),
+  );
+
+  expect(info.interactive).toBe(true);
+
+  const id = "remote-" + crypto.randomUUID(),
+    other = "remote-" + crypto.randomUUID();
+
+  async function* bytes() {
+    yield Buffer.from("data");
+  }
+
+  const file = await local.save(bytes(), "notes.txt", 4);
+  const upload = RunnerRequest.cases.Upload.make({ id, project, file });
+  await expect(
+    runnerClient(new Map([[tokenKey, "wrong"]]), local)(env, upload),
+  ).rejects.toThrow(/authentication/);
+  await expect(call(env, { ...upload, project: "unknown" })).rejects.toThrow(
+    /destination/,
+  );
+  await expect(
+    call(env, { ...upload, file: { ...file, name: "different" } }),
+  ).rejects.toThrow(/details changed/);
+  const receipt = S.decodeUnknownSync(Attachment)(await call(env, upload));
+  expect(receipt.id).not.toEqual(file.id);
+
+  const start = RunnerRequest.cases.Start.make({
+    id,
+    project,
+    head: info.head,
+    revision: info.revision,
+    provider: "codex",
+    model: "",
+    prompt: "Test transfer",
+    direct: true,
+    attachments: [receipt],
+    options: { streamCodex: false, steerClaude: false },
+  });
+
+  await expect(call(env, { ...start, id: other })).rejects.toThrow(
+    /different runner thread/,
+  );
+  expect(store.state().runs).toEqual([]);
+  await call(env, start);
+  await expect(call(env, start)).rejects.toThrow(/already submitted/);
+  await expect.poll(() => store.get(id).status).toBe("completed");
+  const status = RunnerRequest.cases.Status.make({ project, id });
+  const fresh = S.decodeUnknownSync(RunnerSnapshot)(await call(env, status));
+  expect(fresh.entries[0].attachments).toEqual([receipt]);
+  expect(() => restoreFiles(fresh)).toThrow(/unknown file/);
+  expect(
+    restoreFiles(fresh, { [receipt.id]: file }).entries[0].attachments,
+  ).toEqual([file]);
+  const stamp = runnerStamp(fresh);
+  const light = await call(env, { ...status, stamp });
+  expect(S.is(RunnerPulse)(light)).toBe(true);
+  expect(light).not.toHaveProperty("entries");
+
+  const action = Action.cases.Start.make({
+    from: id,
+    project,
+    revision: "",
+    provider: "codex",
+    model: "",
+    prompt: "Follow-up",
+  });
+
+  const follow = RunnerRequest.cases.Input.make({
+    id,
+    project,
+    version: fresh.updated,
+    action,
+  });
+
+  await expect(
+    call(env, { ...follow, action: { ...action, from: other } }),
+  ).rejects.toThrow(/Invalid runner input/);
+  await expect(
+    call(env, { ...follow, action: { ...action, threadAccess: ["another"] } }),
+  ).rejects.toThrow(/thread references/);
+  await expect(call(env, { ...follow, version: 0 })).rejects.toThrow(/changed/);
+  await call(env, follow);
+  await expect(call(env, follow)).rejects.toThrow(/changed/);
+  await expect.poll(() => store.get(id).status).toBe("completed");
+  expect(
+    store.get(id).entries.filter((e) => e.kind === "request"),
+  ).toHaveLength(2);
+
+  const legacy = RunnerRequest.cases.Start.make({
+    id: other,
+    project,
+    head: info.head,
+    revision: info.revision,
+    provider: "codex",
+    model: "",
+    prompt: "Older desktop",
+    direct: true,
+  });
+
+  await call(env, legacy);
+  await expect.poll(() => store.get(other).status).toBe("completed");
+  await expect(
+    call(env, { ...follow, id: other, action: { ...action, from: other } }),
+  ).rejects.toThrow(/Invalid runner input/);
+  await expect(call(env, { ...upload, id: other })).rejects.toThrow(
+    /cannot receive/,
+  );
+}, 15000);
+
+it("negotiates runner modes and binds each decision to its live worker", async () => {
+  const answers: string[] = [];
+
+  const { store, repo, engine } = setup(async (...args) => {
+    const control = args[8];
+
+    if (!control?.permission) throw Error("Missing channel");
+
+    return new Promise<string>((resolve) =>
+      control.permission?.(
+        {
+          title: "Bash",
+          details: "private command",
+          scope: "host",
+          reason: "Review",
+          session: false,
+        },
+        (choice) => {
+          answers.push(choice);
+          resolve("Reviewed");
+        },
+      ),
+    );
+  });
+
+  const project = "demo",
+    id = "remote-" + crypto.randomUUID();
+
+  const host = (full = false) =>
+    hostedRuns(
+      engine,
+      { demo: repo },
+      false,
+      () => "head",
+      uploads(store.home).verify,
+      full,
+    );
+
+  const { handle } = host();
+  const inspect = RunnerRequest.cases.Inspect.make({ project });
+  const info = S.decodeUnknownSync(RemoteInfo)(await handle(inspect));
+  expect(info.permissionModes).toEqual([
+    "standard",
+    "supervised",
+    "edits",
+    "auto",
+  ]);
+
+  const start = RunnerRequest.cases.StartControlled.make({
+    id,
+    project,
+    head: info.head,
+    revision: info.revision,
+    provider: "codex",
+    model: "",
+    prompt: "Review access",
+    direct: true,
+    options: { streamCodex: false, steerClaude: false },
+    permission: "supervised",
+  });
+
+  await expect(handle({ ...start, permission: "full" })).rejects.toThrow(
+    /disabled/,
+  );
+  await handle(start);
+  await expect.poll(() => engine.permissions.snapshot().length).toBe(1);
+  const run = store.get(id);
+
+  const poll = RunnerRequest.cases.Status.make({
+    project,
+    id,
+    stamp: runnerStamp(run),
+  });
+
+  const pulse = S.decodeUnknownSync(RunnerPulse)(await handle(poll));
+  const key = pulse.approvals?.[0]?.key ?? "";
+  expect(pulse.approvals?.[0]?.details).toBe("private command");
+  expect(JSON.stringify(run)).not.toContain("private command");
+
+  const action = Action.cases.DecidePermission.make({
+    id,
+    key,
+    choice: "allow",
+  });
+
+  const decision = RunnerRequest.cases.Controlled.make({
+    id,
+    project,
+    version: run.updated,
+    action,
+  });
+
+  await expect(
+    handle(
+      RunnerRequest.cases.Input.make({
+        id,
+        project,
+        version: run.updated,
+        action,
+      }),
+    ),
+  ).rejects.toThrow(/permissions changed/);
+  await expect(
+    handle({ ...decision, action: { ...action, id: "other" } }),
+  ).rejects.toThrow(/Invalid runner input/);
+  await expect(
+    handle({ ...decision, action: { ...action, choice: "session" } }),
+  ).rejects.toThrow(/one-time/);
+  await expect(
+    handle({ ...decision, action: { ...action, key: crypto.randomUUID() } }),
+  ).rejects.toThrow(/expired/);
+  expect(answers).toEqual([]);
+  await handle(decision);
+  await expect(handle(decision)).rejects.toThrow(/expired/);
+  await expect.poll(() => store.get(id).status).toBe("completed");
+  expect(answers).toEqual(["allow"]);
+  expect(JSON.stringify(await handle(poll))).not.toContain("private command");
+
+  const change = RunnerRequest.cases.Controlled.make({
+    id,
+    project,
+    version: store.get(id).updated,
+    action: Action.cases.SetPermission.make({
+      id,
+      expected: "supervised",
+      mode: "full",
+    }),
+  });
+
+  await expect(handle({ ...change, version: run.updated })).rejects.toThrow(
+    /current permissions/,
+  );
+  await expect(handle(change)).rejects.toThrow(/disabled/);
+  const enabled = host(true);
+  await enabled.handle(change);
+  expect(store.get(id).permission).toBe("full");
+  await expect(
+    handle({
+      ...decision,
+      version: store.get(id).updated,
+      action: Action.cases.Start.make({
+        project,
+        from: id,
+        provider: "codex",
+        model: "",
+        revision: "",
+        prompt: "Follow-up",
+      }),
+    }),
+  ).rejects.toThrow(/disabled/);
+  expect(store.get(id).status).toBe("completed");
+}, 15000);
+
+it("keeps per-question file boundaries intact during translation", () => {
+  const files = ["one", "two", "three"].map((id) => ({
+    id,
+    name: id,
+    size: 2,
+    type: "text/plain",
+  }));
+
+  const remote = files.map((f) => ({ ...f, id: "runner-" + f.id }));
+
+  const action = Action.cases.ReplyQuestion.make({
+    key: "q",
+    mode: "reply",
+    token: "",
+    id: "r",
+    version: 42,
+    answers: [files.slice(0, 2), [], files.slice(2)].map((attachments) => ({
+      text: "See attached",
+      choices: [],
+      attachments,
+    })),
+  });
+
+  const mapped = translated(action, remote);
+
+  if (!Action.guards.ReplyQuestion(mapped))
+    throw Error("Wrong runner command.");
+  expect(mapped.answers.map((a) => a.attachments)).toEqual([
+    remote.slice(0, 2),
+    [],
+    remote.slice(2),
+  ]);
+});
+
+it("ignores late receipts after a transfer is cancelled and retires the token", async () => {
+  const jobs = runnerTransfers();
+  let token = "";
+  let count = 0;
+
+  const stop = jobs.subscribe((items) => {
+    count = items.length;
+
+    if (items[0]) token = items[0].token;
+  });
+
+  const upload = {
+    id: crypto.randomUUID(),
+    size: 30,
+    name: "report.txt",
+    type: "text/plain",
+  };
+
+  const seen: string[] = [];
+  await expect(
+    transfer(
+      async (_env, request, signal, progress) => {
+        if (!RunnerRequest.guards.Upload(request))
+          throw Error("Unexpected request");
+        seen.push(request.file.id);
+        progress?.(15);
+        expect(count).toBe(1);
+        expect(jobs.cancel("unknown")).toBe(false);
+        expect(signal?.aborted).toBe(false);
+        expect(jobs.cancel(token)).toBe(true);
+        expect(signal?.aborted).toBe(true);
+
+        return { ...upload, id: crypto.randomUUID() };
+      },
+      jobs,
+      { url: "", name: "Team", tokenKey: "" },
+      "remote-test",
+      "demo",
+      [upload, { ...upload, id: crypto.randomUUID() }],
+    ),
+  ).rejects.toThrow("Transfer cancelled");
+  expect(seen).toEqual([upload.id]);
+  expect(count).toBe(0);
+  expect(jobs.cancel(token)).toBe(false);
+  stop();
 });

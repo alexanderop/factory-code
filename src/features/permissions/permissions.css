@@ -1,0 +1,82 @@
+.permission-list,
+.permission-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.permission-row {
+  display: flex;
+  align-items: flex-start;
+  text-align: left;
+  padding: 12px;
+  gap: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.permission-row small {
+  display: block;
+  line-height: 1.55;
+  color: var(--dim);
+  margin-top: 4px;
+}
+.permission-row svg {
+  flex: none;
+  margin-top: 1px;
+}
+.permission-row.chosen {
+  opacity: 1;
+  color: var(--teal);
+  border-color: currentColor;
+}
+.permission-high,
+.permission-row.chosen.permission-high {
+  color: var(--orange);
+}
+.permission-defaults label {
+  display: block;
+  margin: 10px 0;
+}
+.permission-cards {
+  max-height: min(38vh, 400px);
+  overflow: auto;
+  margin: 8px 0;
+  overscroll-behavior: contain;
+}
+.permission-card {
+  border: 1px solid var(--orange);
+  border-radius: 12px;
+  background: var(--side);
+  padding: 13px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.permission-card + .permission-card {
+  margin-top: 8px;
+}
+.permission-card .line {
+  flex-wrap: wrap;
+  color: var(--orange);
+}
+.permission-card p,
+.permission-card .actions {
+  margin: 0;
+}
+.permission-card small {
+  color: var(--dim);
+}
+.permission-card pre {
+  max-height: 16vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  direction: ltr;
+  unicode-bidi: isolate;
+  background: var(--bg);
+  padding: 10px;
+  border-radius: 8px;
+  font: 12px/1.5 var(--mono);
+}

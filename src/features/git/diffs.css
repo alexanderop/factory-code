@@ -1,0 +1,71 @@
+.patch-heading {
+  display: flex;
+  align-items: center;
+  padding-right: 10px;
+  background: var(--line);
+}
+.patch-heading button:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.diff-header,
+.git-tabs {
+  flex-wrap: wrap;
+}
+.diff-tools {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--card);
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: 0 6px 16px #0004;
+}
+.diff-search {
+  flex: 1;
+}
+.diff-search small {
+  white-space: nowrap;
+}
+.diff-search input {
+  min-width: 80px;
+  flex: 1;
+}
+.diff-hit {
+  background: var(--orange-bg);
+  color: var(--orange);
+  border-radius: 2px;
+}
+.diff-hit.active {
+  background: #ffcb54;
+  color: #231708;
+  outline: 1px solid var(--orange);
+  scroll-margin: 80px;
+}
+.accessible-diff .patch-add,
+.accessible-diff .patch-remove {
+  color: var(--blue);
+  background: var(--blue-bg);
+}
+.accessible-diff .patch-remove {
+  color: var(--orange);
+  background: var(--orange-bg);
+}
+.accessible-diff section button .tw\:text-success {
+  color: var(--blue);
+}
+.accessible-diff section button .tw\:text-error {
+  color: var(--orange);
+}
+.diff select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.bubble button[aria-label^="Review turn"] {
+  display: flex;
+  margin-top: 8px;
+}

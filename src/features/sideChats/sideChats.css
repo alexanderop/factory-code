@@ -1,0 +1,109 @@
+.side-chat {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 clamp(320px, 31vw, 510px);
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--side);
+}
+.side-chat-head {
+  padding: 8px 12px;
+  font-size: 13px;
+  gap: 6px;
+}
+.side-chat-head strong {
+  margin-right: auto;
+}
+.side-tabs {
+  flex: none;
+  padding: 0 12px 9px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  gap: 6px;
+}
+.side-tabs button {
+  max-width: 175px;
+  flex: none;
+  padding: 6px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  font-size: 12px;
+  background: var(--card);
+  color: var(--dim);
+}
+.side-tabs button[aria-current="true"] {
+  border-color: var(--blue);
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+.side-feed {
+  padding: 16px;
+  flex: 1;
+  min-height: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.side-welcome {
+  color: var(--dim);
+  margin: 12% 8%;
+}
+.side-welcome h3 {
+  margin: 8px 0;
+  color: var(--text);
+  font-size: 16px;
+}
+.side-row {
+  margin-bottom: 18px;
+  white-space: pre-wrap;
+}
+.side-row small {
+  display: block;
+  font-size: 11px;
+  color: var(--quiet);
+  margin-bottom: 4px;
+}
+.side-row.side-request {
+  padding: 10px 13px;
+  margin-left: 12%;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: 12px 12px 2px 12px;
+}
+.side-row.side-error {
+  color: var(--red);
+}
+.side-compose {
+  margin: 12px;
+}
+.side-compose textarea {
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  width: 100%;
+  resize: vertical;
+  min-height: 76px;
+  max-height: 35vh;
+  font-size: 14px;
+  padding: 10px;
+  margin: 6px 0;
+  line-height: 1.5;
+}
+.side-compose textarea:focus {
+  outline: 1px solid var(--blue);
+}
+.side-compose .apart {
+  gap: 8px;
+}
+.side-chat-origin {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+@media (max-width: 860px) {
+  .side-chat {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+  }
+}

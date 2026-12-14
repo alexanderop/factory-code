@@ -12,9 +12,9 @@
 }
 .trace-toolbar {
   padding: 10px 16px;
-  color: #b6b8c5;
-  background: #141416;
-  border-bottom: 1px solid #29292f;
+  color: var(--dim);
+  background: var(--field);
+  border-bottom: 1px solid var(--edge);
   font-size: 12px;
   flex-wrap: wrap;
 }
@@ -33,17 +33,17 @@
 .trace-current,
 .trace-choice,
 .overview-card {
-  background: linear-gradient(120deg, #222329, #18191e);
-  border: 1px solid #393a43;
+  background: linear-gradient(120deg, var(--line), var(--raised));
+  border: 1px solid var(--edge);
   border-radius: 12px;
   box-shadow: 0 3px 8px #0003;
 }
 .trace-current {
   gap: 14px;
   padding: 14px 18px;
-  border-color: #698aca;
-  background: linear-gradient(110deg, #202f4c, #1c2031);
-  box-shadow: 0 0 0 3px #4f80ff21;
+  border-color: var(--blue);
+  background: linear-gradient(110deg, var(--blue-bg), var(--raised));
+  box-shadow: 0 0 0 3px var(--blue-edge);
 }
 .trace-current h3 {
   font-size: 17px;
@@ -56,7 +56,7 @@
 .trace-sidebar code,
 .route-overview code {
   display: block;
-  color: #a0a5b7;
+  color: var(--dim);
   font:
     11px/1.5 ui-monospace,
     Menlo,
@@ -64,13 +64,13 @@
   overflow-wrap: anywhere;
 }
 .trace-current code {
-  color: #b0c1e1;
+  color: var(--blue);
 }
 .trace-gate {
   font-size: 13px;
-  color: #ffd39e;
-  background: #2c231b;
-  border: 1px solid #644323;
+  color: var(--orange);
+  background: var(--orange-bg);
+  border: 1px solid var(--orange);
   border-radius: 8px;
   padding: 10px;
   margin-top: 12px;
@@ -102,7 +102,7 @@
   left: -29px;
   height: calc(50% + 15px);
   width: 28px;
-  border: solid #586078;
+  border: solid var(--blue);
   border-width: 0 0 1.5px 1.5px;
   border-bottom-left-radius: 12px;
 }
@@ -113,19 +113,19 @@
 }
 .trace-choice:hover:enabled,
 .overview-card.picked {
-  border-color: #85aaff;
-  background: #1b263b;
+  border-color: var(--blue);
+  background: var(--blue-bg);
 }
 .trace-choice:hover:enabled::before {
-  border-color: #91adff;
+  border-color: var(--blue);
   z-index: 1;
 }
 .route-index {
   display: inline-grid;
   place-items: center;
-  color: #aac2ff;
-  background: #243453;
-  border: 1px solid #33476b;
+  color: var(--blue);
+  background: var(--blue-bg);
+  border: 1px solid var(--blue);
   border-radius: 7px;
   width: 23px;
   height: 23px;
@@ -133,15 +133,15 @@
   flex: none;
 }
 .trace-rule {
-  color: #c3ccde;
+  color: var(--subtle);
 }
 .trace-choice .ic,
 .rule-heading .ic {
-  color: #98b6f9;
+  color: var(--blue);
 }
 .trace-choice.returning .ic,
 .trace-choice.returning .trace-rule {
-  color: #edb372;
+  color: var(--orange);
 }
 .trace-choice.terminal .ic,
 .trace-finish {
@@ -156,13 +156,13 @@
 }
 .trace-sidebar {
   padding: 22px;
-  background: #09090a;
+  background: var(--side);
   overflow-wrap: anywhere;
 }
 .trace-heading p,
 .trace-stop p {
   font-size: 12px;
-  color: #aaaeba;
+  color: var(--dim);
   line-height: 1.55;
   margin-top: 5px;
 }
@@ -188,7 +188,7 @@
   left: 11px;
   width: 1px;
   height: calc(100% - 22px);
-  background: #353b48;
+  background: var(--blue-bg);
 }
 .trace-dot {
   display: grid;
@@ -196,19 +196,19 @@
   flex: none;
   width: 23px;
   height: 23px;
-  border: 1px solid #31534c;
-  color: #8ce1c3;
-  background: #13251e;
+  border: 1px solid var(--green);
+  color: var(--green);
+  background: var(--green-bg);
   border-radius: 50%;
 }
 .trace-stop.current .trace-dot {
-  background: #223357;
-  border-color: #587ccd;
-  color: #a9c5ff;
+  background: var(--blue-bg);
+  border-color: var(--blue);
+  color: var(--blue);
 }
 .trace-stop.current strong,
 .trace-jump.current {
-  color: #a7c3ff;
+  color: var(--blue);
 }
 .trace-jump,
 .overview-head,
@@ -224,7 +224,7 @@
 .trace-jump:hover,
 .overview-head:hover,
 .overview-edge button:enabled:hover {
-  background: #ffffff09;
+  background: var(--hover);
 }
 .trace-jump .stage-art,
 .overview-head .stage-art {
@@ -240,16 +240,16 @@
 .trace-jump > .ic,
 .overview-head > .ic,
 .overview-edge > .ic {
-  color: #aaaeba;
+  color: var(--dim);
 }
 .rule-heading {
   margin: 20px 0 10px;
   font-size: 13px;
 }
 .rule-bar {
-  border-bottom: 1px solid #282930;
+  border-bottom: 1px solid var(--edge);
   padding: 6px 0;
-  color: #bec8e3;
+  color: var(--subtle);
   font-size: 12px;
 }
 .rule-bar .right,
@@ -257,7 +257,7 @@
   display: flex;
 }
 .route-edit .plain {
-  color: #afcaff;
+  color: var(--blue);
 }
 .route-edit .field {
   margin: 10px 0;
@@ -273,8 +273,8 @@
 }
 .overview-edge {
   gap: 2px;
-  border-top: 1px solid #ffffff0f;
-  color: #c7c9d2;
+  border-top: 1px solid var(--edge);
+  color: var(--subtle);
 }
 .overview-edge button:first-child {
   font-size: 12px;
@@ -283,7 +283,7 @@
 }
 .overview-edge code {
   max-width: 38%;
-  color: #aac3ff;
+  color: var(--blue);
 }
 .overview-edge button:disabled,
 .route:disabled {
@@ -297,14 +297,14 @@
 }
 .route.chosen-route,
 .decision-event {
-  background: #10231f;
-  color: #96dfc6;
-  border: 1px solid #21453f;
+  background: var(--teal-bg);
+  color: var(--green);
+  border: 1px solid var(--green);
 }
 .route.chosen-route .route-index {
-  background: #163b31;
-  border-color: #2a6755;
-  color: #a3f6d5;
+  background: var(--green-bg);
+  border-color: var(--green);
+  color: var(--green);
 }
 .route .rule-text {
   flex: 1;
@@ -317,7 +317,7 @@
 }
 .route .route-target small {
   display: block;
-  color: #9da4b2;
+  color: var(--dim);
 }
 .decision-event {
   border-radius: 9px;
@@ -331,10 +331,10 @@
   text-align: left;
 }
 .decision-event span {
-  color: #c4d7d1;
+  color: var(--subtle);
 }
 .decision-event:hover {
-  border-color: #48776c;
+  border-color: var(--green);
 }
 .branched .step-wrap {
   width: 100%;

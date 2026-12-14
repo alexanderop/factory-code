@@ -223,7 +223,7 @@ try {
   await click("Run on Local");
   await click("GitHub Actions");
   await button("Review cloud run").waitFor();
-  assert.equal(await message.inputValue(), "Try a direct thread");
+  assert.equal(await message.innerText(), "Try a direct thread");
   const prompt = "Fix the timeline\nPreserve the playhead.";
   await message.fill(prompt);
 

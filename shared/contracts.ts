@@ -1,3 +1,35 @@
+import { RewindDraft, RewindPlan } from "./rewind.ts";
+import { Approval, PermissionChoice, PermissionMode } from "./permissions.ts";
+import { Catalog } from "./projectActions.ts";
+import { Reading } from "./usage.ts";
+import { activityFields, sessionId } from "./activity.ts";
+import { Attention, Visit } from "./attention.ts";
+import {
+  Grouping,
+  SidebarPosition,
+  Receipt,
+  SidebarChange,
+  SidebarTarget,
+} from "./sidebar.ts";
+import { ThreadSettings, Triage } from "./triage.ts";
+import { Watch, WatchRequest } from "./watches.ts";
+import { PullCheckout, PullRef, PullLinks } from "./pulls.ts";
+import {
+  ModelChoice,
+  Effort,
+  ModelChange,
+  ModelSettings,
+  BatchResult,
+} from "./models.ts";
+import { ThreadAccess } from "./context.ts";
+import { QuestionSet, replyFields } from "./questions.ts";
+import { Attachment, optionalAttachments } from "./uploads.ts";
+import { FileRequest, FileResult } from "./files.ts";
+import { TurnCheckpoint, GitRequest, GitReview, Publication } from "./git.ts";
+import { SideChat } from "./sideChats.ts";
+import { ThreadGoal } from "./goals.ts";
+import { Merge, Origin, branchRequest } from "./forks.ts";
+import { MoveTarget } from "./relocation.ts";
 import { Schema as S } from "effect";
 
 export const Provider = S.Literals([
@@ -53,6 +85,8 @@ export const EnvironmentPolicy = S.Struct({
 });
 
 export const Capabilities = S.Struct({
+  interactive: S.optionalKey(S.Boolean),
+  permissionModes: S.optionalKey(S.Array(PermissionMode)),
   agents: S.Array(S.String),
   factoryReady: S.Boolean,
   modelAccess: S.String,
@@ -70,6 +104,10 @@ export const Environment = S.Struct({
 export type Environment = typeof Environment.Type;
 
 export const RemoteInfo = S.Struct({
+  nativeSessions: S.optionalKey(S.Boolean),
+  goals: S.optionalKey(S.Boolean),
+  interactive: S.optionalKey(S.Boolean),
+  permissionModes: S.optionalKey(S.Array(PermissionMode)),
   project: S.String,
   branch: S.String,
   head: S.String,
@@ -84,8 +122,21 @@ export const RemoteInfo = S.Struct({
 
 export type RemoteInfo = typeof RemoteInfo.Type;
 
+export const PairedOptions = S.Struct({
+  restartable: S.optionalKey(S.Boolean),
+  nativeSessions: S.optionalKey(S.Boolean),
+  goals: S.optionalKey(S.Boolean),
+  sessions: S.optionalKey(S.Boolean),
+  permissions: S.optionalKey(S.Boolean),
+  streamCodex: S.Boolean,
+  steerClaude: S.Boolean,
+});
+
 export const RemotePlan = S.Struct({
+  permission: S.optionalKey(PermissionMode),
+  options: S.optionalKey(PairedOptions),
   ...RemoteInfo.fields,
+  attachments: optionalAttachments,
   token: S.String,
   environment: S.String,
   provider: Provider,
@@ -169,7 +220,11 @@ export const CloudRun = S.Struct({
 
 export type CloudRun = typeof CloudRun.Type;
 
+export const scratchId = "scratch";
+
 export const Project = S.Struct({
+  folder: S.optionalKey(S.Boolean),
+  githubRepo: S.optionalKey(S.String),
   actionsRepo: S.optionalKey(S.String),
   ...sources,
   factoryRevision: S.optionalKey(S.String),
@@ -209,6 +264,39 @@ export const Proposal = S.Struct({
 export type Proposal = typeof Proposal.Type;
 
 export const Entry = S.Struct({
+  newSession: S.optionalKey(S.Boolean),
+  compactRequest: S.optionalKey(S.Boolean),
+  compaction: S.optionalKey(
+    S.Struct({
+      before: S.Int,
+      after: S.Int,
+      items: S.Int,
+      omitted: S.Int,
+      clipped: S.Int,
+      provider: S.String,
+      model: S.String,
+    }),
+  ),
+  ...activityFields,
+  agent: S.optionalKey(
+    S.Struct({
+      provider: S.String,
+      model: S.String,
+      effort: S.optionalKey(Effort),
+    }),
+  ),
+  merged: S.optionalKey(Merge),
+  watchTurn: S.optionalKey(S.Boolean),
+  watchOffer: S.optionalKey(S.Boolean),
+  threadAccess: ThreadAccess,
+  attachments: optionalAttachments,
+  pull: S.optionalKey(
+    S.Struct({
+      repo: S.String,
+      number: S.Number,
+      head: S.optionalKey(S.String),
+    }),
+  ),
   decision: S.optionalKey(
     S.Struct({ index: S.Number, to: S.String, when: S.String }),
   ),
@@ -224,6 +312,7 @@ export const Entry = S.Struct({
     "route",
     "gate",
     "answer",
+    "steer",
     "error",
     "log",
   ]),
@@ -234,10 +323,112 @@ export const Entry = S.Struct({
 
 export type Entry = typeof Entry.Type;
 
+export const Organization = S.Struct({
+  pinned: S.Boolean,
+  settled: S.Boolean,
+  group: S.String,
+});
+
+export const ungrouped = { pinned: false, settled: false, group: "" };
+
+export const promptLimit = 120000;
+
+const turn = {
+  threadAccess: ThreadAccess,
+  attachments: optionalAttachments,
+  prompt: S.String,
+  provider: Provider,
+  model: S.String,
+  effort: S.optionalKey(Effort),
+};
+
+const queuedFields = { ...turn, resumeToken: S.optionalKey(S.String) };
+export const QueuedTurn = S.Struct({ id: S.String, ...queuedFields });
+
+export type QueuedTurn = typeof QueuedTurn.Type;
+
+const FollowUps = S.Struct({
+  revision: S.Int,
+  paused: S.Boolean,
+  items: S.Array(QueuedTurn),
+});
+
+export const emptyQueue: typeof FollowUps.Type = {
+  revision: 0,
+  paused: false,
+  items: [],
+};
+
+export const SteeringInput = S.TaggedUnion({
+  Draft: turn,
+  Queued: { item: S.String },
+});
+
+export const QueueChange = S.TaggedUnion({
+  Now: { item: S.String },
+  Add: queuedFields,
+  Edit: {
+    threadAccess: ThreadAccess,
+    item: S.String,
+    prompt: S.String,
+    attachments: optionalAttachments,
+  },
+  Move: { item: S.String, position: S.Int },
+  Remove: { item: S.String },
+  Pause: {},
+  Resume: {},
+});
+
+export const Control = S.Struct({ token: S.String, busy: S.Boolean });
+
 export const Run = S.Struct({
+  nativeSession: S.optionalKey(
+    S.NullOr(
+      S.Struct({
+        id: sessionId,
+        totals: S.optionalKey(Reading.fields.models),
+        owner: S.String,
+        provider: S.Literals(["codex", "claude-code"]),
+        permission: PermissionMode,
+        project: S.String,
+        workspace: S.String,
+        request: S.Int,
+        goalToken: S.String,
+      }),
+    ),
+  ),
+  goal: S.optionalKey(S.NullOr(ThreadGoal)),
+  rewindDraft: S.optionalKey(S.NullOr(RewindDraft)),
+  permission: S.optionalKey(PermissionMode),
+  paired: S.optionalKey(PairedOptions),
+  usage: S.optionalKey(S.Array(Reading)),
+  sideChat: S.optionalKey(SideChat),
+  pendingMerge: S.optionalKey(S.NullOr(Merge)),
+  origin: S.optionalKey(Origin),
+  workspaceVersion: S.optionalKey(S.String),
+  missing: S.optionalKey(S.Boolean),
+  inPlace: S.optionalKey(S.Boolean),
+  folder: S.optionalKey(S.Boolean),
+  attention: S.optionalKey(Attention),
+  grouping: S.optionalKey(S.NullOr(Grouping)),
+  sidebarPosition: S.optionalKey(S.NullOr(SidebarPosition)),
+  sidebarVersion: S.optionalKey(S.String),
+  triage: S.optionalKey(Triage),
+  watches: S.optionalKey(S.Array(Watch)),
+  pullLinks: S.optionalKey(PullLinks),
+  checkoutPull: S.optionalKey(PullCheckout),
+  pullActionRevision: S.optionalKey(S.Int),
+  checkpoints: S.optionalKey(S.Array(TurnCheckpoint)),
+  comparison: S.optionalKey(S.Struct({ id: S.String, ...ModelChoice.fields })),
+  questions: S.optionalKey(S.Array(QuestionSet)),
+  queue: S.optionalKey(FollowUps),
+  organization: S.optionalKey(Organization),
   remote: S.optionalKey(
     S.Struct({
       environment: S.String,
+      interactive: S.optionalKey(S.Boolean),
+      permissionModes: S.optionalKey(S.Array(PermissionMode)),
+      files: S.optionalKey(S.Record(S.String, Attachment)),
       name: S.String,
       project: S.String,
       version: S.Number,
@@ -253,10 +444,12 @@ export const Run = S.Struct({
   title: S.String,
   provider: Provider,
   model: S.String,
+  effort: S.optionalKey(Effort),
   branch: S.String,
   cwd: S.String,
   base: S.String,
   status: S.Literals([
+    "ready",
     "running",
     "waiting",
     "completed",
@@ -276,6 +469,12 @@ export const Run = S.Struct({
 export type Run = typeof Run.Type;
 
 export const State = S.Struct({
+  approvals: S.optionalKey(S.Array(Approval)),
+  scripts: S.optionalKey(Catalog),
+  steering: S.optionalKey(S.Record(S.String, Control)),
+  scratch: S.optionalKey(Project),
+  threadSettings: ThreadSettings,
+  models: ModelSettings,
   environments: S.Array(Environment),
   starter: S.NullOr(Factory),
   defaults: Defaults,
@@ -287,7 +486,61 @@ export const State = S.Struct({
 
 export type State = typeof State.Type;
 
+// Include the virtual scratch destination only in thread pickers and labels.
+export function workspaces(state: Pick<State, "projects" | "scratch">) {
+  return state.scratch ? [...state.projects, state.scratch] : state.projects;
+}
+
 export const Action = S.TaggedUnion({
+  CheckRewind: { id: S.String, index: S.Int, version: S.Int },
+  Rewind: { id: S.String, token: S.String, files: S.Boolean },
+  MarkRead: { targets: S.Array(Visit), read: S.Boolean },
+  Sidebar: { targets: S.Array(SidebarTarget), change: SidebarChange },
+  UndoSidebar: { tokens: S.Array(S.String) },
+  SetPermission: {
+    id: S.String,
+    expected: PermissionMode,
+    mode: PermissionMode,
+  },
+  DecidePermission: { id: S.String, key: S.String, choice: PermissionChoice },
+  ThreadSettings: { settings: ThreadSettings },
+  AutoSettle: { id: S.String, never: S.Boolean },
+  Snooze: { id: S.String, until: S.NullOr(S.Int), after: S.Int },
+  PreparePull: {
+    project: S.String,
+    revision: S.String,
+    pull: PullCheckout,
+    pullActionRevision: S.optionalKey(S.Int),
+    effort: S.optionalKey(Effort),
+    provider: Provider,
+    model: S.String,
+    direct: S.Boolean,
+  },
+  Models: { revision: S.Int, change: ModelChange },
+  StartModels: {
+    permission: S.optionalKey(PermissionMode),
+    draftGroup: S.optionalKey(S.String),
+    project: S.String,
+    revision: S.String,
+    direct: S.Boolean,
+    prompt: S.String,
+    attachments: optionalAttachments,
+    threadAccess: ThreadAccess,
+    models: S.Array(ModelChoice),
+  },
+  ReplyQuestion: replyFields,
+  Steer: {
+    id: S.String,
+    token: S.String,
+    revision: S.Int,
+    input: SteeringInput,
+  },
+  RestartSession: { id: S.String, entries: S.Int },
+  Goal: { id: S.String, turn: S.Int, token: S.String, prompt: S.String },
+  Queue: { id: S.String, revision: S.Int, change: QueueChange },
+  Publish: { id: S.String, revision: S.String, publication: Publication },
+  Files: { id: S.String, request: FileRequest },
+  Git: { id: S.String, request: GitRequest },
   ConnectRunner: {
     name: S.String,
     url: S.String,
@@ -298,6 +551,9 @@ export const Action = S.TaggedUnion({
   BindRunner: { environment: S.String, project: S.String, alias: S.String },
   DeleteRunner: { environment: S.String },
   CheckRunner: {
+    permission: S.optionalKey(PermissionMode),
+    attachments: optionalAttachments,
+    draftGroup: S.optionalKey(S.String),
     project: S.String,
     environment: S.String,
     prompt: S.String,
@@ -307,7 +563,12 @@ export const Action = S.TaggedUnion({
   },
   StartRunner: { token: S.String },
   RefreshRunner: { id: S.String },
-  CheckCloud: { project: S.String, repo: S.String, prompt: S.String },
+  CheckCloud: {
+    draftGroup: S.optionalKey(S.String),
+    project: S.String,
+    repo: S.String,
+    prompt: S.String,
+  },
   StartCloud: { token: S.String },
   RefreshCloud: { id: S.String },
   AttachHtml: { id: S.String, card: HtmlCard },
@@ -320,10 +581,30 @@ export const Action = S.TaggedUnion({
     source: S.String,
     save: S.Boolean,
   },
-  Add: { path: S.String },
+  SideChat: { id: S.String, expected: S.String, ...turn },
+  DeleteSide: { id: S.String, version: S.Number, unused: S.Boolean },
+  DeleteScratch: { id: S.String, version: S.Number, archive: S.String },
+  MergeBack: { id: S.String, target: S.String, reply: S.Int, token: S.String },
+  DiscardMerge: { id: S.String, token: S.String },
+  BranchThread: branchRequest,
+  MoveThread: { id: S.String, expected: S.String, target: MoveTarget },
+  CheckFolder: { id: S.String, expected: S.String },
+  Promote: { id: S.String },
+  InitializeGit: { project: S.String },
+  CreateProject: { name: S.String, source: S.NullOr(S.String) },
+  Add: { path: S.String, folder: S.optionalKey(S.Boolean) },
   Refresh: { id: S.String },
   Remove: { id: S.String },
   Start: {
+    permission: S.optionalKey(PermissionMode),
+    remoteVersion: S.optionalKey(S.Number),
+    sideParent: S.optionalKey(S.String),
+    effort: S.optionalKey(Effort),
+    mergeToken: S.optionalKey(S.String),
+    workspaceVersion: S.optionalKey(S.String),
+    draftGroup: S.optionalKey(S.String),
+    threadAccess: ThreadAccess,
+    attachments: optionalAttachments,
     direct: S.optionalKey(S.Boolean),
     design: S.optionalKey(DesignScope),
     project: S.String,
@@ -339,7 +620,10 @@ export const Action = S.TaggedUnion({
     note: S.String,
     version: S.Number,
   },
-  Stop: { id: S.String },
+  Stop: { id: S.String, turn: S.optionalKey(S.Int) },
+  WatchPull: WatchRequest,
+  LinkPull: { id: S.String, pull: PullRef, link: S.Boolean },
+  Organize: { id: S.String, organization: Organization },
   Archive: { id: S.String, value: S.Boolean },
   Rename: { id: S.String, title: S.String },
 });
@@ -347,6 +631,11 @@ export const Action = S.TaggedUnion({
 export type Action = typeof Action.Type;
 
 export const Reply = S.Struct({
+  rewindPlan: S.optionalKey(RewindPlan),
+  receipt: S.optionalKey(Receipt),
+  batch: S.optionalKey(BatchResult),
+  files: S.optionalKey(FileResult),
+  git: S.optionalKey(GitReview),
   state: State,
   id: S.String,
   plan: S.optionalKey(CloudPlan),
@@ -380,5 +669,10 @@ export function permitted(f: Factory | null | undefined, name: string) {
 }
 
 export function localFactoryReady(p: Project) {
-  return !!p.factory && !p.factory.warning && permitted(p.factory, "local");
+  return (
+    !p.folder &&
+    !!p.factory &&
+    !p.factory.warning &&
+    permitted(p.factory, "local")
+  );
 }

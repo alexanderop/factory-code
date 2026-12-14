@@ -1,3 +1,6 @@
+import { zipFixture, secret } from "./archiveFixture.ts";
+import { inventory } from "./databaseFixture.ts";
+import { manual } from "./pdfFixture.ts";
 import { Predicate } from "effect";
 import { _electron as electron } from "playwright";
 import { join, resolve } from "node:path";
@@ -5,6 +8,7 @@ import { tmpdir } from "node:os";
 import { mkdtempSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
+import { createServer as site } from "node:http";
 import { once } from "node:events";
 
 const server = createServer().listen(0, "127.0.0.1");
@@ -24,11 +28,22 @@ const app = await electron.launch({
   env: {
     ...process.env,
     FACTORY_CODE_HOME: home,
+    FACTORY_CODE_TERMINAL_SHELL: "/bin/sh",
     FACTORY_CODE_PORT: String(address.port),
     npm_node_execpath: process.execPath,
   },
   timeout: 15000,
 });
+
+const preview = site((_, res) =>
+  res.end("<title>Desktop preview</title><p>Preview content</p>"),
+).listen(0, "127.0.0.1");
+
+await once(preview, "listening");
+
+const local = preview.address();
+
+assert(local && !Predicate.isString(local));
 
 try {
   const page = await app.firstWindow({ timeout: 15000 });
@@ -36,7 +51,54 @@ try {
   await page.getByRole("button", { name: "Approve & continue" }).waitFor();
   assert.equal(await page.title(), "Factory Code — Local workspace");
   await page.getByText("Factory Code", { exact: true }).waitFor();
+
+  const thread = await page
+    .locator('[data-sidebar-id][aria-current="true"]')
+    .getAttribute("data-sidebar-id");
+
+  assert(thread);
   const mod = process.platform === "darwin" ? "Meta" : "Control";
+  await page.keyboard.press(mod + "+Alt+a");
+  await page.getByRole("dialog", { name: "Appearance" }).waitFor();
+  await page.getByRole("button", { name: "Orchid light" }).click();
+  await page
+    .locator('html[data-theme="orchid"][data-appearance="light"]')
+    .waitFor({ state: "attached" });
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page
+    .locator('html[data-theme="orchid"][data-appearance="light"]')
+    .waitFor({ state: "attached" });
+  await page
+    .getByRole("button", { name: "Toggle terminal", exact: true })
+    .click();
+  const firstPane = page.locator('[data-slot="1"] [data-connected=true]');
+  const nextPane = page.locator('[data-slot="2"] [data-connected=true]');
+  await firstPane.waitFor();
+  await page.keyboard.press(mod + "+d");
+  await nextPane.waitFor();
+  await page.keyboard.type("echo desktop-$((5+6))");
+  await page.keyboard.press("Enter");
+  await nextPane.getByText("desktop-11", { exact: true }).waitFor();
+  await page.keyboard.press(mod + "+w");
+  await nextPane.waitFor({ state: "detached" });
+  await firstPane.waitFor();
+  await page
+    .getByRole("button", { name: "Kill terminal", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Reconnect", exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Hide terminal", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Toggle browser" }).click();
+  const bar = page.getByRole("textbox", { name: "Browser address" });
+  await bar.fill("127.0.0.1:" + local.port);
+  await bar.press("Enter");
+  await page
+    .getByRole("button", { name: "Desktop preview", exact: true })
+    .waitFor();
+  await page.locator(".preview-screen canvas").waitFor();
+  await page.getByRole("button", { name: "Hide browser" }).click();
   await page.keyboard.press(mod + "+k");
   await page
     .getByRole("textbox", { name: "Search commands and threads" })
@@ -52,6 +114,17 @@ try {
   await page.getByRole("button", { name: "Add to thread" }).click();
   const widget = page.frameLocator('iframe[title="HTML preview"]');
   await widget.getByRole("button", { name: "Check bridge" }).click();
+  await widget.getByText("undefined").waitFor();
+  await widget
+    .locator('html[data-appearance="light"]')
+    .waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page.getByRole("button", { name: "Restore defaults" }).click();
+  await page.keyboard.press("Escape");
+  await widget
+    .locator('html[data-appearance="dark"]')
+    .waitFor({ state: "attached" });
   await widget.getByText("undefined").waitFor();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Global defaults" }).click();
@@ -89,10 +162,187 @@ try {
   await editor.getByText("My factory", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Review changes" }).click();
   await page.getByRole("button", { name: "Save factory" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press(mod + "+n");
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [folder],
+    });
+  }, home);
+  await page.getByRole("button", { name: "Mention folder" }).click();
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  await page.waitForFunction((path) => {
+    const element = document.querySelector(".message-input");
+
+    return element instanceof HTMLElement && element.innerText.includes(path);
+  }, home);
+  assert.equal(await field.innerText(), "@" + JSON.stringify(home) + " ");
+  await page.getByLabel("Attach files").setInputFiles({
+    name: "local.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Desktop attachment"),
+  });
+  await page.getByRole("button", { name: "Preview local.txt" }).click();
+  await page.getByRole("dialog").getByText("Desktop attachment").waitFor();
+  await page.keyboard.press("Escape");
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async (target) => {
+      process.env.FC_TEST_LINK = target;
+    };
+  });
+  await page.getByLabel("Attach files").setInputFiles({
+    name: "links.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(
+      "[Open docs](https://example.org/docs) [Local](file:///private.txt)",
+    ),
+  });
+  await page.getByRole("button", { name: "Preview links.md" }).click();
+  const links = page.getByRole("dialog").getByRole("link");
+  const docs = links.filter({ hasText: "Open docs" });
+  await docs.waitFor();
+  assert.equal(await links.filter({ hasText: "Local" }).count(), 0);
+  assert.equal(await app.evaluate(() => process.env.FC_TEST_LINK), undefined);
+  await docs.click();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await app.evaluate(() => process.env.FC_TEST_LINK),
+    "https://example.org/docs",
+  );
+  await page.getByLabel("Attach files").setInputFiles({
+    name: "example.html",
+    mimeType: "text/html",
+    buffer: Buffer.from(
+      '<h1>Local page</h1><a data-external href="https://example.org/untrusted">Read</a><script>document.body.innerText="Changed"</script>',
+    ),
+  });
+  await page.getByRole("button", { name: "Preview example.html" }).click();
+
+  const documentPreview = page.frameLocator(
+    'iframe[title="HTML preview of example.html"]',
+  );
+
+  const localPage = documentPreview.getByRole("heading", {
+    name: "Local page",
+  });
+
+  await localPage.waitFor();
+  assert.equal(
+    await localPage.evaluate(() => window.factoryCodeDesktop === undefined),
+    true,
+  );
+  assert.equal(await documentPreview.getByRole("link").count(), 0);
+  assert.equal(await documentPreview.locator("script").count(), 0);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await page.getByLabel("Attach files").setInputFiles({
+    name: "desktop.pdf",
+    mimeType: "application/pdf",
+    buffer: manual(3),
+  });
+  await page.getByRole("button", { name: "Preview desktop.pdf" }).click();
+  await page
+    .getByRole("dialog")
+    .locator(".pdf-page[data-rendered]")
+    .first()
+    .waitFor();
+  await page.keyboard.press(mod + "+f");
+  const search = page.getByRole("searchbox", { name: "Find in PDF" });
+  await search.waitFor();
+  assert.ok(await search.evaluate((el) => document.activeElement === el));
+  await search.fill("Solarwind");
+  await page.getByRole("dialog").getByText("1 of 1", { exact: true }).waitFor();
+  await page
+    .locator('.pdf-page[data-rendered] canvas[aria-label="Page 2"]')
+    .waitFor();
+  await page.locator(".pdf-selected").first().waitFor();
+  await search.press("Escape");
+  await search.waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Attach files").setInputFiles({
+    name: "desktop.zip",
+    mimeType: "application/zip",
+    buffer: await zipFixture(),
+  });
+  await page.getByRole("button", { name: "Preview desktop.zip" }).click();
+  await page.getByRole("button", { name: "Preview private.txt" }).click();
+  const archivePassword = page.getByLabel("Archive password");
+  await archivePassword.fill(secret);
+  await archivePassword.press("Enter");
+  await page.getByRole("dialog").getByText("Notes on pear trees").waitFor();
+  await page.getByRole("button", { name: "Back to archive" }).click();
+  await page.getByRole("button", { name: "Browse docs" }).click();
+  await page.getByRole("button", { name: "Preview docs/badge.svg" }).click();
+  await page.getByRole("img", { name: "docs/badge.svg" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Attach files").setInputFiles({
+    name: "desktop.db",
+    mimeType: "application/octet-stream",
+    buffer: inventory(join(home, "desktop.db")),
+  });
+  await page.getByRole("button", { name: "Preview desktop.db" }).click();
+  const database = page.getByRole("dialog");
+
+  const tablePicker = database.getByRole("button", {
+    name: "Table",
+    exact: true,
+  });
+
+  await tablePicker.press("Enter");
+  await database.getByRole("listbox").waitFor();
+  await page.keyboard.press("Escape");
+  await database.getByRole("listbox").waitFor({ state: "hidden" });
+  assert.ok(await tablePicker.evaluate((el) => document.activeElement === el));
+  await tablePicker.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await database
+    .getByRole("cell", { name: "9223372036854775807", exact: true })
+    .waitFor();
+  assert.ok(await tablePicker.evaluate((el) => document.activeElement === el));
+  await page.keyboard.press("Escape");
+  await database.waitFor({ state: "hidden" });
+  await app.evaluate(({ app, Notification }) => {
+    Object.defineProperty(Notification, "isSupported", { value: () => true });
+    Notification.prototype.show = function () {
+      process.env.FC_TEST_ALERT = JSON.stringify([
+        this.title,
+        this.body,
+        this.silent,
+      ]);
+      this.emit("click");
+    };
+
+    app.setBadgeCount = (count) => {
+      process.env.FC_TEST_BADGE = String(count);
+
+      return true;
+    };
+  });
+  await assert.rejects(
+    page.evaluate(() =>
+      window.factoryCodeDesktop?.showAlert("missing", "waiting", "Invalid"),
+    ),
+    /Invalid thread notification/,
+  );
+  await page.evaluate(async (id) => {
+    await window.factoryCodeDesktop?.badge(2);
+    await window.factoryCodeDesktop?.showAlert(id, "waiting", "Example thread");
+  }, thread);
+  await page.getByRole("button", { name: "Approve & continue" }).waitFor();
+  assert.equal(
+    await app.evaluate(() => process.env.FC_TEST_ALERT),
+    JSON.stringify(["Approval needed", "Example thread", true]),
+  );
+  assert.equal(await app.evaluate(() => process.env.FC_TEST_BADGE), "2");
   console.log(
-    "Electron loaded native workspace controls, YAML field help and a valid starter from autocomplete.",
+    "Electron verified terminal splits and pane shortcuts, notification routing and badges with simulated OS delivery, folder mentions, file previews, simulated external links, native controls and YAML autocomplete.",
   );
 } finally {
+  preview.close();
   await app.close();
   rmSync(home, { force: true, recursive: true });
 }

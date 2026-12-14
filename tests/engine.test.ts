@@ -1,3 +1,16 @@
+import { goalAction } from "../shared/goals.ts";
+import { handoff } from "../server/domain/handoff.ts";
+import { RewindPlan } from "../shared/rewind.ts";
+import { rewindFiles } from "../server/adapters/rewind.ts";
+import { transcripts } from "../server/features/runs/context.ts";
+import { branchPoint } from "../shared/forks.ts";
+import { groupKey, Receipt } from "../shared/sidebar.ts";
+import { MoveTarget, workspaceStamp } from "../shared/relocation.ts";
+import { FileRequest } from "../shared/files.ts";
+import { pullDiscovery } from "../server/adapters/pullDiscovery.ts";
+import { linkedPulls } from "../shared/linkedPulls.ts";
+import { uploads } from "../server/adapters/uploads.ts";
+import { GitRequest } from "../shared/git.ts";
 import { describe, it, expect, afterEach } from "vitest";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -11,14 +24,20 @@ import {
   symlinkSync,
   cpSync,
 } from "node:fs";
-import { Effect, Exit, Scope } from "effect";
+import { Effect, Exit, Scope, Schema } from "effect";
 import type { Agent } from "../server/ports.ts";
 import { makeEngine } from "../server/application.ts";
 import { localAdapters } from "../server/engine.ts";
 import { defaultHome, openStore } from "../server/adapters/sqlite.ts";
 import { git, initExample, inspect } from "../server/adapters/workspace.ts";
 import { readFactory } from "../server/adapters/projects/factory.ts";
-import { Action, promptExample, type Run } from "../shared/contracts.ts";
+import {
+  Action,
+  QueueChange,
+  SteeringInput,
+  promptExample,
+  type Run,
+} from "../shared/contracts.ts";
 
 const cleanup: (() => void)[] = [];
 
@@ -127,6 +146,7 @@ describe("factory execution", () => {
 
     const run = await until(first, "waiting");
     expect(() => openStore(folder, [])).toThrow(/already using/);
+    expect(run.checkpoints?.[0]?.after?.tree).toBeTruthy();
     expect(run.diff).toContain("+  if (list.some");
     expect(git(first.store.state().projects[0].path, "status", "--short")).toBe(
       "",
@@ -145,6 +165,10 @@ describe("factory execution", () => {
     second.act(answer);
     expect(() => second.act(answer)).toThrow(/no longer pending/);
     const finished = await until(second, "completed");
+    expect(finished.checkpoints).toHaveLength(1);
+    expect(finished.checkpoints?.[0]?.before).toEqual(
+      run.checkpoints?.[0]?.before,
+    );
     expect(finished.entries.at(-1)?.text).toContain("All 3 tests passed");
     expect(
       finished.entries.filter((e) => e.kind === "result").map((e) => e.stage),
@@ -319,6 +343,7 @@ describe("factory execution", () => {
     e.act(Action.cases.Stop.make({ id }));
     await expect.poll(() => stopped).toBe(true);
     expect(e.store.get(id).status).toBe("cancelled");
+    expect(e.store.get(id).checkpoints?.at(-1)?.after?.tree).toBeTruthy();
   });
 });
 
@@ -619,5 +644,2043 @@ describe("Studio creation and scope", () => {
     writeFileSync(file, source + "\n# External change\n");
     expect(() => e.act(update)).toThrow(/changed on disk/);
     expect(readFileSync(file, "utf8")).toContain("External change");
+  });
+});
+
+it("persists thread settings and snooze across restart without invalidating approval", async () => {
+  const home = temporary();
+  const first = boot(home);
+  const gate = await until(first, "waiting");
+  const id = gate.id;
+
+  const settings = {
+    ...first.store.state().threadSettings,
+    days: 14,
+    keepPulls: true,
+    presets: ["2 hours"],
+  };
+
+  const save = Action.cases.ThreadSettings.make({ settings });
+  first.act(save);
+  expect(() => first.act(save)).toThrow(/changed/);
+  first.act(Action.cases.AutoSettle.make({ id, never: true }));
+  expect(first.store.get(id).updated).toBe(gate.updated);
+  first.act(
+    Action.cases.Answer.make({
+      id,
+      version: gate.updated,
+      approve: true,
+      note: "",
+    }),
+  );
+  const finished = await until(first, "completed");
+  first.act(
+    Action.cases.Snooze.make({
+      id,
+      after: finished.entries.length,
+      until: null,
+    }),
+  );
+  first.close();
+  const second = boot(home);
+  expect(second.store.state().threadSettings).toEqual({
+    ...settings,
+    revision: 1,
+  });
+  expect(second.store.get(id)).toMatchObject({
+    updated: finished.updated,
+    triage: { never: true, snooze: { until: null } },
+  });
+  second.act(
+    Action.cases.Snooze.make({ id, after: finished.entries.length, until: 0 }),
+  );
+  expect(second.store.get(id).triage?.snooze).toBeNull();
+});
+
+it("keeps pinned groups and approval versions over restarts", async () => {
+  const root = temporary();
+  const engine = boot(root);
+  const run = await until(engine, "waiting");
+  const organization = { pinned: true, settled: false, group: "Group" };
+  engine.act(Action.cases.Organize.make({ id: run.id, organization }));
+  expect(() =>
+    engine.act(
+      Action.cases.Organize.make({
+        id: run.id,
+        organization: { ...organization, pinned: false, settled: true },
+      }),
+    ),
+  ).toThrow(/Finish/);
+  engine.close();
+  const next = boot(root);
+  expect(next.store.get(run.id)).toMatchObject({
+    organization,
+    updated: run.updated,
+  });
+  next.act(
+    Action.cases.Answer.make({
+      id: run.id,
+      version: run.updated,
+      note: "",
+      approve: true,
+    }),
+  );
+  expect((await until(next, "completed")).organization).toEqual(organization);
+});
+
+it("protects the approval gate, handles literal Git paths, and rejects stale reviews", async () => {
+  const engine = boot(temporary());
+  const run = await until(engine, "waiting");
+  const id = run.id;
+
+  const invoke = (request: GitRequest) =>
+    engine.handle(Action.cases.Git.make({ id, request }));
+
+  const status = async () => {
+    const result = await invoke(GitRequest.cases.Status.make({}));
+
+    if (!("git" in result)) throw Error("Missing Git state");
+
+    return result.git;
+  };
+
+  const path = ":(glob)*";
+  writeFileSync(join(run.cwd, path), "staged content");
+  const { revision } = await status();
+  const stage = GitRequest.cases.Stage.make({ path, revision });
+  await expect(invoke(stage)).rejects.toThrow(/Finish/);
+  engine.act(
+    Action.cases.Answer.make({
+      id,
+      version: run.updated,
+      note: "",
+      approve: false,
+    }),
+  );
+  await invoke(stage);
+  expect(git(run.cwd, "diff", "--cached", "--name-only").trim()).toBe(path);
+  const staged = await status();
+  writeFileSync(join(run.cwd, path), "newer content");
+  git(run.cwd, "--literal-pathspecs", "add", "--", path);
+  await expect(
+    invoke(
+      GitRequest.cases.Commit.make({
+        message: "Stale review",
+        revision: staged.revision,
+      }),
+    ),
+  ).rejects.toThrow(/Git state changed/);
+  await expect(
+    invoke(GitRequest.cases.InspectCommit.make({ sha: "--all" })),
+  ).rejects.toThrow(/recent commit/);
+  expect(git(run.cwd, "rev-parse", "HEAD").trim()).toBe(run.base);
+  expect(engine.store.get(id).diff).toBe(run.diff);
+});
+
+describe("thread follow-ups", () => {
+  const changes = QueueChange.cases;
+
+  const add = (prompt: string) =>
+    changes.Add.make({ prompt, provider: "codex", model: "queued-model" });
+
+  function queue(
+    engine: ReturnType<typeof boot>,
+    id: string,
+    change: typeof QueueChange.Type,
+  ) {
+    return Action.cases.Queue.make({
+      id,
+      revision: engine.store.get(id).queue?.revision ?? 0,
+      change,
+    });
+  }
+
+  async function start(engine: ReturnType<typeof boot>, direct = true) {
+    const original = await until(engine, "waiting");
+    expect(() => engine.act(queue(engine, original.id, add("no")))).toThrow(
+      /local agent/,
+    );
+    const p = engine.store.state().projects[0];
+
+    return engine.act(
+      Action.cases.Start.make({
+        project: p.id,
+        revision: p.revision,
+        from: "",
+        direct,
+        prompt: "First",
+        provider: "codex",
+        model: "",
+      }),
+    );
+  }
+
+  it("runs a queued objective in order and rejects stale goal actions after a replacement", async () => {
+    const first = Promise.withResolvers<string>();
+    const home = temporary();
+    const seen: string[] = [];
+
+    const engine = boot(
+      home,
+      async (run, _worker, _instruction, _signal, progress) => {
+        if (!run.goal) return first.promise;
+        seen.push(run.goal.objective);
+        progress("", undefined, undefined, undefined, {
+          goal: {
+            status: "complete",
+            checks: 2,
+            lastCheck: "",
+            tokens: 125,
+            seconds: 4,
+          },
+        });
+
+        return "Done";
+      },
+    );
+
+    const id = await start(engine);
+    engine.act(queue(engine, id, add("/goal Verify all routes")));
+    expect(() => engine.act(queue(engine, id, add("/goal resume")))).toThrow(
+      /controls/,
+    );
+    engine.act(queue(engine, id, add("/goal Check docs")));
+
+    const stale = Action.cases.Goal.make(
+      goalAction(engine.store.get(id), "/goal clear"),
+    );
+
+    first.resolve("Ready");
+    const result = await until(engine, "completed", id);
+    expect(seen).toEqual(["Verify all routes", "Check docs"]);
+    expect(result.goal).toMatchObject({
+      status: "complete",
+      objective: "Check docs",
+      checks: 2,
+      tokens: 125,
+    });
+    expect(() => engine.act(stale)).toThrow(/changed/);
+    engine.close();
+    const reopened = boot(home);
+    expect(reopened.store.get(id).goal).toEqual(result.goal);
+    reopened.act(Action.cases.Goal.make(goalAction(result, "/goal clear")));
+    expect(reopened.store.get(id).goal).toBeNull();
+  });
+
+  it("pauses an interrupted goal on restart and keeps the remaining queue paused", async () => {
+    const home = temporary();
+    const gate = Promise.withResolvers<string>();
+    const engine = boot(home, async () => gate.promise);
+    const id = await start(engine);
+    engine.act(queue(engine, id, add("After the goal")));
+    engine.act(
+      Action.cases.Goal.make(
+        goalAction(engine.store.get(id), "/goal Keep going"),
+      ),
+    );
+    expect(engine.store.get(id).goal?.status).toBe("active");
+    engine.close();
+    const reopened = boot(home, async () => "No automatic restart");
+    const interrupted = reopened.store.get(id);
+    expect(interrupted.status).toBe("interrupted");
+    expect(interrupted.goal?.status).toBe("paused");
+    expect(interrupted.queue?.paused).toBe(true);
+    expect(interrupted.queue?.items[0].prompt).toBe("After the goal");
+    gate.resolve("too late");
+  });
+
+  it("does not interrupt other work when clearing a paused goal", async () => {
+    const gate = Promise.withResolvers<string>();
+    const engine = boot(temporary(), async () => gate.promise);
+    const id = await start(engine);
+
+    const apply = (text: string) =>
+      engine.act(
+        Action.cases.Goal.make(goalAction(engine.store.get(id), text)),
+      );
+
+    apply("/goal First objective");
+    engine.act(Action.cases.Stop.make({ id }));
+    expect(engine.store.get(id).goal?.status).toBe("paused");
+    const prior = engine.store.get(id);
+    engine.act(
+      Action.cases.Start.make({
+        project: prior.project,
+        revision: "",
+        direct: true,
+        provider: "codex",
+        model: "",
+        prompt: "Independent",
+        from: id,
+      }),
+    );
+
+    const queuedResume = QueueChange.cases.Add.make({
+      prompt: "/goal resume",
+      resumeToken: prior.goal!.token,
+      provider: "codex",
+      model: "",
+    });
+
+    engine.act(queue(engine, id, queuedResume));
+    expect(() => engine.act(queue(engine, id, queuedResume))).toThrow(
+      /already queued/,
+    );
+    apply("/goal clear");
+    expect(engine.store.get(id).status).toBe("running");
+    gate.resolve("Unrelated result");
+    const run = await until(engine, "completed", id);
+    expect(
+      run.entries.filter((e) => e.text === "Unrelated result"),
+    ).toHaveLength(1);
+    expect(run.goal).toBeNull();
+    expect(run.entries.at(-1)?.text).toContain("Skipped a queued resume");
+    expect(run.queue?.items).toHaveLength(0);
+  });
+  it.each([true, false])(
+    "starts a new session at a queued /clear, including with another message %s",
+    async (another) => {
+      const home = temporary();
+      const gate = Promise.withResolvers<string>();
+      const prompts: string[] = [];
+
+      const engine = boot(home, async (run) => {
+        prompts.push(handoff(run, []).context);
+
+        if (prompts.length === 1) return gate.promise;
+
+        return "new answer";
+      });
+
+      const id = await start(engine);
+      engine.act(queue(engine, id, add("/clear")));
+
+      if (another) engine.act(queue(engine, id, add("second request")));
+      gate.resolve("old answer");
+      const finished = await until(engine, "completed", id);
+      expect(finished.entries.some((e) => e.text === "old answer")).toBe(true);
+      expect(finished.entries.filter((e) => e.newSession)).toHaveLength(1);
+      expect(finished.checkpoints).toHaveLength(another ? 2 : 1);
+      expect(finished.queue?.items).toEqual([]);
+      expect(prompts).toHaveLength(another ? 2 : 1);
+
+      if (another) {
+        expect(prompts[1]).toContain("second request");
+        expect(prompts[1]).not.toMatch(/First|old answer|clear/);
+      }
+
+      engine.close();
+      const after = boot(home).store.get(id);
+      expect(after.entries).toEqual(finished.entries);
+    },
+  );
+
+  it("compacts queued history exactly once between requests and recovers after restart", async () => {
+    const home = temporary();
+    const gate = Promise.withResolvers<string>();
+    const calls: string[] = [];
+
+    const engine = boot(
+      home,
+      async (
+        run,
+        worker,
+        instruction,
+        _signal,
+        progress,
+        _target,
+        _paths,
+        refs,
+        control,
+      ) => {
+        calls.push(worker.id);
+
+        if (control?.summarizing) {
+          expect(instruction).toMatch(/First.*Original reply/s);
+          expect(instruction).not.toContain("/compact");
+          expect(refs).toEqual([]);
+          expect(control.ready).toBeUndefined();
+          expect(control.permission).toBeUndefined();
+          progress("Usage", undefined, undefined, undefined, {
+            usage: {
+              models: [
+                { model: "small", input: 99, read: 0, write: 0, output: 1 },
+              ],
+              limits: [],
+            },
+          });
+
+          return "Summary of findings";
+        }
+
+        if (calls.length === 1) return gate.promise;
+        const result = handoff(run, []);
+        expect(result.context).toMatch(/Summary of findings.*continue/s);
+        expect(JSON.stringify(result)).not.toMatch(
+          /Original reply|First|compact command/,
+        );
+
+        return "continued";
+      },
+    );
+
+    const id = await start(engine);
+    engine.act(queue(engine, id, add("/compact")));
+    engine.act(queue(engine, id, add("continue")));
+    gate.resolve("Original reply " + "detailed answer ".repeat(6000));
+    const done = await until(engine, "completed", id);
+    expect(calls).toEqual(["agent", "compact", "agent"]);
+    const record = done.entries.find((e) => e.compaction);
+    expect(record?.compaction?.clipped).toBe(1);
+    expect(record?.compaction?.after).toBeLessThan(record!.compaction!.before);
+    expect(done.checkpoints).toHaveLength(2);
+    expect(done.usage?.[0]?.request).toBe(
+      done.entries.findIndex((e) => e.compactRequest),
+    );
+    expect(done.queue?.items).toHaveLength(0);
+    engine.close();
+    const reopened = boot(home);
+    const restored = reopened.store.get(id);
+    expect(restored.entries).toEqual(done.entries);
+    expect(handoff(restored, []).context).not.toContain("Original reply");
+  });
+
+  it.each(["stopped", "oversized", "failed"])(
+    "keeps context and pauses remaining messages after a %s compaction",
+    async (mode) => {
+      const home = temporary();
+      const gate = Promise.withResolvers<string>();
+      const summarize = Promise.withResolvers<string>();
+      const started = Promise.withResolvers<void>();
+      let original = true;
+
+      const engine = boot(
+        home,
+        async (
+          run,
+          _worker,
+          _prompt,
+          _signal,
+          _progress,
+          _target,
+          _paths,
+          _refs,
+          control,
+        ) => {
+          if (control?.summarizing) {
+            started.resolve();
+
+            return summarize.promise;
+          }
+
+          if (original) {
+            original = false;
+
+            return gate.promise;
+          }
+
+          return handoff(run, []).context;
+        },
+      );
+
+      const id = await start(engine);
+      engine.act(queue(engine, id, add("/compact")));
+      engine.act(queue(engine, id, add("continue")));
+      gate.resolve("Original answer");
+      await started.promise;
+
+      if (mode === "stopped") {
+        engine.act(Action.cases.Stop.make({ id }));
+        summarize.resolve("Late answer");
+      } else if (mode === "failed") summarize.reject(Error("CLI disconnected"));
+      else summarize.resolve("too long ".repeat(4000));
+
+      const failed = await until(
+        engine,
+        mode === "stopped" ? "cancelled" : "failed",
+        id,
+      );
+
+      expect(failed.queue?.paused).toBe(true);
+      expect(failed.queue?.items.map((i) => i.prompt)).toEqual(["continue"]);
+      expect(failed.entries.some((e) => e.compaction)).toBe(false);
+      engine.act(queue(engine, id, changes.Resume.make({})));
+      const resumed = await until(engine, "completed", id);
+      expect(resumed.entries.at(-1)?.text).toMatch(
+        /First.*Original answer.*continue/s,
+      );
+      expect(resumed.entries.at(-1)?.text).not.toMatch(
+        /Late answer|too long|\/compact/,
+      );
+    },
+  );
+
+  it("scopes native questions to the worker, refuses forged choices and never sends twice", async () => {
+    const home = temporary();
+    const gate = Promise.withResolvers<string>();
+    const confirm = Promise.withResolvers<void>();
+    const ready = Promise.withResolvers<void>();
+    const delivered: string[] = [];
+
+    const engine = boot(home, async (...args) => {
+      args[8]?.ask?.(
+        [
+          {
+            header: "Branch",
+            question: "Which?",
+            options: [{ label: "Main", description: "" }],
+            multiple: false,
+            custom: false,
+          },
+        ],
+        async (replies) => {
+          delivered.push(...(replies?.[0].values ?? []));
+          await confirm.promise;
+        },
+      );
+      ready.resolve();
+
+      return gate.promise;
+    });
+
+    const id = await start(engine);
+    await ready.promise;
+    const run = engine.store.get(id);
+    const key = run.questions![0].key;
+    expect(run.attention).toMatchObject({ kind: "question", key, read: false });
+
+    const action = Action.cases.ReplyQuestion.make({
+      id,
+      key,
+      version: run.updated,
+      token: "",
+      mode: "reply",
+      answers: [{ choices: [0], text: "", attachments: [] }],
+    });
+
+    for (const choices of [[-1], [1], [0, 0]])
+      await expect(
+        engine.handle({
+          ...action,
+          answers: [{ choices, text: "", attachments: [] }],
+        }),
+      ).rejects.toThrow(/options/);
+    await expect(
+      engine.handle({
+        ...action,
+        answers: [{ choices: [], text: "unsolicited", attachments: [] }],
+      }),
+    ).rejects.toThrow(/options/);
+    await expect(engine.handle({ ...action, mode: "start" })).rejects.toThrow(
+      /no longer/,
+    );
+    const sent = engine.handle(action);
+    await expect(engine.handle(action)).rejects.toThrow(/resolved/);
+    confirm.resolve();
+    await sent;
+    await expect(engine.handle(action)).rejects.toThrow(/resolved/);
+    expect(delivered).toEqual(["Main"]);
+    expect(engine.store.get(id).attention?.kind).toBe("idle");
+    gate.resolve("done");
+    const final = await until(engine, "completed", id);
+    expect(final.questions).toEqual([]);
+    expect(final.entries.filter((e) => e.kind === "steer")).toHaveLength(1);
+  });
+
+  it("keeps async questions through a restart, drops blocking requests and requires an explicit current follow-up", async () => {
+    const home = temporary();
+    const ready = Promise.withResolvers<void>();
+
+    const first = boot(home, async (...args) => {
+      const item = {
+        header: "",
+        question: "Which style?",
+        options: [],
+        multiple: false,
+        custom: true,
+      };
+
+      args[8]?.ask?.([item]);
+      args[8]?.ask?.([item], async () => {
+        throw Error("expired");
+      });
+      ready.resolve();
+
+      return new Promise<string>(() => {});
+    });
+
+    const id = await start(first);
+    await ready.promise;
+    const [later, blocking] = first.store.get(id).questions!;
+    first.close();
+    let starts = 0;
+
+    const engine = boot(home, async () => {
+      starts++;
+
+      return "accepted";
+    });
+
+    const run = engine.store.get(id);
+    expect(run.questions).toEqual([later]);
+
+    const action = Action.cases.ReplyQuestion.make({
+      id,
+      key: later.key,
+      version: run.updated,
+      token: "",
+      mode: "start",
+      answers: [{ choices: [], text: "Detailed", attachments: [] }],
+    });
+
+    await expect(
+      engine.handle({ ...action, key: blocking.key, mode: "reply" }),
+    ).rejects.toThrow(/unavailable/);
+    await expect(engine.handle({ ...action, mode: "steer" })).rejects.toThrow(
+      /Review/,
+    );
+    await expect(
+      engine.handle({ ...action, version: run.updated - 1 }),
+    ).rejects.toThrow(/Review/);
+    expect(starts).toBe(0);
+    await engine.handle(action);
+    await expect(engine.handle(action)).rejects.toThrow(/unavailable/);
+    const result = await until(engine, "completed", id);
+    expect(starts).toBe(1);
+    expect(result.questions).toEqual([]);
+    expect(
+      result.entries.findLast((e) => e.kind === "request")?.text,
+    ).toContain("Which style?\nDetailed");
+  });
+
+  it("binds steering to a single worker, locks concurrent queue edits and persists only accepted messages", async () => {
+    const home = temporary();
+    const gate = Promise.withResolvers<string>();
+    const started = Promise.withResolvers<void>();
+    const confirmation = Promise.withResolvers<void>();
+    const messages: string[] = [];
+
+    const engine = boot(home, async (...args) => {
+      args[8]?.ready?.((text) => {
+        messages.push(text);
+
+        return confirmation.promise;
+      });
+      started.resolve();
+
+      return gate.promise;
+    });
+
+    const id = await start(engine);
+    await started.promise;
+    const token = engine.steering.snapshot()![id].token;
+
+    const draft = (prompt: string) =>
+      SteeringInput.cases.Draft.make({ provider: "codex", model: "", prompt });
+
+    const action = (input: typeof SteeringInput.Type) =>
+      Action.cases.Steer.make({ id, token, revision: 0, input });
+
+    const stale = action(draft("Wrong stage"));
+    await expect(engine.handle({ ...stale, token: "other" })).rejects.toThrow(
+      /no longer/,
+    );
+    await expect(engine.handle(action(draft("/compact")))).rejects.toThrow(
+      /Queue this/,
+    );
+    await expect(
+      engine.handle(
+        action(
+          SteeringInput.cases.Draft.make({
+            provider: "codex",
+            model: "other",
+            prompt: "wrong model",
+          }),
+        ),
+      ),
+    ).rejects.toThrow(/Queue this/);
+    await expect(
+      engine.handle(
+        action(
+          SteeringInput.cases.Draft.make({
+            provider: "codex",
+            model: "",
+            prompt: "new access",
+            threadAccess: ["other"],
+          }),
+        ),
+      ),
+    ).rejects.toThrow(/Queue this/);
+    expect(messages).toEqual([]);
+    engine.act(
+      queue(
+        engine,
+        id,
+        changes.Add.make({
+          prompt: "Update task",
+          provider: "codex",
+          model: "",
+        }),
+      ),
+    );
+    await expect(engine.handle(stale)).rejects.toThrow(/queue changed/);
+    const item = engine.store.get(id).queue!.items[0].id;
+
+    const queued = {
+      ...action(SteeringInput.cases.Queued.make({ item })),
+      revision: 1,
+    };
+
+    const request = engine.handle(queued);
+    expect(engine.steering.snapshot()![id].busy).toBe(true);
+    await expect(engine.handle(queued)).rejects.toThrow(/acknowledge/);
+    expect(() =>
+      engine.act(queue(engine, id, changes.Remove.make({ item }))),
+    ).toThrow(/acknowledge/);
+    expect(engine.store.get(id).queue?.items).toHaveLength(1);
+    expect(engine.store.get(id).entries.some((e) => e.kind === "steer")).toBe(
+      false,
+    );
+    confirmation.resolve();
+    await request;
+    expect(engine.store.get(id).queue?.items).toHaveLength(0);
+    await expect(engine.handle(queued)).rejects.toThrow(/queue changed/);
+    expect(messages).toEqual(["Update task"]);
+    gate.resolve("done");
+    await until(engine, "completed", id);
+    expect(engine.steering.snapshot()).toEqual({});
+    engine.close();
+    const reopened = boot(home);
+    const history = reopened.store.get(id).entries;
+    expect(
+      history.filter((e) => e.kind === "steer").map((e) => e.text),
+    ).toEqual(["Update task"]);
+    expect(history.filter((e) => e.kind === "request")).toHaveLength(1);
+    await expect(reopened.handle(queued)).rejects.toThrow(/no longer/);
+  });
+
+  it("validates the files supplied to the active worker and keeps them through pruning", async () => {
+    const home = temporary(),
+      storage = uploads(home);
+
+    const gate = Promise.withResolvers<string>(),
+      started = Promise.withResolvers<void>();
+
+    const delivered: string[] = [];
+
+    const engine = boot(home, async (...args) => {
+      args[8]?.ready?.(async (text, files) => {
+        delivered.push(text, ...files.map((f) => f.name));
+      });
+      started.resolve();
+
+      return gate.promise;
+    });
+
+    const id = await start(engine);
+    await started.promise;
+
+    async function* data() {
+      yield Buffer.from("ok");
+    }
+
+    const file = await storage.save(data(), "notes.txt", 2);
+
+    const steer = (name: string) =>
+      engine.handle(
+        Action.cases.Steer.make({
+          id,
+          token: engine.steering.snapshot()![id].token,
+          revision: 0,
+          input: SteeringInput.cases.Draft.make({
+            prompt: "",
+            provider: "codex",
+            model: "",
+            attachments: [{ ...file, name }],
+          }),
+        }),
+      );
+
+    await expect(steer("forged")).rejects.toThrow(/details changed/);
+    expect(delivered).toEqual([]);
+    await steer(file.name);
+    expect(delivered).toEqual(["See attached files.", "notes.txt"]);
+    expect(engine.store.get(id).entries.at(-1)).toMatchObject({
+      kind: "steer",
+      attachments: [file],
+    });
+    storage.prune(engine.store.state().runs, Date.now() + 25 * 3600000);
+    expect(storage.read(file.id).file).toEqual(file);
+    gate.resolve("done");
+    await until(engine, "completed", id);
+  });
+
+  it("retains queued and sent files through cleanup and refuses invalid references", async () => {
+    const folder = temporary();
+    const storage = uploads(folder);
+    const gate = Promise.withResolvers<string>();
+
+    const engine = boot(folder, async (run) =>
+      run.entries.filter((e) => e.kind === "request").length === 1
+        ? gate.promise
+        : "Done",
+    );
+
+    const id = await start(engine);
+
+    async function* data() {
+      yield Buffer.from("ok");
+    }
+
+    const file = await storage.save(data(), "notes.txt", 2);
+
+    const send = (name: string) =>
+      engine.act(
+        queue(
+          engine,
+          id,
+          changes.Add.make({
+            prompt: "",
+            provider: "codex",
+            model: "",
+            attachments: [{ ...file, name }],
+          }),
+        ),
+      );
+
+    expect(() => send("forged")).toThrow(/details changed/);
+    send(file.name);
+
+    const prune = () =>
+      storage.prune(engine.store.state().runs, Date.now() + 25 * 3600000);
+
+    prune();
+    expect(storage.read(file.id).file).toEqual(file);
+    gate.resolve("Next");
+    const result = await until(engine, "completed", id);
+    expect(result.entries.findLast((e) => e.kind === "request")).toMatchObject({
+      text: "See attached files.",
+      attachments: [file],
+    });
+    prune();
+    expect(storage.read(file.id).file).toEqual(file);
+  });
+
+  it("orders, edits and removes queued messages, and saves each new turn only once", async () => {
+    const gate = Promise.withResolvers<string>();
+    const calls: string[] = [];
+
+    const engine = boot(temporary(), async (run) => {
+      const prompt = run.entries.findLast((e) => e.kind === "request")!.text;
+      calls.push(prompt + ":" + run.model);
+
+      if (prompt === "First") return gate.promise;
+
+      return "Done";
+    });
+
+    const id = await start(engine);
+
+    const change = (c: typeof QueueChange.Type) =>
+      engine.act(queue(engine, id, c));
+
+    const action = queue(engine, id, add("Second"));
+    engine.act(action);
+    expect(() => engine.act(action)).toThrow(/queue changed/);
+    change(add("Third"));
+    change(add("Fourth"));
+    const [a, b, c] = engine.store.get(id).queue!.items;
+    change(changes.Move.make({ item: b.id, position: 0 }));
+    change(changes.Edit.make({ item: a.id, prompt: "Edited" }));
+    change(changes.Remove.make({ item: c.id }));
+    expect(() => change(add(" "))).toThrow(/request/);
+    expect(() => change(add("a".repeat(120001)))).toThrow(/120,000/);
+    expect(() =>
+      change(
+        changes.Add.make({
+          provider: "claude-code",
+          model: "",
+          prompt: "missing",
+        }),
+      ),
+    ).toThrow(/Missing CLI/);
+    expect(
+      engine.store.get(id).entries.filter((e) => e.kind === "request"),
+    ).toHaveLength(1);
+    gate.resolve("initial report");
+    const result = await until(engine, "completed", id);
+    expect(calls).toEqual([
+      "First:",
+      "Third:queued-model",
+      "Edited:queued-model",
+    ]);
+    expect(result.checkpoints?.map((c) => c.index)).toEqual(
+      result.entries.flatMap((e, i) => (e.kind === "request" ? [i] : [])),
+    );
+    expect(
+      result.checkpoints?.every((c) => c.before && c.after && !c.warning),
+    ).toBe(true);
+    expect(result.queue?.items).toEqual([]);
+    expect(
+      result.entries.filter((e) => e.kind === "request").map((e) => e.text),
+    ).toEqual(["First", "Third", "Edited"]);
+  });
+
+  it("preserves the approval version, waits across restart, and pauses on rejection", async () => {
+    const folder = temporary();
+    const engine = boot(folder, async () => "OK");
+    const id = await start(engine, false);
+    const gate = await until(engine, "waiting", id);
+    engine.act(queue(engine, id, add("Check next")));
+    engine.close();
+    const next = boot(folder, async () => "OK");
+    expect(next.store.get(id).queue?.paused).toBe(true);
+
+    const approve = (version: number, approve: boolean) =>
+      next.act(Action.cases.Answer.make({ id, version, approve, note: "" }));
+
+    approve(gate.updated, false);
+    expect(next.store.get(id).queue?.paused).toBe(true);
+    next.act(queue(next, id, changes.Resume.make({})));
+    const waiting = await until(next, "waiting", id);
+    expect(
+      waiting.entries.filter((e) => e.kind === "request").map((e) => e.text),
+    ).toEqual(["First", "Check next"]);
+    next.act(queue(next, id, add("Final review")));
+    approve(waiting.updated, true);
+    const final = await until(next, "waiting", id);
+    expect(final.entries.findLast((e) => e.kind === "request")?.text).toBe(
+      "Final review",
+    );
+    expect(final.queue?.items).toHaveLength(0);
+  });
+
+  it("keeps queued work paused through manual pause, stop, stale stop and failure", async () => {
+    const gate = Promise.withResolvers<string>();
+
+    const engine = boot(temporary(), async (run, _, __, signal) => {
+      const prompt = run.entries.findLast((e) => e.kind === "request")!.text;
+
+      if (prompt === "First") return gate.promise;
+
+      if (prompt === "Fail") throw Error("broken");
+
+      if (prompt === "Stop")
+        return new Promise<string>((_, reject) =>
+          signal.addEventListener("abort", () => reject(Error("Stopped"))),
+        );
+
+      return "OK";
+    });
+
+    const id = await start(engine);
+
+    const change = (c: typeof QueueChange.Type) =>
+      engine.act(queue(engine, id, c));
+
+    change(add("Stop"));
+    change(add("Fail"));
+    change(add("Last"));
+    change(changes.Pause.make({}));
+    gate.resolve("OK");
+    const held = await until(engine, "completed", id);
+    expect(held.queue?.items).toHaveLength(3);
+    change(changes.Resume.make({}));
+    expect(() => engine.act(Action.cases.Stop.make({ id, turn: 0 }))).toThrow(
+      /different turn/,
+    );
+    engine.act(Action.cases.Stop.make({ id }));
+    expect(engine.store.get(id).queue?.paused).toBe(true);
+    change(changes.Resume.make({}));
+    const failed = await until(engine, "failed", id);
+    expect(failed.checkpoints?.at(-1)?.after?.tree).toBeTruthy();
+    expect(failed.queue?.paused).toBe(true);
+    expect(failed.queue?.items[0].prompt).toBe("Last");
+    change(changes.Resume.make({}));
+    expect((await until(engine, "completed", id)).queue?.items).toHaveLength(0);
+  });
+});
+
+it("refreshes GitHub project links on restart independently of Actions availability", () => {
+  const home = temporary();
+  const path = initExample(temporary());
+  const store = openStore(home, ["codex"]);
+  store.put(inspect("local", path));
+  store.close();
+
+  git(path, "remote", "add", "origin", "git@github.com:acme/linked.git");
+  const engine = boot(home);
+  const loaded = engine.store.state().projects[0];
+  expect(loaded.githubRepo).toBe("acme/linked");
+  expect(loaded.actionsRepo).toBeUndefined();
+  engine.close();
+
+  git(path, "remote", "remove", "origin");
+  expect(boot(home).store.state().projects[0].githubRepo).toBeUndefined();
+});
+
+it("discovers published thread PRs and retains unlink overrides through SQLite restart", async () => {
+  const root = temporary();
+  const engine = boot(root);
+  const run = await until(engine, "waiting");
+  const project = engine.store.state().projects[0];
+  const repo = "acme/tools";
+  git(project.path, "remote", "add", "origin", "https://github.com/" + repo);
+  engine.store.put(inspect(project.id, project.path, true));
+  const requests: string[] = [];
+
+  const row = {
+    number: 33,
+    title: "Found on GitHub",
+    state: "open",
+    merged_at: null,
+    user: { login: "dev" },
+    head: { ref: run.branch, repo: { full_name: repo }, sha: run.base },
+    base: { ref: "main", sha: run.base },
+    updated_at: "now",
+  };
+
+  const lookup = async (path: string) => {
+    requests.push(path);
+
+    return [
+      row,
+      {
+        ...row,
+        number: 34,
+        head: { ...row.head, repo: { full_name: "fork/tools" } },
+      },
+      { ...row, number: 35, head: { ...row.head, ref: "other" } },
+      { ...row, number: 36, state: "closed" },
+    ];
+  };
+
+  const scan = pullDiscovery(engine.store, lookup);
+  await Effect.runPromise(scan);
+  expect(requests).toEqual([]);
+  git(
+    project.path,
+    "update-ref",
+    "refs/remotes/origin/" + run.branch,
+    run.base,
+  );
+  await Effect.runPromise(scan);
+  expect(requests).toEqual([
+    "repos/acme/tools/pulls?state=open&sort=updated&direction=desc&per_page=50&page=1",
+  ]);
+  const found = engine.store.get(run.id);
+  expect(linkedPulls(found)).toEqual([
+    { repo, number: 33, title: row.title, state: "open" },
+  ]);
+  expect(found.updated).toBe(run.updated);
+
+  const change = (repo: string, link: boolean) =>
+    Action.cases.LinkPull.make({
+      id: run.id,
+      pull: { repo, number: 33 },
+      link,
+    });
+
+  expect(() => engine.act(change("../oops", true))).toThrow(/valid GitHub/);
+  engine.act(change("ACME/TOOLS", false));
+  engine.act(change("acme/other", true));
+  engine.close();
+  const next = boot(root);
+  await Effect.runPromise(pullDiscovery(next.store, lookup));
+  expect(requests).toHaveLength(2);
+  expect(linkedPulls(next.store.get(run.id))).toEqual([
+    { repo: "acme/other", number: 33 },
+  ]);
+  next.act(change(repo, true));
+  await Effect.runPromise(pullDiscovery(next.store, lookup));
+  const linked = next.store.get(run.id);
+  expect(linkedPulls(linked)).toEqual([
+    ...linkedPulls(found),
+    { repo: "acme/other", number: 33 },
+  ]);
+  expect(linked.updated).toBe(run.updated);
+  expect(linked.entries).toEqual(run.entries);
+});
+
+describe("scratch threads", () => {
+  const start = (
+    engine: ReturnType<typeof boot>,
+    prompt = "Hello / world!",
+    project = engine.store.state().scratch!,
+  ) =>
+    Action.cases.Start.make({
+      project: project.id,
+      revision: project.revision,
+      direct: true,
+      model: "",
+      provider: "codex",
+      prompt,
+      from: "",
+    });
+
+  function side(run: Run, prompt = "") {
+    return Action.cases.SideChat.make({
+      id: run.id,
+      expected: branchPoint(run, null),
+      prompt,
+      provider: "codex",
+      model: "",
+    });
+  }
+
+  it("shares only a side chat’s own messages and refuses stale cleanup across restart", async () => {
+    const home = temporary();
+    const engine = boot(home, async (r) => r.title + " answer");
+    const id = engine.act(start(engine, "Parent request"));
+    const parent = await until(engine, "completed", id);
+    const empty = engine.act(side(parent));
+    const blank = engine.store.get(empty);
+    expect(blank.status).toBe("ready");
+    expect(() => engine.act(side(blank, "Nested"))).toThrow(/parent/);
+
+    const clean = Action.cases.DeleteSide.make({
+      id: empty,
+      version: blank.updated,
+      unused: true,
+    });
+
+    engine.act(clean);
+    expect(() => engine.store.get(empty)).toThrow(/Unknown thread/);
+    const child = engine.act(side(parent, "Second opinion"));
+    const reply = await until(engine, "completed", child);
+    expect(reply.sideChat?.parent).toBe(id);
+    expect(() =>
+      engine.act({ ...clean, id: child, version: reply.updated }),
+    ).toThrow(/changed/);
+    expect(() =>
+      engine.act({ ...clean, id, version: parent.updated, unused: false }),
+    ).toThrow(/changed/);
+    engine.close();
+    const resumed = boot(home, async () => "Read it");
+
+    const follow = {
+      ...start(resumed, "Please read @thread(" + child + ")"),
+      threadAccess: [child],
+    };
+
+    expect(() => resumed.act(follow)).toThrow(/unavailable/);
+    resumed.act({ ...follow, from: id });
+    const result = await until(resumed, "completed", id);
+    const [context] = transcripts(resumed.store.state().runs, result);
+    expect(context.text).toContain("Second opinion answer");
+    expect(context.text).not.toContain("Parent request");
+    expect(resumed.store.get(child).entries).toEqual(reply.entries);
+  });
+
+  it("stops and clears side work on archive, restores only affected chats and removes them with scratch history", async () => {
+    const started = Promise.withResolvers<void>();
+    const stopped = Promise.withResolvers<void>();
+
+    const engine = boot(temporary(), async (run, _, __, signal) => {
+      if (run.title !== "Busy") return "OK";
+      started.resolve();
+
+      return new Promise<string>((_, reject) =>
+        signal.addEventListener("abort", () => {
+          stopped.resolve();
+          reject(Error("Stopped"));
+        }),
+      );
+    });
+
+    const id = engine.act(start(engine));
+    const parent = await until(engine, "completed", id);
+    const prior = engine.act(side(parent, "Earlier"));
+    await until(engine, "completed", prior);
+    engine.act(Action.cases.Archive.make({ id: prior, value: true }));
+    const busy = engine.act(side(parent, "Busy"));
+    await started.promise;
+    engine.act(
+      Action.cases.Queue.make({
+        id: busy,
+        revision: 0,
+        change: QueueChange.cases.Add.make({
+          prompt: "Next",
+          provider: "codex",
+          model: "",
+        }),
+      }),
+    );
+    const archive = Action.cases.Archive.make({ id, value: true });
+    const result = await engine.handle(archive);
+    await stopped.promise;
+    expect(engine.store.get(busy)).toMatchObject({
+      archived: true,
+      status: "cancelled",
+      queue: { items: [] },
+      sideChat: { withParent: true },
+    });
+    expect(() => engine.act(side(engine.store.get(id), "No"))).toThrow(
+      /parent/,
+    );
+
+    if (!("receipt" in result) || !Schema.is(Receipt)(result.receipt))
+      throw Error("Missing archive receipt");
+    engine.act(
+      Action.cases.UndoSidebar.make({ tokens: [result.receipt.token] }),
+    );
+    expect(engine.store.get(prior).archived).toBe(true);
+    expect(engine.store.get(busy)).toMatchObject({
+      archived: false,
+      status: "cancelled",
+      sideChat: { withParent: false },
+    });
+    engine.act(archive);
+    const archived = engine.store.get(id);
+    engine.act(
+      Action.cases.DeleteScratch.make({
+        id,
+        version: archived.updated,
+        archive: archived.sidebarVersion!,
+      }),
+    );
+
+    for (const thread of [prior, busy, id])
+      expect(() => engine.store.get(thread)).toThrow(/Unknown thread/);
+  });
+
+  function branch(
+    run: Run,
+    reply: number | null = run.entries.findLastIndex(
+      (e) => e.kind === "result",
+    ),
+  ) {
+    return Action.cases.BranchThread.make({
+      id: run.id,
+      title: "Related conversation",
+      reply,
+      expected: branchPoint(run, reply),
+    });
+  }
+
+  async function rewindFixture() {
+    const home = temporary();
+
+    const engine = boot(
+      home,
+      async (run, _worker, _task, _signal, progress) => {
+        const prompt = run.entries.findLast((e) => e.kind === "request")!.text;
+        writeFileSync(join(run.cwd, "draft.txt"), prompt);
+        progress("Usage", undefined, undefined, undefined, {
+          usage: {
+            models: [
+              { model: "test", input: 10, output: 2, read: 0, write: 0 },
+            ],
+            limits: [],
+          },
+        });
+
+        return prompt + " reply";
+      },
+    );
+
+    const project = engine.act(
+      Action.cases.Add.make({ path: initExample(temporary()) }),
+    );
+
+    const p = engine.store.state().projects.find((p) => p.id === project)!;
+    const cmd = start(engine, "first", p);
+    const id = engine.act(cmd);
+    const first = await until(engine, "completed", id);
+    engine.act({ ...cmd, from: id, prompt: "second" });
+    const second = await until(engine, "completed", id);
+    const index = second.entries.findLastIndex((e) => e.kind === "request");
+
+    const action = Action.cases.CheckRewind.make({
+      id,
+      index,
+      version: second.updated,
+    });
+
+    async function check(session = false, version = action.version) {
+      const result = await engine.handle({ ...action, version }, () => session);
+
+      if (!("rewindPlan" in result)) throw Error("No review.");
+
+      return Schema.decodeUnknownSync(RewindPlan)(result.rewindPlan);
+    }
+
+    const confirm = (token: string, files = true) =>
+      Action.cases.Rewind.make({ id, token, files });
+
+    return {
+      engine,
+      home,
+      cmd,
+      id,
+      first,
+      second,
+      action,
+      check,
+      confirm,
+      index,
+      p,
+      cwd: first.cwd,
+    };
+  }
+
+  it("keeps a new session out of earlier history and starts side chats from the new context", async () => {
+    const { engine, cmd, id, second } = await rewindFixture();
+    engine.act({ ...cmd, from: id, prompt: " /clear " });
+    const cleared = engine.store.get(id);
+    expect(cleared.entries.slice(0, -1)).toEqual(second.entries);
+    expect(cleared.entries.at(-1)?.newSession).toBe(true);
+    expect(cleared.checkpoints).toEqual(second.checkpoints);
+    expect(cleared.diff).toEqual(second.diff);
+    const child = engine.act(side(cleared));
+    expect(engine.store.get(child).entries).toEqual([]);
+    engine.act({ ...cmd, from: id, prompt: "fresh" });
+    const finished = await until(engine, "completed", id);
+    const prompt = handoff(finished, [], { tokenCap: 1, details: true });
+    expect(JSON.stringify(prompt)).not.toMatch(/first|second/);
+    expect(prompt.history).toEqual([]);
+    expect(prompt.context).toContain("fresh");
+    const nextChild = engine.act(side(finished));
+    expect(engine.store.get(nextChild).entries.map((e) => e.text)).toEqual([
+      "fresh",
+      "fresh reply",
+    ]);
+  });
+
+  it("rewinds a conversation across restart without reusing charges or removed events", async () => {
+    const {
+      engine,
+      home,
+      cmd,
+      id,
+      first,
+      second,
+      action,
+      check,
+      confirm,
+      cwd,
+    } = await rewindFixture();
+
+    engine.act({ ...cmd, from: id, prompt: "third" });
+    const third = await until(engine, "completed", id);
+    await expect(engine.handle(action)).rejects.toThrow("idle");
+    const checked = await check(false, third.updated);
+    expect(checked).toMatchObject({
+      prompt: "second",
+      turns: 2,
+      problem: "",
+    });
+    const request = confirm(checked.token, false);
+    await engine.handle(request);
+    await expect(engine.handle(request)).rejects.toThrow();
+    expect(readFileSync(join(cwd, "draft.txt"), "utf8")).toEqual("third");
+    engine.close();
+    const reopened = boot(home, async () => "new reply");
+    const run = reopened.store.get(id);
+    expect(run.entries).toEqual(first.entries);
+    expect(run.checkpoints).toEqual(first.checkpoints);
+    expect(run.usage?.map((row) => row.request)).toEqual([0, -1, -1]);
+    expect(run.rewindDraft?.prompt).toEqual("second");
+    expect(run.updated).toBeGreaterThan(second.updated);
+    expect(() => reopened.act({ ...cmd, from: id })).toThrow("follow-up");
+    reopened.act({
+      ...cmd,
+      from: id,
+      prompt: "instead",
+      workspaceVersion: run.workspaceVersion!,
+    });
+    const result = await until(reopened, "completed", id);
+    expect(result.rewindDraft).toBeNull();
+    expect(result.entries.map((e) => e.text).join(" ")).not.toMatch(
+      /second|third/,
+    );
+    expect(result.entries.at(-1)?.text).toBe("new reply");
+  });
+
+  it("rewind checks live sessions, shared folders and changes since review before touching files", async () => {
+    const { engine, check, confirm, id, cwd, second } = await rewindFixture();
+    const file = join(cwd, "draft.txt");
+    expect((await check(true)).problem).toContain("terminals");
+    const preview = await check();
+    expect(preview.paths).toEqual(["draft.txt"]);
+    await expect(
+      engine.handle(confirm(preview.token), () => true),
+    ).rejects.toThrow("terminals");
+    const reviewed = await check();
+    writeFileSync(file, "manual edit");
+    await expect(engine.handle(confirm(reviewed.token))).rejects.toThrow(
+      "changed",
+    );
+    expect(engine.store.get(id).entries).toEqual(second.entries);
+    const plan = await check();
+    engine.act(branch(second, null));
+    await expect(engine.handle(confirm(plan.token))).rejects.toThrow("shares");
+    expect((await check()).problem).toContain("shares");
+    expect(readFileSync(file, "utf8")).toBe("manual edit");
+    await engine.handle(confirm((await check()).token, false));
+    expect(engine.store.get(id).status).toBe("ready");
+  });
+
+  it("refuses a file rewind that would overwrite an ignored file", async () => {
+    const { cwd, check, confirm, engine, second, id } = await rewindFixture();
+    writeFileSync(join(cwd, ".gitignore"), "draft.txt\n");
+    writeFileSync(join(cwd, "draft.txt"), "ignored contents");
+    const plan = await check();
+    expect(plan.problem).not.toBe("");
+    await expect(engine.handle(confirm(plan.token))).rejects.toThrow();
+    expect(readFileSync(join(cwd, "draft.txt"), "utf8")).toBe(
+      "ignored contents",
+    );
+    expect(engine.store.get(id).entries).toEqual(second.entries);
+  });
+
+  it("rewinds files after save failure recovery, preserving staging, ignored content and HEAD", async () => {
+    const { engine, check, confirm, home, cwd, second, index, p, first, id } =
+      await rewindFixture();
+
+    const live = join(cwd, "draft.txt");
+    git(cwd, "add", "draft.txt");
+    const staged = git(cwd, "write-tree");
+    const head = git(cwd, "rev-parse", "HEAD");
+    writeFileSync(live, "later");
+    writeFileSync(join(cwd, ".gitignore"), "secret\n");
+    writeFileSync(join(cwd, "secret"), "private");
+    writeFileSync(join(cwd, "untracked"), "local");
+    const { revision } = rewindFiles(home, second, p, index, [second]);
+    expect(() =>
+      rewindFiles(home, second, p, index, [second], {
+        revision,
+        save: () => {
+          throw Error("disk full");
+        },
+      }),
+    ).toThrow("disk full");
+    expect(readFileSync(live, "utf8")).toBe("later");
+    expect(readFileSync(join(cwd, "untracked"), "utf8")).toBe("local");
+    const preview = await check();
+    expect(preview.problem).toBe("");
+    expect(preview.paths).toEqual([".gitignore", "draft.txt", "untracked"]);
+    await engine.handle(confirm(preview.token));
+    expect(engine.store.get(id).entries).toEqual(first.entries);
+    expect(git(cwd, "write-tree")).toBe(staged);
+    expect(git(cwd, "rev-parse", "HEAD")).toBe(head);
+    expect(readFileSync(live, "utf8")).toBe("first");
+    expect(readFileSync(join(cwd, "secret"), "utf8")).toBe("private");
+    expect(() => readFileSync(join(cwd, "untracked"))).toThrow();
+  });
+
+  it("keeps invocation counts on their own requests through failure, fork and restart", async () => {
+    const home = temporary();
+    let fail = false;
+
+    const engine = boot(
+      home,
+      async (_run, _worker, _task, _signal, progress) => {
+        const usage = {
+          models: [{ model: "", input: 10, output: 5, write: 0, read: 0 }],
+          limits: [],
+        };
+
+        progress("Usage", undefined, undefined, undefined, { usage });
+        progress("Usage", undefined, undefined, undefined, { usage });
+
+        if (fail) throw Error("process failed after reporting usage");
+
+        return "Done";
+      },
+    );
+
+    const id = engine.act({ ...start(engine), model: "configured" });
+    const first = await until(engine, "completed", id);
+    expect(first.usage).toHaveLength(1);
+    expect(first.usage?.[0]).toMatchObject({
+      request: 0,
+      provider: "codex",
+      models: [{ model: "configured" }],
+    });
+    expect(first.entries.some((e) => e.text === "Usage")).toBe(false);
+    const child = engine.act(branch(first));
+    expect(engine.store.get(child).usage).toBeUndefined();
+    fail = true;
+    engine.act({ ...start(engine, "Follow up"), from: id });
+    const second = await until(engine, "failed", id);
+    expect(second.usage?.map((row) => row.request)).toEqual([
+      0,
+      second.entries.findLastIndex((e) => e.kind === "request"),
+    ]);
+    engine.close();
+    const restarted = boot(home);
+    expect(restarted.store.get(id).usage).toEqual(second.usage);
+    expect(restarted.store.get(child).usage).toBeUndefined();
+  });
+
+  it("forks only through the specified result, keeps references and isolates automation across restart", async () => {
+    const home = temporary();
+    const engine = boot(home, async () => "Recorded reply");
+    const id = engine.act({ ...start(engine), effort: "high" });
+    const first = await until(engine, "completed", id);
+    expect(first.entries.at(-1)?.agent?.effort).toBe("high");
+    const fork = branch(first);
+    const ref = { repo: "example/account", number: 3 };
+    engine.act({ ...start(engine, "Private later message"), from: id });
+    const second = await until(engine, "completed", id);
+    engine.store.save({
+      ...second,
+      organization: { pinned: true, settled: false, group: "Research" },
+      pullLinks: { items: [ref], dismissed: [] },
+      watches: [
+        {
+          ...ref,
+          token: "main",
+          snapshot: null,
+          checked: 0,
+          errors: 0,
+          commentTurns: 0,
+          pending: [],
+          stopped: "",
+        },
+      ],
+      queue: {
+        revision: 1,
+        paused: true,
+        items: [
+          {
+            id: "pending",
+            prompt: "Should stay in parent",
+            provider: "codex",
+            model: "",
+          },
+        ],
+      },
+    });
+    const child = engine.act(fork);
+    const copy = engine.store.get(child);
+    expect(copy.entries).toEqual(first.entries);
+    expect(copy.effort).toBe("high");
+    expect(second.effort).toBe("");
+    expect(copy.origin).toMatchObject({
+      thread: id,
+      root: id,
+      reply: first.entries.length - 1,
+    });
+    expect(copy.status).toBe("ready");
+    expect(copy.queue).toBeUndefined();
+    expect(copy.watches).toBeUndefined();
+    expect(linkedPulls(copy)).toEqual([ref]);
+    expect(copy.organization).toEqual({
+      group: "Research",
+      pinned: false,
+      settled: false,
+    });
+    expect(groupKey(copy)).toEqual(groupKey(engine.store.get(id)));
+    expect(engine.store.get(id).watches?.[0]?.token).toBe("main");
+    expect(() => engine.act(branch(first, 0))).toThrow(/completed reply/);
+    const fresh = engine.act(branch(copy, null));
+    expect(engine.store.get(fresh).entries).toEqual([]);
+    expect(linkedPulls(engine.store.get(fresh))).toEqual([]);
+    engine.act(Action.cases.Promote.make({ id: child }));
+    expect(() => engine.act(fork)).toThrow(/available local thread/);
+    engine.close();
+    const restored = boot(home);
+    const project = restored.store.get(child).project;
+    expect(project).not.toBe("scratch");
+
+    for (const thread of [child, fresh, id]) {
+      expect(restored.store.get(thread)).toMatchObject({
+        cwd: first.cwd,
+        project,
+      });
+    }
+
+    expect(restored.store.get(child).entries).toEqual(first.entries);
+    expect(restored.store.get(id).queue?.items[0]?.id).toBe("pending");
+    expect(restored.store.get(fresh).origin?.root).toBe(id);
+  });
+
+  it("holds one reviewed merge across a restart and rejects stale or conflicting transfers", async () => {
+    const home = temporary();
+    const engine = boot(home, async (r) => r.title + " findings");
+    const startRequest = start(engine, "Parent");
+    const parent = engine.act(startRequest);
+    const base = await until(engine, "completed", parent);
+    const fork = engine.act({ ...branch(base), title: "First" });
+    const other = engine.act({ ...branch(base), title: "Second" });
+
+    const transfer = (id: string, target = parent, token = "") =>
+      Action.cases.MergeBack.make({
+        id,
+        target,
+        token,
+        reply: engine.store
+          .get(id)
+          .entries.findLastIndex((e) => e.kind === "result"),
+      });
+
+    expect(() => engine.act(transfer(fork))).toThrow(/completed reply/);
+
+    for (const id of [fork, other]) {
+      engine.act({ ...startRequest, from: id, prompt: "Explore" });
+      await until(engine, "completed", id);
+    }
+
+    expect(() => engine.act(transfer(fork, other))).toThrow(/completed reply/);
+    engine.act(transfer(fork));
+    const previous = engine.store.get(parent).pendingMerge!;
+    expect(previous.text).toContain("First findings");
+    expect(previous.text).not.toContain("Parent");
+    expect(() => engine.act(transfer(other))).toThrow(/another fork/);
+    expect(() => engine.act(transfer(fork))).toThrow(/changed/);
+    engine.act(transfer(fork, parent, previous.token));
+    expect(() =>
+      engine.act(
+        Action.cases.DiscardMerge.make({ id: parent, token: previous.token }),
+      ),
+    ).toThrow(/current fork/);
+    engine.close();
+    const reopened = boot(home, async () => "Applied");
+    const pending = reopened.store.get(parent).pendingMerge!;
+    expect(pending.source).toBe(fork);
+    const request = { ...startRequest, from: parent, prompt: "Apply" };
+    expect(() => reopened.act(request)).toThrow(/context changed/);
+    reopened.act({ ...request, mergeToken: pending.token });
+    const result = await until(reopened, "completed", parent);
+    expect(result.pendingMerge).toBeNull();
+    expect(
+      result.entries.findLast((e) => e.kind === "request")?.merged,
+    ).toEqual(pending);
+    expect(() =>
+      reopened.act({ ...request, mergeToken: pending.token }),
+    ).toThrow(/context changed/);
+  });
+
+  it("serializes agents, saves and Git mutations across separate conversations in one checkout", async () => {
+    const home = temporary();
+    let release = () => {};
+
+    const pending = new Promise<string>((resolve) => {
+      release = () => resolve("Finished");
+    });
+
+    const engine = boot(home, async (run) => {
+      if (run.origin) return pending;
+      writeFileSync(join(run.cwd, "shared.txt"), "original");
+
+      return "Original reply";
+    });
+
+    const project = engine.act(
+      Action.cases.Add.make({ path: initExample(temporary()) }),
+    );
+
+    const p = engine.store.state().projects.find((p) => p.id === project)!;
+    const cmd = start(engine, "Work here", p);
+    const id = engine.act(cmd);
+    const source = await until(engine, "completed", id);
+    const fork = engine.act(branch(source));
+    const adapter = localAdapters(home, new Map()).files;
+
+    const file = adapter.worktreeFiles(
+      source.cwd,
+      FileRequest.cases.Read.make({ path: "shared.txt" }),
+    ).file!;
+
+    const status = adapter.review(source, GitRequest.cases.Status.make({}));
+    engine.act({ ...cmd, from: fork });
+    expect(() => engine.act({ ...cmd, from: id })).toThrow("Another thread");
+    await expect(
+      engine.handle(
+        Action.cases.Files.make({
+          id,
+          request: FileRequest.cases.Save.make({ ...file, text: "unsafe" }),
+        }),
+      ),
+    ).rejects.toThrow("Finish the run");
+    await expect(
+      engine.handle(
+        Action.cases.Git.make({
+          id,
+          request: GitRequest.cases.Stage.make({
+            path: "shared.txt",
+            revision: status.revision,
+          }),
+        }),
+      ),
+    ).rejects.toThrow("Finish the run");
+    release();
+    await until(engine, "completed", fork);
+    await engine.handle(
+      Action.cases.Files.make({
+        id,
+        request: FileRequest.cases.Save.make({
+          ...file,
+          text: "after completion",
+        }),
+      }),
+    );
+    expect(readFileSync(join(source.cwd, "shared.txt"), "utf8")).toEqual(
+      "after completion",
+    );
+    expect(engine.store.get(id).entries).toEqual(source.entries);
+  });
+
+  it("retains a fork's historical checkpoint when its former project is removed", async () => {
+    const home = temporary();
+
+    const engine = boot(home, async (run) => {
+      writeFileSync(join(run.cwd, "kept.txt"), "old contents");
+
+      return "Recorded";
+    });
+
+    const add = () =>
+      engine.act(Action.cases.Add.make({ path: initExample(temporary()) }));
+
+    const first = add();
+    const other = add();
+    const p = engine.store.state().projects.find((p) => p.id === first)!;
+    const dest = engine.store.state().projects.find((p) => p.id === other)!;
+    const id = engine.act(start(engine, "First turn", p));
+    const source = await until(engine, "completed", id);
+    const forkId = engine.act(branch(source));
+    const fork = engine.store.get(forkId);
+    engine.act(
+      Action.cases.MoveThread.make({
+        id: forkId,
+        expected: workspaceStamp(fork),
+        target: MoveTarget.cases.Project.make({
+          id: other,
+          path: dest.path,
+          revision: dest.revision,
+        }),
+      }),
+    );
+    engine.act(Action.cases.Remove.make({ id: first }));
+    const adapter = localAdapters(home, new Map()).files;
+    expect(
+      adapter.review(
+        engine.store.get(forkId),
+        GitRequest.cases.InspectTurn.make({ index: 0 }),
+      ).patch,
+    ).toContain("old contents");
+    engine.act(Action.cases.Remove.make({ id: other }));
+    expect(() =>
+      readFileSync(join(home, "checkpoints", id, "objects")),
+    ).toThrow(/ENOENT/);
+  });
+
+  it("moves a worktree into its project root without reusing stale file writes, sends, or Git checkpoints", async () => {
+    const home = temporary();
+
+    const engine = boot(home, async (run) => {
+      writeFileSync(join(run.cwd, "same.txt"), "same");
+
+      return "Done";
+    });
+
+    const path = initExample(temporary());
+    const project = engine.act(Action.cases.Add.make({ path }));
+    const p = engine.store.state().projects.find((p) => p.id === project)!;
+    const command = start(engine, "Worktree task", p);
+    const id = engine.act(command);
+    const run = await until(engine, "completed", id);
+    const adapters = localAdapters(home, new Map()).files;
+
+    const file = adapters.worktreeFiles(
+      run.cwd,
+      FileRequest.cases.Read.make({ path: "same.txt" }),
+    ).file!;
+
+    const status = adapters.review(run, GitRequest.cases.Status.make({}));
+    writeFileSync(join(path, "same.txt"), "same");
+
+    const action = Action.cases.MoveThread.make({
+      id,
+      expected: workspaceStamp(run),
+      target: MoveTarget.cases.Project.make({
+        id: project,
+        path: p.path,
+        revision: p.revision,
+      }),
+    });
+
+    const chat = engine.act(side(run));
+    engine.act(action);
+    const moved = engine.store.get(id);
+    expect(engine.store.get(chat)).toMatchObject({
+      cwd: p.path,
+      project: p.id,
+      sideChat: { parent: id },
+    });
+    expect(moved.cwd).toEqual(p.path);
+    expect(moved.entries.slice(0, run.entries.length)).toEqual(run.entries);
+    expect(
+      adapters.review(moved, GitRequest.cases.InspectTurn.make({ index: 0 }))
+        .patch,
+    ).toContain("same.txt");
+    expect(() => engine.act(action)).toThrow(/changed/);
+    expect(() => engine.act({ ...command, from: id })).toThrow(/follow-up/);
+    await expect(
+      engine.handle(
+        Action.cases.Files.make({
+          id,
+          request: FileRequest.cases.Save.make({
+            ...file,
+            text: "stale write",
+          }),
+        }),
+      ),
+    ).rejects.toThrow(/changed/);
+    await expect(
+      engine.handle(
+        Action.cases.Git.make({
+          id,
+          request: GitRequest.cases.Stage.make({
+            path: "same.txt",
+            revision: status.revision,
+          }),
+        }),
+      ),
+    ).rejects.toThrow(/changed/);
+    expect(readFileSync(join(p.path, "same.txt"), "utf8")).toEqual("same");
+    expect(readFileSync(join(run.cwd, "same.txt"), "utf8")).toEqual("same");
+    engine.close();
+    const restored = boot(home, async () => "Another turn");
+    expect(restored.store.get(id)).toEqual(moved);
+    restored.act({
+      ...command,
+      from: id,
+      workspaceVersion: moved.workspaceVersion!,
+    });
+    expect((await until(restored, "completed", id)).entries.at(-1)?.text).toBe(
+      "Another turn",
+    );
+  });
+
+  it("repairs all shared roots in one transaction and frees the previous project path", async () => {
+    const home = temporary();
+    const engine = boot(home, async () => "Done");
+    const path = join(temporary(), "shared");
+    mkdirSync(path);
+    const project = engine.act(Action.cases.Add.make({ path, folder: true }));
+    const p = engine.store.state().projects.find((p) => p.id === project)!;
+    const command = start(engine, "Use shared folder", p);
+    const id = engine.act(command);
+    await until(engine, "completed", id);
+    const peer = engine.act(command);
+    await until(engine, "completed", peer);
+    const replacement = p.path + "-renamed";
+    renameSync(p.path, replacement);
+    engine.act({ ...command, from: id });
+    const missing = await until(engine, "failed", id);
+    expect(missing.missing).toBe(true);
+
+    const fix = (shared: boolean) =>
+      Action.cases.MoveThread.make({
+        id,
+        expected: workspaceStamp(missing),
+        target: MoveTarget.cases.Folder.make({ shared, path: replacement }),
+      });
+
+    expect(() => engine.act(fix(false))).toThrow(/missing workspace/);
+    engine.act(fix(true));
+    engine.close();
+    const restored = boot(home);
+
+    for (const thread of [peer, id])
+      expect(restored.store.get(thread)).toMatchObject({
+        cwd: replacement,
+        project,
+        missing: false,
+      });
+    expect(
+      restored.store.state().projects.find((p) => p.id === project)?.path,
+    ).toBe(replacement);
+    mkdirSync(path);
+    expect(
+      restored.act(Action.cases.Add.make({ path, folder: true })),
+    ).not.toBe(project);
+  });
+
+  it("replaces a missing isolated checkout without changing other worktrees", async () => {
+    const engine = boot(temporary(), async () => "Done");
+
+    const project = engine.act(
+      Action.cases.Add.make({ path: initExample(temporary()) }),
+    );
+
+    const p = engine.store.state().projects.find((p) => p.id === project)!;
+    const cmd = start(engine, "Use checkout", p);
+    const first = engine.act(cmd);
+    const second = engine.act(cmd);
+    const run = await until(engine, "completed", first);
+    const peer = await until(engine, "completed", second);
+    renameSync(run.cwd, run.cwd + "-old");
+    engine.act({ ...cmd, from: first });
+    const missing = await until(engine, "failed", first);
+    const replacement = inspect("new", initExample(temporary()));
+    engine.act(
+      Action.cases.MoveThread.make({
+        id: first,
+        expected: workspaceStamp(missing),
+        target: MoveTarget.cases.Folder.make({
+          path: replacement.path,
+          shared: false,
+        }),
+      }),
+    );
+    expect(engine.store.get(first)).toMatchObject({
+      cwd: replacement.path,
+      project,
+      missing: false,
+    });
+    expect(engine.store.get(second)).toEqual(peer);
+    expect(
+      engine.store.state().projects.find((item) => item.id === project),
+    ).toEqual(p);
+  });
+
+  it("keeps isolated folders across restarts, promotes in place and leaves user files unstaged", async () => {
+    const home = temporary();
+
+    const agent: Agent = async (run) => {
+      writeFileSync(join(run.cwd, "notes.txt"), run.id);
+
+      return "Done";
+    };
+
+    const engine = boot(home, agent);
+    const id = engine.act(start(engine));
+    const other = engine.act(start(engine));
+
+    const [first, second] = await Promise.all([
+      until(engine, "completed", id),
+      until(engine, "completed", other),
+    ]);
+
+    expect(first.cwd).not.toBe(second.cwd);
+    expect(first.cwd).toMatch(
+      /\/scratch\/\d{4}-\d{2}-\d{2}-hello-world-[a-f0-9]{8}$/,
+    );
+    expect(first.checkpoints).toBeUndefined();
+    expect(first.diff).toBe("");
+    expect(first.branch).toBe("");
+    expect(engine.store.state().projects.map((p) => p.id)).toEqual(["example"]);
+    await expect(
+      engine.handle(
+        Action.cases.Git.make({
+          id,
+          request: GitRequest.cases.Status.make({}),
+        }),
+      ),
+    ).rejects.toThrow("Initialize Git");
+    engine.close();
+
+    const restored = boot(home, agent);
+    expect(restored.store.get(id).cwd).toBe(first.cwd);
+    const request = start(restored, "Continue");
+    restored.act(Action.cases.Start.make({ ...request, from: id }));
+    await until(restored, "completed", id);
+    restored.act(Action.cases.Promote.make({ id }));
+    const promoted = restored.store.get(id);
+    expect(promoted.entries.filter((e) => e.kind === "request")).toHaveLength(
+      2,
+    );
+    expect(promoted.project).not.toBe("scratch");
+    expect(promoted.cwd).toBe(first.cwd);
+    expect(restored.store.get(other).project).toBe("scratch");
+
+    const p = restored.store
+      .state()
+      .projects.find((p) => p.id === promoted.project)!;
+
+    expect(p.folder).toBe(true);
+    const shared = restored.act(start(restored, "Same place", p));
+    expect((await until(restored, "completed", shared)).cwd).toBe(first.cwd);
+    restored.act(Action.cases.InitializeGit.make({ project: p.id }));
+    expect(git(first.cwd, "ls-files")).toBe("");
+    expect(git(first.cwd, "status", "--short")).toContain("?? notes.txt");
+    expect(restored.store.get(shared).base).toBe(
+      git(first.cwd, "rev-parse", "HEAD").trim(),
+    );
+    expect(restored.store.get(id).folder).toBe(false);
+    restored.close();
+
+    const again = boot(home, agent);
+
+    const initialized = again.store
+      .state()
+      .projects.find((item) => item.id === p.id)!;
+
+    const worktree = again.act(start(again, "In a worktree", initialized));
+    expect((await until(again, "completed", worktree)).cwd).not.toBe(first.cwd);
+    again.act(Action.cases.Remove.make({ id: p.id }));
+    expect(() => again.store.get(id)).toThrow("Unknown thread");
+    expect(again.store.get(other).cwd).toBe(second.cwd);
+    expect(readFileSync(join(first.cwd, "notes.txt"), "utf8")).toBe(shared);
+  });
+
+  it("requires the current archive before deleting a scratch conversation", async () => {
+    const engine = boot(temporary(), async () => "Hi");
+    const id = engine.act(start(engine));
+    const r = await until(engine, "completed", id);
+
+    const archived = (value: boolean) =>
+      engine.act(Action.cases.Archive.make({ id, value }));
+
+    const remove = () =>
+      Action.cases.DeleteScratch.make({
+        id,
+        version: r.updated,
+        archive: engine.store.get(id).sidebarVersion ?? "",
+      });
+
+    expect(() => engine.act(remove())).toThrow("archived");
+    archived(true);
+    const stale = remove();
+    archived(false);
+    archived(true);
+    expect(() => engine.act(stale)).toThrow("archived");
+    engine.act(remove());
+    expect(() => engine.store.get(id)).toThrow("Unknown thread");
+  });
+
+  it("refuses a scratch root under Git or a symlink, including changes after startup", () => {
+    const home = temporary();
+    const engine = boot(home);
+    const request = start(engine);
+    symlinkSync(temporary(), join(home, "scratch"));
+    expect(() => engine.act(request)).toThrow("symbolic links");
+    rmSync(join(home, "scratch"));
+    git(home, "init", "-b", "main");
+    expect(() => engine.act(request)).toThrow("inside a Git repository");
+    expect(engine.store.state().runs.some((r) => r.folder)).toBe(false);
+  });
+
+  it("does not promote a running thread or launch two threads in the same folder", async () => {
+    const home = temporary();
+    let done = () => {};
+
+    const reply = new Promise<string>((resolve) => {
+      done = () => resolve("Done");
+    });
+
+    const engine = boot(home, () => reply);
+
+    const id = engine.act(start(engine));
+    expect(() => engine.act(Action.cases.Promote.make({ id }))).toThrow("idle");
+    done();
+    await until(engine, "completed", id);
+    engine.act(Action.cases.Promote.make({ id }));
+
+    const project = engine.store
+      .state()
+      .projects.find((p) => p.id === engine.store.get(id).project)!;
+
+    const request = start(engine, "New task", project);
+    engine.act(request);
+    expect(() => engine.act(request)).toThrow("Another thread");
+    expect(() =>
+      engine.act(Action.cases.InitializeGit.make({ project: project.id })),
+    ).toThrow("Finish active work");
   });
 });

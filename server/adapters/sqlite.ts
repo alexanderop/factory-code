@@ -1,10 +1,22 @@
+import { Catalog } from "../../shared/projectActions.ts";
+import { scratchProject } from "./projects/scratch.ts";
+import { section } from "../../shared/order.ts";
+import { groupKey } from "../../shared/sidebar.ts";
+import { Attention } from "../../shared/attention.ts";
+import { Triage } from "../../shared/triage.ts";
+import { trackActivity } from "../domain/attention.ts";
+import { ThreadSettings, defaultThreads } from "../../shared/triage.ts";
+import { wakeOnActivity } from "../domain/triage.ts";
+import { ModelSettings, emptyModels } from "../../shared/models.ts";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
-import { existsSync, mkdirSync } from "node:fs";
+import { checkpointDir } from "./checkpoints.ts";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
 import {
   Environment,
   Preferences,
+  scratchId,
   Project,
   Run,
   type State,
@@ -60,6 +72,58 @@ export function openStore(home: string, providers: readonly string[]) {
   let projects: State["projects"] | undefined;
   const row = db.prepare("SELECT doc FROM settings WHERE key='defaults'").get();
 
+  const threads = db
+    .prepare("SELECT doc FROM settings WHERE key='threads'")
+    .get();
+
+  let threadSettings = threads
+    ? Schema.decodeSync(Schema.fromJsonString(ThreadSettings))(
+        String(threads.doc),
+      )
+    : defaultThreads;
+
+  function setThreadSettings(next: ThreadSettings) {
+    db.prepare("INSERT OR REPLACE INTO settings VALUES ('threads',?)").run(
+      JSON.stringify(next),
+    );
+    threadSettings = next;
+    changed();
+  }
+
+  const actions = db
+    .prepare("SELECT doc FROM settings WHERE key='actions'")
+    .get();
+
+  let scripts: Catalog = actions
+    ? Schema.decodeSync(Schema.fromJsonString(Catalog))(String(actions.doc))
+    : {};
+
+  function setScripts(next: Catalog) {
+    db.prepare("INSERT OR REPLACE INTO settings VALUES ('actions',?)").run(
+      JSON.stringify(next),
+    );
+    scripts = next;
+    changed();
+  }
+
+  const catalog = db
+    .prepare("SELECT doc FROM settings WHERE key='models'")
+    .get();
+
+  let models = catalog
+    ? Schema.decodeSync(Schema.fromJsonString(ModelSettings))(
+        String(catalog.doc),
+      )
+    : emptyModels;
+
+  function setModels(next: ModelSettings) {
+    db.prepare("INSERT OR REPLACE INTO settings VALUES ('models',?)").run(
+      JSON.stringify(next),
+    );
+    models = next;
+    changed();
+  }
+
   const connections = db
     .prepare("SELECT doc FROM settings WHERE key='environments'")
     .get();
@@ -94,6 +158,7 @@ export function openStore(home: string, providers: readonly string[]) {
     }
 
     defaults = currentDefaults();
+    scratch = scratchProject(home, defaults);
     projects = undefined;
     changed();
   }
@@ -112,16 +177,29 @@ export function openStore(home: string, providers: readonly string[]) {
         .map((e) => JSON.parse(String(e.doc))),
     });
 
+  let scratch = scratchProject(home, defaults);
+  // Scratch runs share a private foreign-key parent. It is never a selectable
+  // repository, runner binding or provider of project-level instructions.
+  db.prepare("INSERT OR IGNORE INTO projects VALUES(?,?,?)").run(
+    scratchId,
+    ":scratch:",
+    JSON.stringify(scratch),
+  );
+
   function state(): State {
     return (cached ??= {
       starter,
+      scratch,
+      scripts,
+      models,
+      threadSettings,
       database,
       environments,
       providers,
       defaults,
       projects: (projects ??= db
-        .prepare("SELECT doc FROM projects ORDER BY rowid")
-        .all()
+        .prepare("SELECT doc FROM projects WHERE id<>? ORDER BY rowid")
+        .all(scratchId)
         .map(
           (row) =>
             effective(decodeProject(JSON.parse(String(row.doc))), defaults)
@@ -143,44 +221,159 @@ export function openStore(home: string, providers: readonly string[]) {
   }
 
   function save(run: Run) {
-    const { entries, ...doc } = run;
+    saveAll([run]);
+  }
+
+  const prior = db.prepare(
+    `SELECT json_extract(doc,'$.status') AS status,
+            json_extract(doc,'$.attention') AS attention,
+            json_extract(doc,'$.triage') AS triage,
+            EXISTS(SELECT 1 FROM json_each(doc,'$.watches')
+                   WHERE json_extract(value,'$.stopped') = ''
+                      OR json_array_length(value,'$.pending')>0) AS watched,
+            (SELECT COUNT(*) FROM events WHERE run=runs.id) AS n
+       FROM runs WHERE id=?`,
+  );
+
+  const phase = Schema.decodeUnknownSync(Run.fields.status);
+  const attention = Schema.decodeSync(Schema.fromJsonString(Attention));
+  const triage = Schema.decodeSync(Schema.fromJsonString(Triage));
+
+  function saveAll(runs: readonly Run[], project?: Project, rewind?: Run) {
+    if (!runs.length && !project) return;
     db.exec("BEGIN IMMEDIATE");
 
     try {
-      db.prepare(
-        "INSERT INTO runs VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,doc=excluded.doc",
-      ).run(run.id, run.project, run.updated, JSON.stringify(doc));
+      if (rewind) {
+        const [next] = runs;
 
-      const count = Number(
-        db.prepare("SELECT COUNT(*) AS n FROM events WHERE run=?").get(run.id)
-          ?.n,
+        if (
+          next.id !== rewind.id ||
+          JSON.stringify(get(next.id)) !== JSON.stringify(rewind)
+        )
+          throw Error("Thread changed. Review the message again.");
+        db.prepare("DELETE FROM events WHERE run=? AND position>=?").run(
+          next.id,
+          next.entries.length,
+        );
+      }
+
+      if (project)
+        db.prepare(
+          "INSERT INTO projects VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET path=excluded.path,doc=excluded.doc",
+        ).run(project.id, project.path, JSON.stringify(project));
+
+      const upsert = db.prepare(
+        "INSERT INTO runs VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET project=excluded.project,updated=excluded.updated,doc=excluded.doc",
       );
 
       const append = db.prepare(
         "INSERT INTO events(run,position,doc) VALUES (?,?,?)",
       );
 
-      for (let i = count; i < entries.length; i++)
-        append.run(run.id, i, JSON.stringify(entries[i]));
+      for (const run of runs) {
+        const row = prior.get(run.id);
+        const count = Number(row?.n ?? 0);
+
+        const prev = row
+          ? {
+              status: phase(row.status),
+              attention: row.attention
+                ? attention(String(row.attention))
+                : undefined,
+              triage: row.triage ? triage(String(row.triage)) : undefined,
+            }
+          : undefined;
+
+        const { entries, ...doc } = trackActivity(
+          wakeOnActivity(run),
+          prev,
+          count,
+        );
+
+        // Returning from Working goes above the manually ordered active peers.
+        const returned =
+          run.sidebarPosition?.section === "Active" &&
+          !groupKey(run) &&
+          (prev?.status === "running" ||
+            (row?.watched && prev?.status !== "waiting")) &&
+          section(run) === "Active";
+
+        upsert.run(
+          run.id,
+          run.project,
+          run.updated,
+          JSON.stringify(returned ? { ...doc, sidebarPosition: null } : doc),
+        );
+
+        for (let i = count; i < entries.length; i++)
+          append.run(run.id, i, JSON.stringify(entries[i]));
+      }
+
       db.exec("COMMIT");
     } catch (e) {
       db.exec("ROLLBACK");
       throw e;
     }
 
+    if (project) projects = undefined;
     changed();
   }
 
   function put(project: Project) {
     db.prepare(
-      "INSERT INTO projects VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc",
+      "INSERT INTO projects VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET path=excluded.path,doc=excluded.doc",
     ).run(project.id, project.path, JSON.stringify(project));
     reloadDefaults();
   }
 
+  // A fork can retain an earlier checkpoint after either thread moves.
+  function releasedFolders(removing: (r: Run) => boolean) {
+    const retained = new Set<string>();
+    const removed = new Set<string>();
+
+    for (const run of state().runs) {
+      if (run.cloud || run.remote) continue;
+      const owners = removing(run) ? removed : retained;
+
+      for (const point of run.checkpoints ?? [])
+        owners.add(point.owner ?? run.id);
+    }
+
+    return Array.from(removed)
+      .filter((id) => !retained.has(id))
+      .map((id) => checkpointDir(home, id));
+  }
+
   function remove(id: string) {
+    const folders = releasedFolders((r) => r.project === id);
+
     db.prepare("DELETE FROM projects WHERE id=?").run(id);
+
     projects = undefined;
+
+    if (threadSettings.permissions?.projects[id]) {
+      const overrides = { ...threadSettings.permissions.projects };
+      delete overrides[id];
+      setThreadSettings({
+        ...threadSettings,
+        revision: threadSettings.revision + 1,
+        permissions: { ...threadSettings.permissions, projects: overrides },
+      });
+    }
+
+    if (scripts[id]) {
+      const next = { ...scripts };
+      delete next[id];
+      setScripts(next);
+    }
+
+    if (models.defaults.some((d) => d.project === id))
+      setModels({
+        ...models,
+        revision: models.revision + 1,
+        defaults: models.defaults.filter((d) => d.project !== id),
+      });
     setEnvironments(
       environments.map((env) => {
         const projects = { ...env.projects },
@@ -192,6 +385,9 @@ export function openStore(home: string, providers: readonly string[]) {
         return { ...env, projects, capabilities };
       }),
     );
+
+    for (const folder of folders)
+      rmSync(folder, { recursive: true, force: true });
   }
 
   return {
@@ -199,11 +395,48 @@ export function openStore(home: string, providers: readonly string[]) {
     currentDefaults,
     reloadDefaults,
     setEnvironments,
+    setModels,
+    setScripts,
+    setThreadSettings,
     state,
     get,
     save,
+    saveAll,
+    rewind: (before: Run, after: Run) => saveAll([after], undefined, before),
     put,
     remove,
+    deleteSide(id: string) {
+      const folders = releasedFolders((r) => r.id === id);
+
+      const result = db
+        .prepare(
+          "DELETE FROM runs WHERE id=? AND json_extract(doc,'$.sideChat.parent') IS NOT NULL",
+        )
+        .run(id);
+
+      if (!result.changes) throw Error("Choose a side chat.");
+      changed();
+
+      for (const folder of folders)
+        rmSync(folder, { recursive: true, force: true });
+    },
+    deleteScratch(id: string) {
+      const folders = releasedFolders(
+        (r) => r.id === id || r.sideChat?.parent === id,
+      );
+
+      const result = db
+        .prepare(
+          "DELETE FROM runs WHERE (id=? OR json_extract(doc,'$.sideChat.parent')=?) AND project=? AND json_extract(doc,'$.archived')=1",
+        )
+        .run(id, id, scratchId);
+
+      if (!result.changes) throw Error("Choose an archived scratch thread.");
+      changed();
+
+      for (const folder of folders)
+        rmSync(folder, { recursive: true, force: true });
+    },
     subscribe(listener: () => void) {
       subscribers.add(listener);
 

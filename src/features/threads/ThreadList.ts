@@ -1,10 +1,42 @@
+import { modelTitle } from "../models/catalog.ts";
+import type { Heading } from "./organization.ts";
+import { quickButton, rowArrows } from "./ordering.ts";
+import { workspaces, type Run } from "../../../shared/contracts.ts";
+import { unread } from "../../../shared/attention.ts";
+import { watching } from "../../../shared/watches.ts";
+import { linkedPulls, localThread } from "../../../shared/linkedPulls.ts";
 import { ThreadItem } from "../../components/ThreadItem.ts";
-import type { Run } from "../../../shared/contracts.ts";
 import { Msg, type Model } from "../../app/model.ts";
 import { statusLabel, type H } from "../../app/ui.ts";
 
 function threadLabel(run: Run) {
+  if (run.triage?.snooze) {
+    const until = run.triage.snooze.until;
+
+    return until
+      ? new Date(until).toLocaleString(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "Indefinite";
+  }
+
+  if (run.organization?.settled && run.triage?.reason)
+    return "Auto · " + run.triage.reason;
+
+  if (run.questions?.length) return "Needs input";
+
   if (run.status === "waiting") return "Approval";
+
+  if (
+    watching(run).length &&
+    run.status !== "running" &&
+    run.status !== "failed" &&
+    run.status !== "interrupted"
+  )
+    return "Watching";
 
   if (run.status === "completed") return "Done";
 
@@ -12,6 +44,12 @@ function threadLabel(run: Run) {
 }
 
 function locationOf(run: Run) {
+  if (run.folder)
+    return {
+      locationIcon: "Folder",
+      location: run.cwd.split("/").at(-1) || "Local folder",
+    } as const;
+
   if (run.cloud)
     return {
       locationIcon: "Cloud",
@@ -25,27 +63,97 @@ function locationOf(run: Run) {
       location: run.remote.name + " · " + run.branch,
     } as const;
 
-  return { locationIcon: "GitBranch", location: run.branch } as const;
+  const refs = linkedPulls(run)
+    .map((p) => "#" + p.number)
+    .join(" ");
+
+  const branch = refs ? refs + " · " + run.branch : run.branch;
+
+  return {
+    locationIcon: "GitBranch",
+    location: run.comparison
+      ? modelTitle(run.comparison) + " · " + branch
+      : branch,
+  } as const;
 }
 
-export function ThreadList(h: H, m: Model, runs: readonly Run[], list: string) {
-  const projects = new Map(m.data.projects.map((p) => [p.id, p.name]));
+export function ThreadList(
+  h: H,
+  m: Model,
+  runs: readonly Run[],
+  list: string,
+  group?: Heading,
+) {
+  const projects = new Map(workspaces(m.data).map((p) => [p.id, p.name]));
 
-  return runs.map((r) =>
-    ThreadItem(h, {
+  function dropCount(r: Run) {
+    if (
+      list !== "sidebar" ||
+      m.busy ||
+      (!localThread(r) &&
+        (!r.remote?.interactive || !r.remote.version || r.archived)) ||
+      r.provider === "example"
+    )
+      return -1;
+
+    const files =
+      r.id === m.thread ? m.attachments : m.drafts[r.id]?.attachments;
+
+    return (
+      (files?.length ?? 0) + m.uploads.filter((u) => u.owner === r.id).length
+    );
+  }
+
+  return runs.map((r, index) => {
+    const awaiting = m.data.approvals?.some((a) => a.id === r.id);
+
+    const item = ThreadItem(h, {
       key: list + "-" + r.id,
       props: {
         id: r.id,
         title: r.title,
         updated: r.updated,
+        unread: unread(r),
         selected: r.id === m.thread,
+        dropCount: dropCount(r),
+        sidebar: list === "sidebar" && !r.archived,
+        marked: list === "sidebar" && m.marked.includes(r.id),
         project: projects.get(r.project) ?? "",
-        status: r.status,
-        label: threadLabel(r),
+        status: awaiting ? "waiting" : r.status,
+        label:
+          (m.thread !== r.id &&
+          (m.drafts[r.id]?.text || m.drafts[r.id]?.attachments?.length)
+            ? "Draft · "
+            : "") + (awaiting ? "Approval" : threadLabel(r)),
         workflow: r.factory.path && r.factory.name,
         ...locationOf(r),
       },
-      onEmit: { Selected: ({ id }) => Msg.Select({ id }) },
-    }),
-  );
+      onEmit: {
+        Selected: ({ id, mark, range }) =>
+          mark ? Msg.Mark({ id, range }) : Msg.Select({ id }),
+      },
+    });
+
+    if (!group || r.archived) return item;
+
+    return h.div
+      .key(r.id)
+      .class("sidebar-row")
+      .attr("data-row", r.id)
+      .attr("role", "group")
+      .attr("aria-label", r.title)
+      .children(
+        item,
+        m.arranging
+          ? rowArrows(
+              h,
+              m,
+              group,
+              r,
+              group.collapsed ? group.rows.indexOf(r) : index,
+              true,
+            )
+          : quickButton(h, m, r),
+      );
+  });
 }

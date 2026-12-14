@@ -1,3 +1,4 @@
+import { editorTheme } from "../../appearance/editor.ts";
 import {
   EditorView,
   lineNumbers,
@@ -21,17 +22,23 @@ import { factoryLanguage, showFieldHelp } from "./extension.ts";
 import type { EditorArgs } from "./mount.ts";
 
 const highlight = HighlightStyle.define([
-  { tag: tags.propertyName, color: "#ac9bff" },
-  { tag: tags.content, color: "#92dcca" },
-  { tag: tags.string, color: "#f3bf85" },
-  { tag: tags.separator, color: "#9798af" },
-  { tag: [tags.punctuation, tags.brace, tags.squareBracket], color: "#a4a4b9" },
+  { tag: tags.propertyName, color: "var(--syntax-key)" },
+  { tag: tags.content, color: "var(--teal)" },
+  { tag: tags.string, color: "var(--syntax-string)" },
+  { tag: tags.separator, color: "var(--dim)" },
+  {
+    tag: [tags.punctuation, tags.brace, tags.squareBracket],
+    color: "var(--dim)",
+  },
   {
     tag: [tags.meta, tags.typeName, tags.labelName, tags.keyword],
-    color: "#ff9fb2",
+    color: "var(--syntax-keyword)",
   },
-  { tag: [tags.attributeValue, tags.special(tags.string)], color: "#ffc58b" },
-  { tag: tags.comment, color: "#9295a6", fontStyle: "italic" },
+  {
+    tag: [tags.attributeValue, tags.special(tags.string)],
+    color: "var(--syntax-string)",
+  },
+  { tag: tags.comment, color: "var(--quiet)", fontStyle: "italic" },
 ]);
 
 function shortcuts(view: EditorView) {
@@ -116,7 +123,7 @@ export function createEditor(
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !writing) send(update.state.doc.toString());
       }),
-      EditorView.theme({}, { dark: true }),
+      editorTheme(),
     ],
   });
 

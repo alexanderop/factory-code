@@ -1,8 +1,14 @@
-import { Effect, Predicate, Config } from "effect";
+import { terminalSockets } from "./adapters/http/terminals.ts";
+import { terminals } from "./adapters/terminal.ts";
+import { pullDiscovery } from "./adapters/pullDiscovery.ts";
+import { Effect, Predicate, Config, Schedule } from "effect";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { defaultHome } from "./adapters/sqlite.ts";
+import { uploads } from "./adapters/uploads.ts";
 import { listener } from "./adapters/http/workspace.ts";
+import { browserHost } from "./adapters/browser/host.ts";
+import { agentWithBrowser } from "./adapters/agents/cli.ts";
 import { Engine } from "./application.ts";
 import { engineLayer } from "./engine.ts";
 
@@ -18,13 +24,18 @@ for (const [key, value] of Object.entries(process.env)) {
 
 process.env.FACTORY_CODE_PORT ??= process.env.FOUNDRY_PORT || "4547";
 
+const browsers = browserHost();
+
 const serve = Effect.gen(function* () {
   const port = yield* Config.Int("FACTORY_CODE_PORT").pipe(
     Config.withDefault(4547),
   );
 
   const engine = yield* Engine;
-  const server = listener(engine);
+  const shells = terminals(engine.store);
+  const triage = engine.triage(shells.hasShell);
+  const server = listener(engine, browsers, uploads(home), shells);
+  const disconnect = terminalSockets(server, shells);
   yield* Effect.acquireRelease(
     Effect.tryPromise(
       () =>
@@ -34,12 +45,44 @@ const serve = Effect.gen(function* () {
         }),
     ),
     () =>
-      Effect.sync(() => {
+      Effect.promise(async () => {
+        disconnect();
         server.close();
         server.closeAllConnections();
+        await browsers.close();
       }),
   );
+  const address = server.address();
+
+  if (address && !Predicate.isString(address))
+    browsers.start("http://127.0.0.1:" + address.port);
   engine.initialize();
+  yield* Effect.forkIn(
+    Effect.sync(triage.tick).pipe(
+      Effect.repeat({ schedule: Schedule.spaced("5 seconds") }),
+    ),
+    yield* Effect.scope,
+  );
+  yield* Effect.forkIn(
+    Effect.tryPromise(triage.checkPulls).pipe(
+      Effect.catch(() => Effect.void),
+      Effect.repeat({ schedule: Schedule.spaced("2 minutes") }),
+    ),
+    yield* Effect.scope,
+  );
+  yield* Effect.forkIn(
+    Effect.tryPromise(engine.checkWatches).pipe(
+      Effect.catch(() => Effect.void),
+      Effect.repeat({ schedule: Schedule.spaced("5 seconds") }),
+    ),
+    yield* Effect.scope,
+  );
+  yield* Effect.forkIn(
+    pullDiscovery(engine.store).pipe(
+      Effect.repeat({ schedule: Schedule.spaced("2 minutes") }),
+    ),
+    yield* Effect.scope,
+  );
 
   if (process.send) {
     const paths = () => {
@@ -58,8 +101,6 @@ const serve = Effect.gen(function* () {
     process.once("disconnect", () => process.kill(process.pid, "SIGTERM"));
   }
 
-  const address = server.address();
-
   if (address && !Predicate.isString(address))
     console.log("Factory Code ready at http://127.0.0.1:" + address.port);
   yield* Effect.callback<void>((resume) => {
@@ -76,5 +117,11 @@ const home = resolve(
 );
 
 await Effect.runPromise(
-  Effect.scoped(serve.pipe(Effect.provide(engineLayer(home, tokens)))),
+  Effect.scoped(
+    serve.pipe(
+      Effect.provide(
+        engineLayer(home, tokens, agentWithBrowser(browsers.grant)),
+      ),
+    ),
+  ),
 );

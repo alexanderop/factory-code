@@ -1,0 +1,141 @@
+.pdf-reader,
+.pdf-notice {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.pdf-reader {
+  flex: 1;
+  gap: 8px;
+}
+.pdf-notice {
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  width: min(280px, 100%);
+  margin: 32px auto;
+}
+.pdf-notice:has([role="alert"]) [role="alert"] {
+  color: var(--red);
+}
+.pdf-bar,
+.pdf-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pdf-tools {
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pdf-bar {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.pdf-tools .icon-only {
+  width: 26px;
+  height: 28px;
+  flex-shrink: 0;
+}
+.pdf-tools .input {
+  padding: 4px 6px;
+  margin: 0;
+  height: 28px;
+  font-size: 12px;
+  width: 55px;
+}
+.pdf-tools output[aria-label] {
+  min-width: 37px;
+  text-align: center;
+}
+.pdf-find {
+  margin-left: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.pdf-find .input {
+  width: 140px;
+  min-width: 45px;
+}
+.pdf-find output:not(:empty) {
+  margin-left: 5px;
+  color: var(--dim);
+}
+.pdf-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  background: var(--side);
+  border-radius: 8px;
+  scrollbar-gutter: stable;
+  touch-action: pan-x pan-y;
+}
+.pdf-space {
+  position: relative;
+}
+.pdf-page {
+  position: absolute;
+  background: white;
+  color: #232323;
+  box-shadow: 0 2px 6px #0002;
+  overflow: hidden;
+}
+.pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pdf-text {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  overflow: clip;
+  line-height: 1;
+  text-size-adjust: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  forced-color-adjust: none;
+}
+.pdf-text[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.pdf-text[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.pdf-text[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.pdf-text :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  user-select: text;
+  cursor: text;
+  transform-origin: 0 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+}
+.pdf-text mark {
+  color: transparent;
+  font: inherit;
+  background: #ffca0070;
+  padding: 0;
+}
+.pdf-text mark.pdf-selected {
+  background: #ff81009c;
+  outline: 1px solid #d56000;
+}
+.pdf-text ::selection {
+  background: #559bff69;
+  color: transparent;
+}

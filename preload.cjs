@@ -1,7 +1,29 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
+
+// Markdown links are opened only after a real click in the main document.
+window.addEventListener("click", (event) => {
+  if (!event.isTrusted || !(event.target instanceof Element)) return;
+  const link = event.target.closest("a[data-external]");
+
+  if (!link) return;
+  event.preventDefault();
+  ipcRenderer.send("factory-code:external", link.href);
+});
 
 contextBridge.exposeInMainWorld("factoryCodeDesktop", {
   mac: process.platform === "darwin",
-  pick: () => ipcRenderer.invoke("factory-code:pick"),
+  alertsSupported: () => ipcRenderer.invoke("factory-code:alerts-supported"),
+  showAlert: (id, kind, title) =>
+    ipcRenderer.invoke("factory-code:alert", id, kind, title),
+  closeAlert: (id) => ipcRenderer.invoke("factory-code:close-alert", id),
+  badge: (count) => ipcRenderer.invoke("factory-code:badge", count),
+  onAlert: (open) => {
+    const handler = (_event, id) => open(id);
+    ipcRenderer.on("factory-code:open-alert", handler);
+
+    return () => ipcRenderer.removeListener("factory-code:open-alert", handler);
+  },
+  pick: (folder) => ipcRenderer.invoke("factory-code:pick", folder),
+  droppedPath: (file) => webUtils.getPathForFile(file),
   open: (id, terminal) => ipcRenderer.invoke("factory-code:open", id, terminal),
 });

@@ -1,9 +1,14 @@
 import { Effect, Predicate, Config, Schema, Redacted } from "effect";
+import { uploads } from "./adapters/uploads.ts";
 import { runnerHost } from "./adapters/http/runner.ts";
 import { Engine } from "./application.ts";
 import { engineLayer } from "./engine.ts";
 import { join } from "node:path";
 import { homedir } from "node:os";
+
+const home =
+  process.env.FACTORY_CODE_RUNNER_HOME ||
+  join(homedir(), ".factory-code-runner");
 
 const run = Effect.gen(function* () {
   const port = yield* Config.Int("FACTORY_CODE_RUNNER_PORT").pipe(
@@ -29,6 +34,8 @@ const run = Effect.gen(function* () {
     projects,
     Redacted.value(token),
     bedrock === "1",
+    uploads(home),
+    process.env.FACTORY_CODE_RUNNER_ALLOW_FULL_ACCESS === "1",
   );
 
   engine.initialize();
@@ -58,14 +65,5 @@ const run = Effect.gen(function* () {
 });
 
 await Effect.runPromise(
-  Effect.scoped(
-    run.pipe(
-      Effect.provide(
-        engineLayer(
-          process.env.FACTORY_CODE_RUNNER_HOME ||
-            join(homedir(), ".factory-code-runner"),
-        ),
-      ),
-    ),
-  ),
+  Effect.scoped(run.pipe(Effect.provide(engineLayer(home)))),
 );

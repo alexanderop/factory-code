@@ -1,0 +1,58 @@
+.unread-dot {
+  display: inline-block;
+  vertical-align: 2px;
+  margin-right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.alert-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.thread-notices {
+  position: fixed;
+  z-index: 20;
+  top: 64px;
+  right: 16px;
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100vw - 32px));
+}
+.thread-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: 0 6px 24px #0006;
+}
+.thread-notice > svg {
+  color: var(--orange);
+  margin-top: 3px;
+}
+.thread-notice.completed > svg {
+  color: var(--green);
+}
+.thread-notice.failed > svg {
+  color: var(--red);
+}
+.notice-title {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  gap: 5px;
+  font-size: 13px;
+}
+.notice-title span {
+  color: var(--dim);
+}
+.notice-title small {
+  color: var(--blue);
+}

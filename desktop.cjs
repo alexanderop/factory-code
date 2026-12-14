@@ -1,4 +1,13 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
+const {
+  app,
+  Notification,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  shell,
+} = require("electron");
+
+const { isString } = require("effect/Predicate");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 
@@ -18,11 +27,101 @@ else
       if (event.senderFrame?.url !== url + "/") throw Error("Unknown origin");
     }
 
-    ipcMain.handle("factory-code:pick", async (event) => {
+    ipcMain.on("factory-code:external", (event, href) => {
+      if (
+        event.senderFrame?.url !== url + "/" ||
+        !isString(href) ||
+        !URL.canParse(href)
+      )
+        return;
+      const link = new URL(href);
+
+      if (
+        ["https:", "http:"].includes(link.protocol) &&
+        !link.username &&
+        !link.password
+      )
+        void shell.openExternal(link.href).catch(() => undefined);
+    });
+
+    const alerts = new Map();
+
+    const headings = new Map([
+      ["waiting", "Approval needed"],
+      ["question", "Agent needs input"],
+      ["completed", "Thread completed"],
+      ["failed", "Thread failed"],
+      ["test", "Factory Code"],
+    ]);
+
+    ipcMain.handle("factory-code:alerts-supported", (event) => {
+      trusted(event);
+
+      return Notification.isSupported();
+    });
+    ipcMain.handle("factory-code:alert", (event, id, kind, title) => {
+      trusted(event);
+
+      if (
+        !headings.has(kind) ||
+        !isString(title) ||
+        title.length > 160 ||
+        (kind === "test" ? id !== "" : !dirs.has(id))
+      )
+        throw Error("Invalid thread notification");
+      const window = BrowserWindow.fromWebContents(event.sender);
+
+      if (!window || !Notification.isSupported())
+        throw Error("Notifications are unavailable.");
+      alerts.get(id)?.close();
+
+      const notification = new Notification({
+        title: headings.get(kind),
+        body: title,
+        silent: true,
+      });
+
+      const release = () => {
+        if (alerts.get(id) === notification) alerts.delete(id);
+      };
+
+      alerts.set(id, notification);
+      notification.once("close", release);
+      notification.once("failed", release);
+      notification.once("click", () => {
+        if (window.isDestroyed() || alerts.get(id) !== notification) return;
+        release();
+
+        if (window.isMinimized()) window.restore();
+        window.show();
+        window.focus();
+
+        if (id && dirs.has(id))
+          window.webContents.send("factory-code:open-alert", id);
+      });
+      notification.show();
+    });
+    ipcMain.handle("factory-code:close-alert", (event, id) => {
+      trusted(event);
+      const notification = alerts.get(id);
+      alerts.delete(id);
+      notification?.close();
+    });
+    ipcMain.handle("factory-code:badge", (event, count) => {
+      trusted(event);
+
+      if (Number.isSafeInteger(count) && count >= 0)
+        app.setBadgeCount(Math.min(999, count));
+    });
+
+    ipcMain.handle("factory-code:pick", async (event, folder) => {
       trusted(event);
 
       const result = await dialog.showOpenDialog({
-        title: "Choose a Git repository",
+        title:
+          folder === true
+            ? "Mention a local folder"
+            : "Choose a Git repository",
         properties: ["openDirectory"],
       });
 

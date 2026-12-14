@@ -18,7 +18,7 @@ export const setupSkill = parseSkill(
 // conversation content in the provider's ordinary input, never in CLI options.
 export function harnessInstructions(provider: string, design?: DesignScope) {
   return [
-    "You are running inside Factory Code. Work within this Git worktree. Do not push, publish, delegate or launch other agents.",
+    "You are running inside Factory Code. Work within the current workspace folder. Do not push, publish, delegate or launch other agents.",
     design
       ? "You are designing the " +
         design +

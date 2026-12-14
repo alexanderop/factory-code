@@ -1,0 +1,66 @@
+import { Schema as S } from "effect";
+
+const Snapshot = S.Struct({ head: S.String, tree: S.String, reflog: S.String });
+
+export type Snapshot = typeof Snapshot.Type;
+
+export const TurnCheckpoint = S.Struct({
+  owner: S.optionalKey(S.String),
+  cwd: S.optionalKey(S.String),
+  index: S.Int,
+  before: S.NullOr(Snapshot),
+  after: S.NullOr(Snapshot),
+  warning: S.String,
+});
+
+export type TurnCheckpoint = typeof TurnCheckpoint.Type;
+
+export const GitRequest = S.TaggedUnion({
+  Status: {},
+  InspectCommit: { sha: S.String },
+  InspectTurn: { index: S.Int, tool: S.optionalKey(S.String) },
+  Stage: { path: S.String, revision: S.String },
+  Unstage: { path: S.String, revision: S.String },
+  Commit: { message: S.String, revision: S.String },
+});
+
+export type GitRequest = typeof GitRequest.Type;
+
+export const GitReview = S.Struct({
+  branch: S.String,
+  destination: S.String,
+  repo: S.String,
+  revision: S.String,
+  files: S.Array(
+    S.Struct({ path: S.String, index: S.String, worktree: S.String }),
+  ),
+  history: S.Array(
+    S.Struct({
+      sha: S.String,
+      subject: S.String,
+      author: S.String,
+      date: S.String,
+    }),
+  ),
+  comparison: S.String,
+  working: S.String,
+  staged: S.String,
+  turn: S.NullOr(S.Int),
+  commit: S.String,
+  patch: S.String,
+});
+
+export type GitReview = typeof GitReview.Type;
+
+export const Publication = S.TaggedUnion({
+  UpdatePull: { expected: S.String },
+  Push: {},
+  PullRequest: {
+    base: S.String,
+    title: S.String,
+    body: S.String,
+    draft: S.Boolean,
+  },
+});
+
+export type Publication = typeof Publication.Type;

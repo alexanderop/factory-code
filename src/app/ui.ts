@@ -38,7 +38,12 @@ export const statusLabel = (run: Run) =>
 
 export const follow = Mount.make(
   "follow",
-  { args: { entries: Schema.Number } },
+  {
+    args: {
+      entries: Schema.Number,
+      preview: Schema.optionalKey(Schema.Number),
+    },
+  },
   (node: HTMLElement, _args, changes) =>
     Effect.gen(function* () {
       let bottom = true;
@@ -74,7 +79,13 @@ export function TextInput(
   key:
     | "path"
     | "query"
+    | "repoName"
+    | "repoUrl"
+    | "pullBase"
+    | "group"
     | "title"
+    | "modelId"
+    | "modelLabel"
     | "model"
     | "note"
     | "envName"

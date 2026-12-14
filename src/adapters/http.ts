@@ -1,37 +1,117 @@
+import { RunningShells } from "../../shared/terminal.ts";
+import { ReplyPreview } from "../../shared/streaming.ts";
+import { loadDrafts } from "./drafts.ts";
 import { Effect, Queue, Stream, Schema as S } from "effect";
-import { Reply, State } from "../../shared/contracts.ts";
+import { FileRequest } from "../../shared/files.ts";
+import { Action, Reply, State } from "../../shared/contracts.ts";
 import { Msg } from "../app/model.ts";
-import { Request } from "../app/ports.ts";
+import { RunnerTransfers } from "../../shared/uploads.ts";
+import { Request, SteerRequest, CancelTransfer } from "../app/ports.ts";
 
-export const requestLayer = Request.toLayer(
-  Effect.succeed(({ action }) =>
+async function perform(action: Action, signal: AbortSignal) {
+  const res = await fetch("/api/action", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Factory-Code": "1",
+    },
+    body: JSON.stringify(action),
+    signal,
+  });
+
+  const data: unknown = await res.json();
+
+  if (!res.ok) throw Error(String(data));
+
+  return S.decodeUnknownSync(Reply)(data);
+}
+
+export const cancelTransferLayer = CancelTransfer.toLayer(
+  Effect.succeed(({ token }) =>
     Effect.tryPromise({
       try: async (signal) => {
-        const res = await fetch("/api/action", {
+        const response = await fetch("/api/cancel-transfer", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "X-Factory-Code": "1",
           },
-          body: JSON.stringify(action),
           signal,
+          body: JSON.stringify(token),
         });
 
-        const data: unknown = await res.json();
+        return Msg.CancelResult({
+          error: response.ok
+            ? ""
+            : "Transfer already ended. Check delivery before retrying.",
+        });
+      },
+      catch: () =>
+        Msg.CancelResult({
+          error:
+            "Could not confirm cancellation. Check delivery before retrying.",
+        }),
+    }).pipe(Effect.catch((msg) => Effect.succeed(msg))),
+  ),
+);
 
-        if (!res.ok) throw Error(String(data));
-        const reply = S.decodeUnknownSync(Reply)(data);
+export const steerLayer = SteerRequest.toLayer(
+  Effect.succeed(({ action }) =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        await perform(action, signal);
+
+        return Msg.Steered({ action, error: "" });
+      },
+      catch: (e) =>
+        Msg.Steered({
+          action,
+          error:
+            e instanceof Error
+              ? e.message
+              : "Delivery failed. Check the conversation before retrying.",
+        }),
+    }).pipe(Effect.catch((msg) => Effect.succeed(msg))),
+  ),
+);
+
+export const requestLayer = Request.toLayer(
+  Effect.succeed(({ action }) =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        const reply = await perform(action, signal);
+
+        if (
+          Action.guards.Files(action) &&
+          FileRequest.guards.List(action.request)
+        )
+          return Msg.ListedFiles({
+            id: action.id,
+            paths: reply.files?.paths ?? [],
+            error: "",
+          });
 
         return Msg.Done({
           action,
+          receipt: reply.receipt ?? null,
+          batch: reply.batch ?? null,
+          files: reply.files ?? null,
+          git: reply.git ?? null,
           id: reply.id,
           defaults: reply.state.defaults,
           plan: reply.plan ?? null,
+          rewindPlan: reply.rewindPlan ?? null,
           remotePlan: reply.remotePlan ?? null,
         });
       },
-      catch: (e) =>
-        Msg.Error({ message: e instanceof Error ? e.message : String(e) }),
+      catch: (e) => {
+        const message = e instanceof Error ? e.message : String(e);
+
+        return Action.guards.Files(action) &&
+          FileRequest.guards.List(action.request)
+          ? Msg.ListedFiles({ id: action.id, paths: [], error: message })
+          : Msg.Error({ message });
+      },
     }).pipe(Effect.catch((msg) => Effect.succeed(msg))),
   ),
 );
@@ -40,12 +120,59 @@ export const snapshots = Stream.callback<Msg>((queue) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const stream = new EventSource("/api/events");
-      stream.onmessage = (e) => {
+      let loaded = false;
+      const shells = S.decodeUnknownSync(S.fromJsonString(RunningShells));
+      stream.addEventListener("shells", (event) => {
         try {
           Queue.offerUnsafe(
             queue,
-            Msg.Live({ state: S.decodeUnknownSync(State)(JSON.parse(e.data)) }),
+            Msg.ShellList({ items: shells(event.data) }),
           );
+        } catch {
+          Queue.offerUnsafe(
+            queue,
+            Msg.ShellSaved({ error: "Invalid terminal list." }),
+          );
+        }
+      });
+      const frame = S.decodeUnknownSync(S.fromJsonString(ReplyPreview));
+      const transfers = S.decodeUnknownSync(S.fromJsonString(RunnerTransfers));
+      stream.addEventListener("transfers", (event) => {
+        try {
+          Queue.offerUnsafe(
+            queue,
+            Msg.TransferProgress({ items: transfers(event.data) }),
+          );
+        } catch {
+          Queue.offerUnsafe(
+            queue,
+            Msg.CancelResult({ error: "Invalid runner progress." }),
+          );
+        }
+      });
+      stream.addEventListener("reply", (event) => {
+        try {
+          Queue.offerUnsafe(
+            queue,
+            Msg.StreamReply({ frame: frame(event.data) }),
+          );
+        } catch {
+          Queue.offerUnsafe(
+            queue,
+            Msg.Error({ message: "Invalid reply preview." }),
+          );
+        }
+      });
+      stream.onmessage = (e) => {
+        try {
+          const state = S.decodeUnknownSync(State)(JSON.parse(e.data));
+          Queue.offerUnsafe(
+            queue,
+            loaded
+              ? Msg.Live({ state })
+              : Msg.Live({ state, stored: loadDrafts(state.database) }),
+          );
+          loaded = true;
         } catch {
           Queue.offerUnsafe(
             queue,

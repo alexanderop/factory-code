@@ -1,7 +1,22 @@
-import { Action, localFactoryReady } from "../../shared/contracts.ts";
+import { afterSteer } from "../features/threads/steering.ts";
+import { defaultPreview, besideFiles } from "../features/viewer/state.ts";
+import { FileRequest } from "../../shared/files.ts";
+import { setupBrief } from "../features/studio/setup.ts";
+import { opened, deleted, sentSide } from "../features/sideChats/update.ts";
+import { SidebarChange } from "../../shared/sidebar.ts";
+import { ModelChange } from "../../shared/models.ts";
+import { modelTitle } from "../features/models/catalog.ts";
+import { GitRequest } from "../../shared/git.ts";
 import {
+  Action,
+  QueueChange,
+  localFactoryReady,
+} from "../../shared/contracts.ts";
+import {
+  activeDraft,
   choose,
   defaultsForm,
+  dropScratchHistory,
   fresh,
   modeFor,
   projectOf,
@@ -11,11 +26,95 @@ import {
 
 export function actionResult(
   current: Model,
-  { id, action, defaults, plan, remotePlan }: Extract<Msg, { _tag: "Done" }>,
+  {
+    id,
+    batch,
+    receipt,
+    action,
+    defaults,
+    plan,
+    remotePlan,
+    rewindPlan,
+    git,
+    files,
+  }: Extract<Msg, { _tag: "Done" }>,
 ): Model {
-  const idle = { ...current, busy: false };
+  const receipts = receipt
+    ? [
+        ...current.receipts.filter(
+          (r) =>
+            r.label === receipt.label &&
+            r.expires > Date.now() &&
+            !r.ids.some((id) => receipt.ids.includes(id)),
+        ),
+        receipt,
+      ]
+    : current.receipts;
+
+  const idle = {
+    ...current,
+    receipts,
+    discards: receipt ? [] : current.discards,
+    busy: false,
+  };
+
   const ready = { ...idle, error: "" };
   const closed = { ...ready, modal: "", note: "" };
+
+  function sent() {
+    const base = {
+      ...closed,
+      discards: current.discards.filter((d) => d.key !== activeDraft(current)),
+      draft: "",
+      attachments: [],
+      afterSend: null,
+    };
+
+    if (current.afterSend === null) {
+      const next = choose({ ...base, filter: "Threads" }, id);
+
+      if (id !== current.thread || !besideFiles(current)) return next;
+
+      return {
+        ...next,
+        section: "Files",
+        openPath: current.openPath,
+        folder: current.folder,
+        fileFilter: current.fileFilter,
+        paths: current.paths,
+        fileIndex: current.fileIndex,
+        filePreview: current.filePreview,
+        viewer: current.viewer,
+        shell: current.shell,
+      };
+    }
+
+    if (
+      current.afterSend &&
+      current.data.runs.some(
+        (run) => run.id === current.afterSend && !run.archived,
+      )
+    )
+      return choose(base, current.afterSend);
+
+    const next = fresh(
+      base,
+      current.project,
+      current.draftGroup,
+      current.draftSlot,
+    );
+
+    return current.thread
+      ? next
+      : {
+          ...next,
+          draftEpoch: current.draftEpoch + 1,
+          workflow: current.workflow,
+          provider: current.provider,
+          model: current.model,
+          effort: current.effort,
+        };
+  }
 
   function environments() {
     const next = { ...ready, modal: "Environments" };
@@ -39,10 +138,235 @@ export function actionResult(
   }
 
   return Action.match(action, {
+    CheckRewind: () =>
+      rewindPlan && current.thread === id
+        ? { ...ready, modal: "Edit from here", rewindPlan }
+        : ready,
+    Rewind: () => {
+      if (!rewindPlan || current.thread !== id) return ready;
+      const next = { ...closed, rewindPlan: null };
+
+      if (current.draft.trim() || current.attachments.length) return next;
+
+      return {
+        ...next,
+        draft: rewindPlan.prompt,
+        attachments: rewindPlan.attachments,
+        recall: -1,
+        draftEpoch: current.draftEpoch + 1,
+      };
+    },
+    SideChat: (action) => opened(ready, id, action),
+    DeleteSide: () => deleted({ ...ready, modal: "" }, id),
+    MergeBack: ({ id: source, target }) =>
+      current.thread === source
+        ? choose({ ...closed, projectFilter: "", filter: "Threads" }, target)
+        : ready,
+    DiscardMerge: () => closed,
+    BranchThread: ({ id: source }) =>
+      current.thread === source && current.modal === "Start related thread"
+        ? choose({ ...closed, projectFilter: "", filter: "Threads" }, id)
+        : ready,
+    CheckFolder: () => closed,
+    MoveThread: () => ({ ...closed, projectFilter: "" }),
+    DeleteScratch: ({ id }) => dropScratchHistory(closed, id),
+    Promote: () => ({
+      ...closed,
+      project:
+        current.data.runs.find((r) => r.id === current.thread)?.project ??
+        current.project,
+      projectFilter: "",
+    }),
+    InitializeGit: () => closed,
+    Models: ({ change }) =>
+      ModelChange.guards.Save(change) ||
+      (ModelChange.guards.Delete(change) &&
+        current.modelId === change.model &&
+        current.modelProvider === change.provider)
+        ? { ...ready, modelId: "", modelLabel: "" }
+        : ready,
+    StartModels: ({ models, project, prompt }) => {
+      if (
+        current.thread ||
+        project !== current.project ||
+        prompt !== current.draft
+      )
+        return idle;
+
+      if (!batch)
+        return {
+          ...idle,
+          error:
+            "Check the sidebar for the requested runs before sending again.",
+        };
+
+      if (batch.error) {
+        const [first, ...comparisons] = models.slice(batch.ids.length);
+
+        return {
+          ...ready,
+          modal: "",
+          provider: first.provider,
+          model: first.model,
+          effort: first.effort ?? "",
+          comparisons,
+          error:
+            "Started " +
+            batch.ids.length +
+            " of " +
+            models.length +
+            " runs. " +
+            modelTitle(first) +
+            " could not start. Only unsent models remain in the draft. " +
+            batch.error,
+        };
+      }
+
+      return sent();
+    },
+    DecidePermission: () => ready,
+    SetPermission: () => ({ ...ready, modal: "" }),
+    ReplyQuestion: () => ready,
+    Steer: (action) => afterSteer(ready, action, ""),
+    Queue: ({ change }) => {
+      if (id !== current.thread) return idle;
+
+      if (QueueChange.guards.Add(change))
+        return {
+          ...ready,
+          modal:
+            current.modal === "Queue with thread access" ||
+            (current.modal === "Thread goal" && !!change.resumeToken) ||
+            current.modal === "Change goal" ||
+            current.modal === "Compact context"
+              ? ""
+              : current.modal,
+          draft: current.draft === change.prompt ? "" : current.draft,
+          attachments: current.attachments.filter(
+            (f) => !change.attachments?.some((a) => a.id === f.id),
+          ),
+          recall: -1,
+        };
+
+      if (
+        QueueChange.guards.Edit(change) &&
+        current.modal === "Edit queued message"
+      )
+        return {
+          ...ready,
+          modal: "",
+          queueText: "",
+          queueItem: "",
+          queueAttachments: [],
+        };
+
+      return ready;
+    },
+    Publish: () =>
+      id === current.thread
+        ? { ...ready, modal: "", section: "Activity", pullBody: "" }
+        : idle,
+    Files: ({ request }) => {
+      if (!files || id !== current.thread) return idle;
+      const { file } = files;
+
+      if (!file) return { ...ready, paths: files.paths };
+
+      const read = FileRequest.guards.Read(request);
+      const old = current.openPath === file.path;
+
+      const preview =
+        old || !read ? current.filePreview : defaultPreview(id, file.path);
+
+      const documents = current.documents.filter(
+        (d) => (d.id !== id || d.path !== file.path) && d.text !== d.draft,
+      );
+
+      return {
+        ...ready,
+        documents: [...documents, { ...file, id, draft: file.text }],
+        openPath: file.path,
+        fileReload: current.fileReload + 1,
+        filePreview: current.fileJump ? "" : preview,
+        section:
+          read &&
+          (current.section === "Changes" || current.section === "Activity")
+            ? "Files"
+            : current.section,
+        reviewSelection: null,
+      };
+    },
+    Git: ({ request }) => {
+      if (id !== current.thread || !git) return idle;
+      const committed = GitRequest.guards.Commit(request);
+
+      const inspect = GitRequest.guards.InspectTurn(request);
+
+      const tab = inspect
+        ? "Turn changes"
+        : committed || GitRequest.guards.InspectCommit(request)
+          ? "Commits"
+          : GitRequest.guards.Stage(request)
+            ? "Staged"
+            : GitRequest.guards.Unstage(request) ||
+                current.gitTab === "Recorded" ||
+                current.gitTab === "Turn changes"
+              ? "Working tree"
+              : current.gitTab;
+
+      return {
+        ...ready,
+        git,
+        gitTab: tab,
+        diffTool: inspect ? (request.tool ?? "") : "",
+        diffIndex: 0,
+        reviewSelection: null,
+        section: inspect ? "Changes" : current.section,
+        commitMessage: committed ? "" : current.commitMessage,
+      };
+    },
+    CreateProject: () =>
+      ["New repository", "Clone repository"].includes(current.modal)
+        ? fresh({ ...closed, projectFilter: "", repoName: "", repoUrl: "" }, id)
+        : idle,
     Add: () => fresh(closed, id || closed.project),
     Archive: () => fresh(closed, id || closed.project),
-    Rename: () => closed,
+    WatchPull: ({ id: thread }) =>
+      ready.modal === "Watch pull request" && ready.thread === thread
+        ? { ...ready, modal: "Linked items", query: "" }
+        : ready,
+    LinkPull: ({ id: thread }) =>
+      thread === ready.thread && ready.modal === "Linked items"
+        ? { ...ready, query: "" }
+        : ready,
+    Sidebar: (a) => {
+      const base = { ...ready, modal: "", heading: "", marked: [], anchor: "" };
+
+      return SidebarChange.guards.Archive(a.change) &&
+        a.targets.some((t) => t.id === current.thread)
+        ? fresh(base, base.project)
+        : base;
+    },
+    UndoSidebar: () => ({ ...ready, receipts: [], modal: "" }),
+    MarkRead: () => ({
+      ...ready,
+      modal: "",
+      heading: "",
+      marked: [],
+      anchor: "",
+    }),
+    Snooze: () => ({ ...ready, modal: "" }),
+    AutoSettle: () => ready,
+    ThreadSettings: () => ({ ...ready, modal: "Settings" }),
+    Organize: () => ({ ...ready, modal: "" }),
+    Rename: () => ({ ...ready, modal: "" }),
     Refresh: () => closed,
+    RestartSession: ({ id }) =>
+      id === current.thread ? { ...closed, query: "" } : idle,
+    Goal: ({ prompt, id }) =>
+      current.thread === id
+        ? { ...closed, draft: current.draft === prompt ? "" : current.draft }
+        : idle,
     Stop: () => closed,
     Answer: () => closed,
     SaveDefaults: () => closed,
@@ -51,6 +375,11 @@ export function actionResult(
         {
           ...closed,
           edits: closed.edits.filter((e) => e.id !== removed.id),
+          documents: closed.documents.filter((d) =>
+            closed.data.runs.some(
+              (run) => run.id === d.id && run.project !== removed.id,
+            ),
+          ),
           projectFilter: "",
         },
         "",
@@ -80,18 +409,49 @@ export function actionResult(
             studioTab: "Saved",
           }
         : { ...closed, studioTab: "Review" },
-    Start: ({ design }) =>
-      choose(
-        { ...closed, draft: design ? closed.draft : "", filter: "Threads" },
+    PreparePull: ({ project, pull }) => {
+      const { pulls } = current;
+
+      if (
+        current.modal !== "Work on PR" ||
+        project !== pulls.project ||
+        pull.repo !== pulls.repo ||
+        pull.number !== pulls.number
+      )
+        return ready;
+
+      const thread = choose(
+        { ...ready, modal: "", filter: "Threads", projectFilter: "", project },
         id,
-      ),
+      );
+
+      return { ...thread, draft: pulls.prompt };
+    },
+    Start: ({ design, provider, from, prompt, sideParent }) => {
+      if (sideParent && from) return sentSide(ready, from, prompt);
+
+      if (
+        design &&
+        !current.thread &&
+        !current.attachments.length &&
+        setupBrief(current.draft) === prompt
+      )
+        return sent();
+
+      return design || provider === "example"
+        ? choose({ ...closed, filter: "Threads" }, id)
+        : sent();
+    },
     ConnectRunner: () => ({ ...ready, modal: "Environments" }),
     BindRunner: environments,
     DeleteRunner: environments,
     RefreshRunner: () => ready,
     RefreshCloud: () => ready,
-    CheckRunner: ({ environment, prompt }) =>
-      !current.modal && stillEditing(environment, prompt)
+    CheckRunner: ({ environment, prompt, attachments, permission }) =>
+      (permission ?? "standard") === current.runnerPermission &&
+      !current.modal &&
+      stillEditing(environment, prompt) &&
+      JSON.stringify(attachments ?? []) === JSON.stringify(current.attachments)
         ? { ...ready, remotePlan, modal: "Confirm remote run" }
         : idle,
     CheckCloud: ({ prompt }) =>
@@ -101,7 +461,7 @@ export function actionResult(
     StartRunner: ({ token }) =>
       current.remotePlan?.token === token &&
       current.modal === "Confirm remote run"
-        ? choose({ ...ready, modal: "", draft: "", filter: "Threads" }, id)
+        ? sent()
         : idle,
     StartCloud: ({ token }) =>
       current.cloudPlan?.token === token &&

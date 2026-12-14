@@ -5,6 +5,7 @@ export { Icon, type IconName };
 
 type ButtonProps<M> = {
   readonly label: string;
+  readonly accessibleLabel?: string;
   readonly onClick: M;
   readonly disabled?: boolean;
   readonly selected?: boolean;
@@ -21,10 +22,10 @@ const buttonBase =
   "btn tw:min-h-[32px] tw:rounded-control tw:border tw:border-solid tw:px-[12px] tw:py-[5px] tw:text-[12.5px] tw:font-[550]";
 
 const primary =
-  "primary tw:border-[#487aff] tw:bg-accent tw:text-white tw:enabled:hover:bg-[#487bfd] tw:enabled:hover:border-[#568aff]";
+  "primary tw:border-accent tw:bg-accent tw:text-on-accent tw:enabled:hover:bg-accent-hover tw:enabled:hover:border-accent-hover";
 
 const normal =
-  "tw:border-[#333] tw:bg-rule tw:enabled:hover:bg-[#303239] tw:enabled:hover:border-[#494c55]";
+  "tw:border-edge tw:bg-rule tw:enabled:hover:bg-hover tw:enabled:hover:border-outline";
 
 export function Button<M>(h: Html.H<M>, props: ButtonProps<M>) {
   const { variant = "default", label, icon, selected } = props;
@@ -39,7 +40,11 @@ export function Button<M>(h: Html.H<M>, props: ButtonProps<M>) {
 
   return h.button
     .class(styles[variant], selected && "selected", props.className)
-    .attrs({ type: "button", "aria-label": label, title: label })
+    .attrs({
+      type: "button",
+      "aria-label": props.accessibleLabel ?? label,
+      title: props.accessibleLabel ?? label,
+    })
     .attr("aria-pressed", selected === undefined ? undefined : String(selected))
     .disabled(props.disabled ?? false)
     .on("click", props.onClick)
@@ -66,7 +71,7 @@ export const Actions = <M>(h: Html.H<M>) =>
   );
 
 export const inputStyle =
-  "input tw:w-full tw:border tw:border-solid tw:border-[#404249] tw:rounded-control tw:py-[9px] tw:px-[11px] tw:my-[7px] tw:bg-[#141414]";
+  "input tw:w-full tw:border tw:border-solid tw:border-outline tw:rounded-control tw:py-[9px] tw:px-[11px] tw:my-[7px] tw:bg-field";
 
 interface NavigationProps<M> {
   readonly label: string;
@@ -85,8 +90,8 @@ export function NavigationItem<M>(h: Html.H<M>, props: NavigationProps<M>) {
       props.current === undefined && "tw:mb-[16px] tw:border-edge",
       props.current === false && "tw:mt-[5px] tw:border-transparent",
       props.current
-        ? "tw:mt-[5px] tw:border-[#2d4d7b] tw:bg-[#152540] tw:text-[#bdd7ff]"
-        : "tw:hover:bg-[#ffffff09]",
+        ? "tw:mt-[5px] tw:border-blue-edge tw:bg-blue-bg tw:text-blue"
+        : "tw:hover:bg-hover",
     )
     .attrs({ type: "button", "aria-label": props.label })
     .attr("aria-current", props.current ? "true" : undefined)

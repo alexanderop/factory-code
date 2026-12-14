@@ -1,0 +1,132 @@
+import { expect, it } from "vitest";
+import { Project } from "../shared/contracts.ts";
+import {
+  activeDraft,
+  currentDrafts,
+  draftId,
+  fresh,
+  initial,
+} from "../src/app/model.ts";
+import {
+  blankDraft,
+  discard,
+  openDraft,
+  syncDraft,
+  undoDrafts,
+  visibleDrafts,
+} from "../src/features/drafts/sessions.ts";
+
+const project = Project.make({
+  id: "local",
+  name: "One",
+  path: "/one",
+  revision: "v1",
+  branch: "main",
+  example: false,
+  problem: "",
+  factory: null,
+});
+
+const start = fresh(
+  {
+    ...initial,
+    data: {
+      ...initial.data,
+      providers: ["codex"],
+      projects: [project, { ...project, id: "other", name: "Two" }],
+    },
+  },
+  project.id,
+);
+
+const primary = activeDraft(start);
+const remote = { text: "Written elsewhere", note: "", commit: "", created: 23 };
+
+it("keeps numbered navigation stable during typing and respects project filters", () => {
+  const first = { ...start, draft: "Primary", draftCreated: 10 };
+  expect(visibleDrafts(first)).toHaveLength(0);
+
+  const extra = {
+    ...blankDraft(first, project.id),
+    draft: "Second",
+    draftCreated: 11,
+  };
+
+  const next = { ...fresh(extra, "other"), draft: "Third", draftCreated: 12 };
+  const back = openDraft(next, primary);
+  expect(visibleDrafts(back).map((d) => d.title)).toEqual([
+    "Third",
+    "Second",
+    "Primary",
+  ]);
+  expect(
+    visibleDrafts({ ...back, projectFilter: project.id }).map((d) => d.title),
+  ).toEqual(["Second", "Primary"]);
+  expect(visibleDrafts({ ...back, filter: "Archived" })).toHaveLength(0);
+  expect(back.draft).toBe("Primary");
+});
+
+it("recovers a removed group's draft without overwriting an ungrouped prompt", () => {
+  const group = draftId(project.id, "removed");
+
+  const opened = openDraft(
+    { ...start, draft: "Project task", drafts: { [group]: remote } },
+    group,
+  );
+
+  expect(opened.draftGroup).toBe("");
+  expect(opened.error).toContain("removed");
+  const drafts = currentDrafts(opened);
+  expect(drafts[group]).toBeUndefined();
+  expect(drafts[primary].text).toBe("Project task");
+  expect(drafts[activeDraft(opened)].text).toBe(remote.text);
+});
+
+it("keeps both versions and the correct upload destination when tabs conflict", () => {
+  const edited = {
+    ...start,
+    draft: "Local version",
+    uploads: [{ owner: primary, token: "file", name: "a.txt", percent: 10 }],
+  };
+
+  const next = syncDraft(edited, primary, remote, true);
+  const drafts = currentDrafts(next);
+  expect(activeDraft(next)).not.toBe(primary);
+  expect(next.uploads[0].owner).toBe(activeDraft(next));
+  expect(drafts[primary].text).toBe(remote.text);
+  expect(drafts[activeDraft(next)].text).toBe("Local version");
+
+  const reviewed = syncDraft(
+    { ...start, draft: "About to send", modal: "Confirm run" },
+    primary,
+    remote,
+    false,
+  );
+
+  expect(reviewed.draft).toBe("About to send");
+  expect(reviewed.drafts[primary].text).toBe(remote.text);
+});
+
+it("expires discards independently and refuses to replace new attachments", () => {
+  const first = { ...start, draft: "One" };
+  const second = { ...blankDraft(first, project.id), draft: "Two" };
+  const key = activeDraft(second);
+  const deleted = discard(discard(second, primary, 1000), key, 2000);
+  expect(deleted.draft).toBe("");
+  const restored = undoDrafts(deleted, 6000);
+  expect(restored.draft).toBe("Two");
+  expect(restored.drafts[primary]).toBeUndefined();
+
+  const attachment = {
+    id: "file",
+    name: "sample",
+    size: 5,
+    type: "text/plain",
+  };
+
+  const newer = undoDrafts({ ...deleted, attachments: [attachment] }, 3000);
+  expect(newer.attachments).toEqual([attachment]);
+  expect(newer.draft).toBe("");
+  expect(newer.drafts[primary].text).toBe("One");
+  expect(newer.error).toContain("newer");
+});

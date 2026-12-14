@@ -1,12 +1,31 @@
+import { sessionUsage } from "../../domain/sessionUsage.ts";
+import { beginGoal, pauseGoal, reportGoal } from "./goals.ts";
+import { prepareSummary } from "../../domain/compaction.ts";
+import { permissionService } from "./permissions.ts";
+import { hostsPermissions } from "../../../shared/permissions.ts";
+import { questionService } from "./questions.ts";
+import { steeringService } from "./steering.ts";
+import { replyStreams } from "./streaming.ts";
+import { effortFields } from "../../../shared/models.ts";
+import type { Detail } from "../../../shared/activity.ts";
+import { occupant } from "../../../shared/forks.ts";
+import { canWatch, watching } from "../../../shared/watches.ts";
+import { forget } from "./watch.ts";
+import type { AgentPull } from "../../../shared/pulls.ts";
+import { pullKey, hasPull } from "../../../shared/linkedPulls.ts";
+import { linkPull } from "./linkedPulls.ts";
+import { capture } from "./checkpoints.ts";
+import { transcripts } from "./context.ts";
 import { Effect, Option, Fiber, Schema, type Scope } from "effect";
 import type {
   HtmlCard,
   Proposal,
   Run,
-  Entry,
   Edge,
   Worker,
 } from "../../../shared/contracts.ts";
+import { append, entry } from "./events.ts";
+import { consume, pauseQueue } from "./queue.ts";
 import { checked } from "../../domain/cards.ts";
 import { explain } from "../../domain/errors.ts";
 import type { Store, Execution } from "../../ports.ts";
@@ -19,30 +38,20 @@ class WorkerError extends Schema.TaggedError<WorkerError>()("WorkerError", {
   message: Schema.String,
 }) {}
 
-export function entry(
-  stage: string,
-  kind: Entry["kind"],
-  text: string,
-  duration = 0,
-): Entry {
-  return { stage, kind, text, time: Date.now(), duration };
-}
-
-export function append(run: Run, event: Entry, patch: Partial<Run> = {}): Run {
-  return {
-    ...run,
-    ...patch,
-    updated: Math.max(run.updated + 1, Date.now()),
-    entries: [...run.entries, event],
-  };
-}
-
 export function execution(
   store: Pick<Store, "get" | "save" | "state">,
   scope: Scope.Scope,
-  { invoke, demo, changes }: Execution,
+  { invoke, demo, changes, snapshot, available, summaryOptions }: Execution,
+  publishing?: ReadonlySet<string>,
+  { streams, steering, permissions } = {
+    permissions: permissionService(store),
+    streams: replyStreams(),
+    steering: steeringService(store),
+  },
 ) {
-  const active = new Map<string, Fiber.Fiber<void, never>>();
+  const questions = questionService(store, steering);
+
+  const active = new Map<string, () => void>();
 
   const call = (task: (signal: AbortSignal) => Promise<string>) =>
     Effect.tryPromise({
@@ -55,21 +64,68 @@ export function execution(
     resuming: boolean,
   ) {
     let run = store.get(id);
+
+    if (available && !available(run))
+      return yield* Effect.fail(
+        new WorkerError({ message: "Workspace folder unavailable." }),
+      );
     const { factory } = run;
+
+    const summarizing = !!run.entries.findLast((e) => e.kind === "request")
+      ?.compactRequest;
 
     const target =
       run.design === "global"
         ? store.state().defaults.root
-        : store.state().projects.find((p) => p.id === run.project)!.path;
+        : run.inPlace
+          ? run.cwd
+          : store.state().projects.find((p) => p.id === run.project)!.path;
 
     const reportActivity = (
       line: string,
       card?: HtmlCard,
       proposal?: Proposal,
+      pull?: AgentPull,
+      detail?: Detail,
     ) => {
       const current = store.get(id);
 
       if (current.status !== "running") return;
+
+      if (pull) {
+        const ref = { repo: pull.repo, number: pull.number };
+        const key = pullKey(ref);
+
+        if (current.pullLinks?.dismissed.includes(key)) return;
+        const linked = hasPull(current, ref);
+        const active = watching(current).some((w) => pullKey(w) === key);
+
+        if (pull.watch === "stop") {
+          if (!active) return;
+          run = append(forget(current, ref), {
+            ...entry(current.stage, "log", "Agent stopped watching"),
+            pull: ref,
+          });
+        } else if (pull.watch === "request") {
+          if (active || !canWatch(current)) return;
+          run = append(linked ? current : linkPull(current, ref, true), {
+            ...entry(current.stage, "log", "Agent suggested watching"),
+            pull: ref,
+            watchOffer: true,
+          });
+        } else {
+          if (linked) return;
+          run = append(linkPull(current, ref, true), {
+            ...entry(current.stage, "log", line),
+            pull: ref,
+          });
+        }
+
+        store.save(run);
+
+        return;
+      }
+
       run = append(
         current,
         proposal
@@ -79,19 +135,53 @@ export function execution(
                 ...entry(current.stage, "html", card.title),
                 card: checked(card),
               }
-            : entry(current.stage, "log", line),
+            : { ...entry(current.stage, "log", line), ...detail },
       );
       store.save(run);
     };
 
     // A worker can report before forkIn returns. Limit progress to this
     // invocation so late callbacks cannot write into the next stage.
+    let history: Pick<Run["entries"][number], "handoff" | "session"> = {};
+
     async function invokeWorker(
       worker: Worker,
       task: string,
       signal: AbortSignal,
+      show = false,
     ) {
+      const pending = show
+        ? streams.open(id, run.entries.length - 1)
+        : undefined;
+
+      const controls = show ? steering.open(id, signal) : undefined;
+
+      // Older clients cannot return answers to a hosted worker.
+      const prompts =
+        show &&
+        !run.cloud &&
+        !run.remote &&
+        (!id.startsWith("remote-") || run.paired)
+          ? questions.open(id, signal, run.entries.length - 1)
+          : undefined;
+
+      const approvals =
+        !summarizing &&
+        hostsPermissions(run) &&
+        run.permission &&
+        run.permission !== "standard"
+          ? permissions.open(
+              id,
+              signal,
+              worker.id,
+              run.provider === "factory" ? worker.provider : run.provider,
+            )
+          : undefined;
+
+      const models = run.paired ?? store.state().models;
       let reporting = true;
+      let recorded = false;
+      const initialWatches = watching(run);
 
       try {
         return await invoke(
@@ -99,18 +189,228 @@ export function execution(
           worker,
           task,
           signal,
-          (line, card, proposal) => {
-            if (reporting && !signal.aborted)
-              reportActivity(line, card, proposal);
+          (line, card, proposal, pull, detail) => {
+            if (!reporting || signal.aborted) return;
+
+            if (detail?.nativeId && detail.session) {
+              if (
+                !show ||
+                (run.provider !== "codex" && run.provider !== "claude-code")
+              )
+                return;
+              const current = store.get(id);
+
+              if (current.status !== "running") return;
+
+              const request = current.entries.findLastIndex(
+                (e) => e.kind === "request",
+              );
+
+              const goalToken =
+                current.goal?.turn === request ? current.goal.token : "";
+
+              history = { ...history, session: detail.session };
+              run = {
+                ...current,
+                nativeSession: {
+                  id: detail.nativeId,
+                  totals:
+                    detail.session === "resumed"
+                      ? (current.nativeSession?.totals ?? [])
+                      : [],
+                  owner: id,
+                  request,
+                  goalToken,
+                  project: current.project,
+                  workspace: current.workspaceVersion ?? "",
+                  provider: run.provider,
+                  permission: current.permission ?? "standard",
+                },
+              };
+              store.save(run);
+
+              return;
+            }
+
+            if (detail?.goal) {
+              run = reportGoal(store.get(id), detail.goal);
+              store.save(run);
+
+              return;
+            }
+
+            if (detail?.handoff) {
+              if (show) history = { ...history, handoff: detail.handoff };
+
+              return;
+            }
+
+            if (detail?.context) {
+              pending?.measure(detail.context);
+
+              return;
+            }
+
+            if (detail?.preview) {
+              pending?.publish(detail.preview);
+
+              return;
+            }
+
+            if (detail?.usage) {
+              const current = store.get(id);
+
+              if (recorded || current.status !== "running") return;
+              recorded = true;
+              const agent = current.provider === "factory" ? worker : current;
+              const time = Date.now();
+
+              const request = current.entries.findLastIndex(
+                (e) => e.kind === "request",
+              );
+
+              const saved = current.nativeSession;
+
+              const cumulative =
+                saved?.provider === "claude-code" && saved.request === request;
+
+              const tokens = cumulative
+                ? sessionUsage(detail.usage.models, saved.totals)
+                : detail.usage.models;
+
+              const reading = {
+                ...detail.usage,
+                selectedModel: agent.model.slice(0, 200),
+                provider: agent.provider,
+                worker: worker.id,
+                project: current.project,
+                time,
+                request,
+                models: tokens.map((row) => ({
+                  ...row,
+                  model: row.model || agent.model.slice(0, 200),
+                })),
+              };
+
+              run = {
+                ...current,
+                nativeSession: cumulative
+                  ? { ...saved, totals: detail.usage.models }
+                  : (saved ?? null),
+                usage: [...(current.usage ?? []), reading],
+                updated: Math.max(current.updated + 1, time),
+              };
+              store.save(run);
+
+              return;
+            }
+
+            if (
+              pull?.watch === "stop" &&
+              !initialWatches.some(
+                (w) =>
+                  pullKey(w) === pullKey(pull) &&
+                  watching(store.get(id)).some((now) => now.token === w.token),
+              )
+            )
+              return;
+
+            if (!summarizing)
+              reportActivity(line, card, proposal, pull, detail);
           },
           target,
+          undefined,
+          transcripts(store.state().runs, run),
+          {
+            summarizing,
+            permission: approvals?.request,
+            handoffDetails: !!store.state().threadSettings.handoffDetails,
+            nativeSessions: show && !!models.nativeSessions,
+            streamCodex: !!models.streamCodex,
+            steerClaude: !!models.steerClaude,
+            ready: controls?.ready,
+            ask: prompts?.ask,
+          },
         );
+      } catch (error) {
+        if (pending && !signal.aborted) {
+          const current = store.get(id);
+          const saved = streams.interrupted(current);
+
+          if (saved !== current) store.save(saved);
+        }
+
+        throw error;
       } finally {
+        approvals?.close();
+        prompts?.close();
+        controls?.close();
+        pending?.close();
         reporting = false;
       }
     }
 
     const foreman = factory.workers.find((w) => w.role === "foreman")!;
+
+    function finishTurn() {
+      const next = consume(pauseGoal(run), store.state().providers);
+
+      if (next?.status === "running") {
+        store.save(capture(beginGoal(next), snapshot, "before"));
+
+        return true;
+      }
+
+      store.save(
+        next ?? {
+          ...pauseGoal(run),
+          status: "completed",
+          updated: Math.max(run.updated + 1, Date.now()),
+        },
+      );
+
+      return false;
+    }
+
+    if (summarizing) {
+      const options = summaryOptions?.(
+        run,
+        foreman,
+        !!store.state().threadSettings.handoffDetails,
+      );
+
+      const plan = prepareSummary(
+        run,
+        foreman,
+        options?.budget ?? 64000,
+        options?.details ?? false,
+      );
+
+      if (!plan) {
+        run = append(run, entry("", "log", "No new conversation to compact."));
+
+        return finishTurn();
+      }
+
+      const started = Date.now();
+      const worker = { ...foreman, id: "compact" };
+
+      const output = yield* call((signal) =>
+        invokeWorker(worker, plan.prompt, signal),
+      );
+
+      const result = yield* Effect.try({
+        try: () => plan.finish(output),
+        catch: (e) => new WorkerError({ message: explain(e) }),
+      });
+
+      run = append(store.get(id), {
+        ...entry("", "log", result.text, Date.now() - started),
+        compaction: result.compaction,
+      });
+
+      return finishTurn();
+    }
 
     let routes: readonly Edge[] = resuming
       ? factory.steps.find((s) => s.id === run.stage)!.edges
@@ -141,6 +441,7 @@ export function execution(
           ),
         );
 
+        run = store.get(id);
         const matches = parseSelection(choice);
 
         if (
@@ -180,13 +481,9 @@ export function execution(
       }
 
       if (edge.to === "end") {
-        store.save({
-          ...run,
-          status: "completed",
-          updated: Math.max(run.updated + 1, Date.now()),
-        });
+        run = capture(run, snapshot, "after");
 
-        return;
+        return finishTurn();
       }
 
       const step = factory.steps.find((s) => s.id === edge.to)!;
@@ -205,10 +502,12 @@ export function execution(
         .filter(Boolean)
         .join("\n");
 
+      history = {};
+
       const report = yield* call((signal) =>
         run.provider === "example"
           ? demo(run, step, signal)
-          : invokeWorker(worker, task, signal),
+          : invokeWorker(worker, task, signal, true),
       );
 
       run = store.get(id);
@@ -219,16 +518,31 @@ export function execution(
         );
       run = append(
         run,
-        entry(step.id, "result", report, Date.now() - started),
+        {
+          ...entry(step.id, "result", report, Date.now() - started),
+          ...history,
+          agent:
+            run.provider === "factory"
+              ? { provider: worker.provider, model: worker.model }
+              : {
+                  provider: run.provider,
+                  model: run.model,
+                  ...effortFields(run.effort),
+                },
+        },
         { diff: changes(run) },
       );
       store.save(run);
 
       if (step.gate) {
         store.save(
-          append(run, entry(step.id, "gate", step.gate.question), {
-            status: "waiting",
-          }),
+          append(
+            capture(run, snapshot, "after"),
+            entry(step.id, "gate", step.gate.question),
+            {
+              status: "waiting",
+            },
+          ),
         );
 
         return;
@@ -244,15 +558,59 @@ export function execution(
     );
   });
 
-  function launch(run: Run, resume = false) {
-    store.save(run);
+  type Setup = (run: Run, signal: AbortSignal) => Promise<void>;
 
-    const work = execute(run.id, resume).pipe(
+  const drain = Effect.fn("Factory.drain")(function* (
+    id: string,
+    resume: boolean,
+    setup?: Setup,
+  ) {
+    if (setup)
+      yield* Effect.tryPromise({
+        try: (signal) => setup(store.get(id), signal),
+        catch: (e) => new WorkerError({ message: explain(e) }),
+      });
+    let resuming = resume;
+
+    while (yield* execute(id, resuming)) resuming = false;
+  });
+
+  function launch(run: Run, resume = false, setup?: Setup) {
+    if (run.missing)
+      throw Error("Restore or replace the missing folder first.");
+
+    if (occupant(store.state().runs, run, publishing, true))
+      throw Error(
+        "Another thread is using this folder. Wait for it to finish.",
+      );
+    store.save(resume ? run : capture(beginGoal(run), snapshot, "before"));
+
+    let stopped = false;
+
+    const work = drain(run.id, resume, setup).pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => {
+          if (stopped) return;
           const latest = store.get(run.id);
 
           if (latest.status !== "running") return;
+
+          if (available && !available(latest)) {
+            store.save(
+              append(
+                pauseQueue(pauseGoal(latest)),
+                entry(
+                  latest.stage,
+                  "error",
+                  "Workspace folder unavailable. Restore it or choose another folder to continue.",
+                ),
+                { status: "failed", missing: true },
+              ),
+            );
+
+            return;
+          }
+
           let diff = latest.diff;
 
           try {
@@ -261,7 +619,7 @@ export function execution(
 
           store.save(
             append(
-              latest,
+              pauseQueue(pauseGoal(capture(latest, snapshot, "after"))),
               entry(latest.stage, "error", String(cause).slice(0, 2400)),
               { status: "failed", diff },
             ),
@@ -271,19 +629,23 @@ export function execution(
     );
 
     const fiber = Effect.runSync(Effect.forkIn(work, scope));
-    active.set(run.id, fiber);
+
+    const stop = () => {
+      stopped = true;
+      Effect.runFork(Fiber.interrupt(fiber));
+    };
+
+    active.set(run.id, stop);
     fiber.addObserver(() => {
-      if (active.get(run.id) === fiber) active.delete(run.id);
+      if (active.get(run.id) === stop) active.delete(run.id);
     });
 
     return run.id;
   }
 
   function interrupt(id: string) {
-    const fiber = active.get(id);
-
-    if (fiber) Effect.runFork(Fiber.interrupt(fiber));
+    active.get(id)?.();
   }
 
-  return { launch, interrupt };
+  return { launch, interrupt, streams, steering, questions, permissions };
 }

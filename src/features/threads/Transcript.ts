@@ -1,11 +1,39 @@
+import { compacted } from "../context/sessions.ts";
+import { editableTurn } from "../../../shared/rewind.ts";
+import { previewFor, liveReply, incomplete } from "../activity/replies.ts";
+import { effortLabel } from "../../../shared/models.ts";
+import { rendered } from "../markdown/view.ts";
+import { turnTotals } from "../usage/state.ts";
+import { usageButton } from "../usage/view.ts";
+import { timeline } from "../activity/state.ts";
+import {
+  activityGroup,
+  findActivity,
+  hit,
+  highlight,
+} from "../activity/view.ts";
+import { canAsk } from "../../../shared/sideChats.ts";
+import { parentLink } from "../sideChats/view.ts";
+import { canBranch } from "../../../shared/forks.ts";
+import { related } from "./forks.ts";
+import { recovery } from "./relocation.ts";
+import { canWatch, watching } from "../../../shared/watches.ts";
+import { hasPull, pullKey, pullUrl } from "../../../shared/linkedPulls.ts";
+import { watchSummary } from "../pulls/watch.ts";
+import { GitRequest } from "../../../shared/git.ts";
+import { siblings } from "../models/view.ts";
+import { handoffReceipt, sessionReceipt } from "../context/history.ts";
+import { requestContent } from "../context/view.ts";
+import { shelf } from "../attachments/view.ts";
+import { pullLink } from "../git/publish.ts";
 import { Approval } from "../../components/Approval.ts";
 import { Button, Icon } from "../../components/controls.ts";
-import { Patch, DiffStats } from "../../components/Patch.ts";
+import { DiffStats } from "../../components/Patch.ts";
 import { Msg, set, send, type Model } from "../../app/model.ts";
 import type { diffFiles } from "./diff.ts";
 import { Action, type Run, label } from "../../../shared/contracts.ts";
 import { cloudCard } from "../cloud/view.ts";
-import { preview } from "./preview.ts";
+import { preview as cardPreview } from "./preview.ts";
 import { type H, stageIcon, follow } from "../../app/ui.ts";
 
 const eventIcons = {
@@ -30,11 +58,40 @@ export function Transcript(
   r: Run,
   files: ReturnType<typeof diffFiles>,
 ) {
+  const preview = previewFor(m, r);
+  const usage = turnTotals(r, m.prices);
+  const activity = timeline(r, m.activity.tools, m.activityFind);
   const lastResult = r.entries.findLastIndex((e) => e.kind === "result");
   const lastGate = r.entries.findLastIndex((e) => e.kind === "gate");
-  const latest = r.entries.findLastIndex((e) => e.kind !== "log");
+
+  const latest = r.entries.findLastIndex(
+    (e) => e.kind !== "log" && e.kind !== "steer",
+  );
+
+  const checkpoints = new Map(r.checkpoints?.map((c) => [c.index, c]));
+  let turn = 0;
+  let reply = 0;
 
   const events = r.entries.map((e, i) => {
+    if (r.sideChat && i < r.sideChat.start) return false;
+
+    if (e.compaction) return compacted(h, e.compaction, e.text);
+
+    if (e.newSession)
+      return h.div.class("session-divider").children("New session");
+
+    if (e.tool) return activityGroup(h, m, r, activity, i);
+
+    if (activity.hidden.has(i)) return false;
+
+    if (e.interrupted) return incomplete(h, e.text, i, activity.query);
+
+    if (e.intermediate)
+      return h.p
+        .key("progress-" + i)
+        .class("activity-progress")
+        .children(highlight(h, e.text, activity.query));
+
     if (e.proposal) {
       const proposal = e.proposal;
 
@@ -61,7 +118,7 @@ export function Transcript(
         );
     }
 
-    if (e.card) return preview(h, m, r, i, e.card);
+    if (e.card) return cardPreview(h, m, r, i, e.card);
 
     if (e.kind === "route" && e.decision) {
       const choice = e.decision;
@@ -80,42 +137,162 @@ export function Transcript(
         );
     }
 
-    if (e.kind === "request")
+    if (e.kind === "request" || e.kind === "steer") {
+      if (e.kind === "request") turn++;
+      const point = checkpoints.get(i);
+
       return h.div
         .key(String(i))
         .class("request")
-        .children(h.div.class("bubble").children(e.text));
+        .children(
+          Button(h, {
+            label: "Copy prompt link",
+            icon: "Link2",
+            variant: "icon",
+            className: "request-link",
+            onClick: Msg.CopyLink({ kind: "prompt", text: e.text }),
+          }),
+          h.div.class("bubble").children(
+            e.kind === "steer" && h.small("Sent during turn"),
+            e.compactRequest &&
+              r.status === "running" &&
+              i === latest &&
+              h.small
+                .class("line")
+                .children(Icon(h, "LoaderCircle", 14), "Compacting context…"),
+            h.div
+              .class("request-content")
+              .children(requestContent(h, m, e.text)),
+            shelf(h, e.attachments ?? []),
+            e.merged && h.small("Included context from " + e.merged.title),
+            e.kind === "request" && usageButton(h, r.id, i, turn, usage.get(i)),
+            editableTurn(r, i) &&
+              Button(h, {
+                label: "Edit from here",
+                variant: "plain",
+                icon: "Pencil",
+                disabled: m.busy || !m.online,
+                onClick: send(
+                  Action.cases.CheckRewind.make({
+                    id: r.id,
+                    index: i,
+                    version: r.updated,
+                  }),
+                ),
+              }),
+            point?.warning && h.small(point.warning),
+            !r.missing &&
+              !r.folder &&
+              !r.remote &&
+              point?.after &&
+              point.before &&
+              Button(h, {
+                label: "Review turn " + turn,
+                variant: "plain",
+                icon: "GitBranch",
+                disabled: m.busy || !m.online,
+                onClick: send(
+                  Action.cases.Git.make({
+                    id: r.id,
+                    request: GitRequest.cases.InspectTurn.make({ index: i }),
+                  }),
+                ),
+              }),
+          ),
+        );
+    }
+
     const s = r.factory.steps.find((s) => s.id === e.stage);
 
-    if (e.kind === "running" && (i !== latest || r.status !== "running"))
+    if (
+      e.kind === "running" &&
+      (preview || i !== latest || r.status !== "running")
+    )
       return false;
 
     if (e.kind === "gate" && i === lastGate && r.status === "waiting")
       return false;
 
     if (e.kind === "result" || e.kind === "running") {
-      const [summary, ...rest] = e.text.split("\n");
+      if (e.kind === "result") reply++;
 
       return h.article
         .key(String(i))
         .class("report", e.stage)
+        .attr("id", "reply-" + r.id + "-" + i)
         .children(
           h.div.class("content").children(
-            h.div
-              .class("report-title line")
-              .children(
-                Icon(h, stageIcon(e.stage), 14),
-                h.strong(label(s?.worker ?? "Agent")),
-                h.span.class("tag").children(s?.label ?? ""),
-                h.time(clock(e.time)),
-              ),
+            h.div.class("report-title line").children(
+              Icon(h, stageIcon(e.stage), 14),
+              h.strong(label(s?.worker ?? "Agent")),
+              h.span.class("tag").children(s?.label ?? ""),
+              e.agent?.effort &&
+                h.span
+                  .class("tag")
+                  .attr("title", e.agent.model || "Provider default")
+                  .children(effortLabel(e.agent.effort) + " reasoning"),
+              h.time(clock(e.time)),
+              e.kind === "result" &&
+                !r.cloud &&
+                (!r.remote || r.remote.interactive) &&
+                r.provider !== "example" &&
+                Button(h, {
+                  label:
+                    m.selection?.index === i ? "Cite selection" : "Cite reply",
+                  variant: "plain",
+                  icon: "Quote",
+                  className: "cite-reply",
+                  onClick: Msg.Cite({ index: i }),
+                }),
+              e.kind === "result" &&
+                canAsk(r) &&
+                m.selection?.index === i &&
+                Button(h, {
+                  label: "Ask in side chat",
+                  variant: "plain",
+                  icon: "MessageSquare",
+                  className: "cite-reply",
+                  disabled: m.busy || !m.online,
+                  onClick: Msg.NewSide({ quote: m.selection.text }),
+                }),
+              e.kind === "result" &&
+                canBranch(r) &&
+                Button(h, {
+                  label: "Fork",
+                  accessibleLabel: "Fork from reply " + reply,
+                  variant: "plain",
+                  icon: "GitBranch",
+                  className: "cite-reply",
+                  disabled: m.busy || !m.online,
+                  onClick: Msg.Branch({ id: r.id, reply: i }),
+                }),
+            ),
             e.kind === "running"
-              ? h.p.class("line").children(Icon(h, "LoaderCircle"), "Working…")
-              : h.div(
-                  h.p(summary),
-                  rest.length > 0 &&
-                    h.pre.class("report-text").children(rest.join("\n").trim()),
+              ? h.p
+                  .class("line")
+                  .children(
+                    Icon(h, "LoaderCircle"),
+                    activity.thinking ? "Thinking…" : "Working…",
+                  )
+              : h.div.attr("data-reply", String(i)).children(
+                  rendered(
+                    h,
+                    m,
+                    e.text,
+                    {
+                      scope: r.id + "-" + i,
+                      root:
+                        r.cloud || r.remote || r.missing ? undefined : r.cwd,
+                    },
+                    activity.query,
+                  ),
                 ),
+            e.handoff && handoffReceipt(h, e.handoff),
+            e.session && sessionReceipt(h, e.session),
+            i === r.origin?.reply &&
+              h.div
+                .class("fork-boundary line")
+                .children(Icon(h, "GitBranch", 14), "Fork starts here"),
             i === lastResult &&
               files.length > 0 &&
               h.button
@@ -159,18 +336,56 @@ export function Transcript(
         );
     }
 
+    const offer = e.watchOffer && e.pull;
+
     return h.div
       .key(String(i))
       .class("event", e.kind === "error" && "error")
-      .children(Icon(h, eventIcons[e.kind], 14), h.span(e.text));
+      .children(
+        Icon(h, eventIcons[e.kind], 14),
+        h.span(e.text),
+        e.pull && pullLink(h, m, e.pull),
+        offer &&
+          canWatch(r) &&
+          hasPull(r, offer) &&
+          !watching(r).some((w) => pullKey(w) === pullKey(offer)) &&
+          Button(h, {
+            label: "Review watch",
+            icon: "Eye",
+            variant: "plain",
+            onClick: Msg.PullMenu({ url: pullUrl(offer), watch: true }),
+          }),
+      );
   });
 
   return h.div
     .class("feed scroll")
-    .onMount(follow({ entries: r.entries.length }))
+    .onMount(
+      follow({ entries: r.entries.length, preview: preview?.text.length ?? 0 }),
+    )
     .key(r.id)
     .children(
+      findActivity(h, m, activity),
       h.div.class("stream").children(
+        siblings(h, m, r),
+        related(h, m, r),
+        r.sideChat && parentLink(h, m, r),
+        r.sideChat &&
+          r.status === "ready" &&
+          !r.rewindDraft &&
+          h.p("Ask a separate question using the parent thread’s context."),
+        r.origin?.reply === null &&
+          r.status === "ready" &&
+          !r.rewindDraft &&
+          h.div
+            .class("pr-card")
+            .children(
+              h.h3("New conversation"),
+              h.p(
+                "This thread starts without previous messages. Files are shared with other threads using this folder.",
+              ),
+              h.code(r.cwd),
+            ),
         r.design &&
           h.div
             .class("design-note line")
@@ -195,7 +410,31 @@ export function Transcript(
               disabled: m.busy || !m.online,
             }),
           ),
-        events,
+        events.map((event, i) => hit(h, activity, i)?.children(event) || event),
+        preview && liveReply(h, m, preview),
+        watchSummary(h, r),
+        recovery(h, m, r),
+        r.status === "ready" &&
+          !r.rewindDraft &&
+          r.checkoutPull &&
+          h.div.class("pr-card").children(
+            h.h3("Pull request worktree ready"),
+            h.p(
+              "Review the checked-out files or open a shell. The agent starts when you send a request.",
+            ),
+            h.div.class("line pr-actions").children(
+              Button(h, {
+                label: "Explore files",
+                icon: "Files",
+                onClick: Msg.Shortcut({ command: "files" }),
+              }),
+              Button(h, {
+                label: "Open shell",
+                icon: "Terminal",
+                onClick: Msg.Shortcut({ command: "terminal" }),
+              }),
+            ),
+          ),
         r.cloud && cloudCard(h, m, r),
         !r.cloud &&
           r.status === "completed" &&
@@ -228,24 +467,4 @@ export function Transcript(
           }),
       ),
     );
-}
-
-export function Changes(h: H, r: Run, files: ReturnType<typeof diffFiles>) {
-  return h.div.class("scroll diff").children(
-    h.div.class("stream").children(
-      h.div.class("line").children(Icon(h, "GitBranch"), h.code(r.branch)),
-      !files.length && h.p("No recorded changes yet."),
-      files.map((f) =>
-        Patch(h, {
-          key: r.id + ":" + f.file,
-          props: {
-            file: f.file,
-            lines: f.body,
-            added: f.added,
-            removed: f.removed,
-          },
-        }),
-      ),
-    ),
-  );
 }

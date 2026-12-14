@@ -1,0 +1,178 @@
+.shell-panel {
+  position: relative;
+  background: var(--terminal);
+  color: var(--terminal-fg);
+  flex: none;
+  height: clamp(145px, var(--drawer-height), min(72vh, 80%));
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--edge);
+  min-width: 0;
+  container-type: inline-size;
+}
+.shell-panel.large {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  z-index: 4;
+}
+.shell-panel > .line {
+  flex: none;
+  padding: 4px 8px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+  color: var(--dim);
+  font-size: 12px;
+}
+.shell-tools,
+.shell-tabs,
+.shell-tab-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+.shell-tabs {
+  flex: 0 1 auto;
+  min-width: 72px;
+  max-width: 60%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 1px;
+}
+.shell-tabs > svg {
+  margin-inline: 4px;
+  flex: none;
+}
+.shell-panel .shell-tabs button {
+  font: 12px var(--mono);
+  padding: 4px 7px;
+  min-width: 24px;
+  min-height: 24px;
+}
+.shell-tab-group {
+  border-radius: 7px;
+  gap: 1px;
+  border: 1px solid var(--edge);
+}
+.shell-tab-group.current {
+  background: var(--card);
+  border-color: var(--outline);
+}
+.shell-panel button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.shell-panes {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+}
+.shell-panes.stacked {
+  flex-direction: column;
+}
+.shell-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: min(160px, 100%);
+  min-height: 0;
+  overflow: hidden;
+}
+.shell-panes.stacked .shell-pane {
+  min-height: 86px;
+}
+.shell-panes.split .shell-pane.active {
+  box-shadow: inset 0 2px var(--accent);
+}
+.shell-screen {
+  overflow: hidden;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  margin: 8px 0 6px 9px;
+}
+.shell-badge {
+  position: absolute;
+  right: 14px;
+  top: 6px;
+  border: 1px solid var(--edge);
+  background: var(--side);
+  color: var(--dim);
+  font: 11px var(--mono);
+  border-radius: 4px;
+  padding: 1px 5px;
+  opacity: 0.8;
+}
+.shell-pane.active .shell-badge {
+  color: var(--accent);
+}
+.shell-exit {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  background: var(--side);
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.shell-exit small {
+  flex: 1;
+}
+.shell-exit button {
+  flex: none;
+}
+.shell-resizer {
+  position: relative;
+  flex: 0 0 6px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  background: var(--line);
+  border: 2px solid var(--terminal);
+  z-index: 1;
+}
+.shell-resizer[aria-orientation="horizontal"] {
+  cursor: row-resize;
+}
+.shell-resizer.shell-edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3px;
+  height: 7px;
+  border-color: transparent;
+  background-clip: padding-box;
+}
+.shell-resizer:is(:hover, :focus-visible, :active) {
+  background-color: var(--accent);
+  outline: 0;
+}
+@container (max-width:520px) {
+  .shell-panel > .line {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .shell-tools {
+    margin-left: auto;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .shell-tabs {
+    max-width: 100%;
+  }
+  .shell-tabs + code {
+    display: none;
+  }
+  .shell-panel .shell-tools button {
+    width: 26px;
+    height: 26px;
+  }
+}

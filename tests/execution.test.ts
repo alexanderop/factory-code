@@ -1,3 +1,5 @@
+import { defaultThreads } from "../shared/triage.ts";
+import { emptyModels } from "../shared/models.ts";
 import { Effect, Exit, Scope } from "effect";
 import { expect, it } from "vitest";
 import { Project, Run, State } from "../shared/contracts.ts";
@@ -17,6 +19,8 @@ it("keeps immediate progress and ignores callbacks from a previous stage", async
   });
 
   const state = State.make({
+    models: emptyModels,
+    threadSettings: defaultThreads,
     projects: [project],
     runs: [],
     environments: [],

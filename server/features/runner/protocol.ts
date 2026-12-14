@@ -1,6 +1,6 @@
 import { Schema as S } from "effect";
 import { createHash } from "node:crypto";
-import { Factory } from "../../../shared/contracts.ts";
+import { Factory, type Run } from "../../../shared/contracts.ts";
 
 export function fingerprint(factory: Factory | null | undefined) {
   if (!factory) return "";
@@ -15,6 +15,18 @@ export function fingerprint(factory: Factory | null | undefined) {
       ]),
     )
     .digest("hex");
+}
+
+// Queue edits and question cancellations do not change a factory approval's
+// version. Include both when comparing snapshots for a lightweight poll.
+export function runnerStamp(run: Run) {
+  return JSON.stringify([
+    run.remote?.version ?? run.updated,
+    run.entries.length,
+    run.status,
+    run.queue?.revision ?? 0,
+    run.questions?.map((q) => q.key) ?? [],
+  ]);
 }
 
 export function validAlias(value: string) {

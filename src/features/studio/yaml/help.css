@@ -1,16 +1,16 @@
 .yaml-editor .yaml-root {
-  color: #c3a6ff;
+  color: var(--syntax-key);
   font-weight: 600;
 }
 .yaml-editor .yaml-key {
-  color: #9cbcff;
+  color: var(--syntax-key);
 }
 .yaml-editor .yaml-worker {
-  color: #81d9f6;
+  color: var(--blue);
 }
 .yaml-editor .yaml-definition,
 .yaml-editor .yaml-reference {
-  color: #ffc480;
+  color: var(--orange);
 }
 .yaml-editor .yaml-definition,
 .yaml-editor .yaml-gate {
@@ -18,38 +18,38 @@
 }
 .yaml-editor .yaml-condition,
 .yaml-editor .yaml-gate {
-  color: #f4aace;
+  color: var(--syntax-keyword);
 }
 .yaml-editor .yaml-string {
-  color: #9dddc0;
+  color: var(--syntax-string);
 }
 .yaml-editor .yaml-constant,
 .yaml-editor .yaml-end {
-  color: #e2b2ff;
+  color: var(--syntax-keyword);
 }
 .yaml-editor .yaml-block,
 .yaml-editor .yaml-resource,
 .yaml-editor .yaml-identifier {
-  color: #79dfd4;
+  color: var(--teal);
 }
 .yaml-editor .yaml-boolean,
 .yaml-editor .yaml-number {
-  color: #ffaf80;
+  color: var(--orange);
 }
 .yaml-editor .yaml-null,
 .yaml-editor .yaml-alias {
-  color: #ff99ac;
+  color: var(--red);
 }
 .yaml-editor .yaml-extension {
-  color: #b4aecb;
+  color: var(--subtle);
 }
 .yaml-editor .yaml-unknown {
-  color: #ff979f;
-  text-decoration: wavy underline #ff868aaa;
+  color: var(--red);
+  text-decoration: wavy underline var(--red);
   text-underline-offset: 3px;
 }
 .yaml-editor .yaml-token:hover {
-  background: #b4a1ff17;
+  background: var(--purple-bg);
   border-radius: 3px;
 }
 .yaml-editor .yaml-reference:hover {
@@ -57,13 +57,13 @@
   text-underline-offset: 3px;
 }
 .yaml-editor .cm-editor .cm-tooltip-hover {
-  border: 1px solid #44444f;
-  background: #222228;
-  color: #f1f0f7;
+  border: 1px solid var(--edge);
+  background: var(--raised);
+  color: var(--text);
   box-shadow:
     0 12px 38px #0007,
     0 2px 6px #0004,
-    inset 0 1px #ffffff08;
+    inset 0 1px var(--hover);
   border-radius: 10px;
   overflow: auto;
 }
@@ -90,13 +90,13 @@
   font-size: 13px;
 }
 .help-title code {
-  color: #b2b1c2;
+  color: var(--subtle);
   font-size: 11px;
 }
 .field-help .icon {
   width: 16px;
   height: 16px;
-  color: #b1a1ff;
+  color: var(--purple);
   flex: none;
 }
 .help-status {
@@ -104,40 +104,40 @@
   padding: 2px 7px;
   font-size: 10.5px;
   font-weight: 550;
-  color: #cbc9d8;
-  background: #ffffff0d;
+  color: var(--dim);
+  background: var(--hover);
   border-radius: 5px;
 }
 .help-status[data-status="Required"],
 .help-status[data-status="Stage"] {
-  background: #9984ff21;
-  color: #c6baff;
+  background: var(--purple-bg);
+  color: var(--purple);
 }
 .help-status[data-status="Conditional"],
 .help-status[data-status="Gate"] {
-  background: #faa34a18;
-  color: #ffca91;
+  background: var(--orange-bg);
+  color: var(--orange);
 }
 .help-status[data-status="Unknown"] {
-  color: #ff979f;
-  background: #ff979f13;
+  color: var(--red);
+  background: var(--red-bg);
 }
 .field-help p {
   margin: 9px 0;
-  color: #e0e0e8;
+  color: var(--subtle);
 }
 .help-detail {
   font-size: 12px;
-  color: #b6b6c4;
+  color: var(--dim);
   margin: 0 0 11px;
 }
 .help-foot {
   margin: 11px -15px 0;
-  border-top: 1px solid #ffffff12;
+  border-top: 1px solid var(--edge);
   padding: 8px 15px;
   background: #0001;
   font-size: 11px;
-  color: #a5a5bb;
+  color: var(--quiet);
 }
 .help-foot button {
   height: 22px;
@@ -145,7 +145,7 @@
   white-space: nowrap;
   gap: 4px;
   padding: 1px 0;
-  color: #bfb1ff;
+  color: var(--purple);
   font-size: 12px;
 }
 .help-foot .icon {
@@ -155,10 +155,10 @@
 
 .yaml-editor .cm-editor .cm-tooltip-autocomplete,
 .yaml-editor .cm-editor .cm-completionInfo {
-  border: 1px solid #44444f;
+  border: 1px solid var(--edge);
   border-radius: 9px;
-  background: #222228;
-  color: #edeef5;
+  background: var(--card);
+  color: var(--text);
   box-shadow:
     0 12px 38px #0007,
     0 2px 6px #0004;
@@ -178,20 +178,20 @@
   gap: 7px;
 }
 .yaml-editor .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
-  background: #41395d;
-  color: white;
+  background: var(--purple-bg);
+  color: var(--text);
 }
 .yaml-editor .cm-tooltip-autocomplete .icon {
   width: 14px;
   height: 14px;
-  color: #c1aeff;
+  color: var(--purple);
 }
 .yaml-editor .cm-completionLabel {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .yaml-editor .cm-completionMatchedText {
-  color: #cabcff;
+  color: var(--purple);
   text-decoration: none;
   font-weight: bold;
 }
@@ -199,7 +199,7 @@
   font:
     11px system-ui,
     sans-serif;
-  color: #b6b5c5;
+  color: var(--dim);
   margin-left: auto;
 }
 .yaml-editor .cm-editor .cm-completionInfo {
@@ -208,11 +208,11 @@
   font:
     12px/1.55 system-ui,
     sans-serif;
-  color: #d3d3de;
+  color: var(--subtle);
 }
 .yaml-editor .cm-snippetField {
-  background: #ae97ff26;
-  border-bottom: 1px solid #ae97ff88;
+  background: var(--purple-bg);
+  border-bottom: 1px solid var(--purple-edge);
 }
 @media (max-width: 680px) {
   .yaml-editor .cm-editor .cm-completionInfo {
@@ -223,11 +223,11 @@
 .yaml-editor {
   flex: 1;
   min-height: 0;
-  background: #070707;
+  background: var(--side);
 }
 .yaml-editor .cm-editor {
   height: 100%;
-  color: #ddd;
+  color: var(--text);
 }
 .yaml-editor .cm-editor.cm-focused {
   outline: none;
@@ -240,30 +240,30 @@
   overflow: auto;
 }
 .yaml-editor .cm-editor .cm-content {
-  caret-color: white;
+  caret-color: var(--text);
   padding: 14px 0 40px;
 }
 .yaml-editor .cm-editor .cm-line {
   padding: 0 15px;
 }
 .yaml-editor .cm-editor .cm-gutters {
-  background: #090909;
-  color: #777;
-  border-right: 1px solid #222;
+  background: var(--side);
+  color: var(--quiet);
+  border-right: 1px solid var(--line);
   padding-left: 6px;
 }
 .yaml-editor .cm-editor .cm-activeLineGutter,
 .yaml-editor .cm-editor.cm-focused .cm-activeLine {
-  background: #ffffff09;
+  background: var(--hover);
 }
 .yaml-editor .cm-editor .cm-activeLineGutter {
-  color: #ddd;
+  color: var(--text);
 }
 .yaml-editor .cm-editor .cm-activeLine {
   background: none;
 }
 .yaml-editor .cm-editor .cm-panels {
-  background: #0c0c0c;
+  background: var(--field);
   border-color: var(--line);
   color: var(--dim);
 }
@@ -285,14 +285,14 @@
   gap: 6px;
 }
 .yaml-tools button:hover {
-  color: white;
+  color: var(--text);
 }
 .yaml-tools kbd {
   font: 11px var(--mono);
-  background: #191919;
+  background: var(--raised);
   padding: 2px 5px;
   border-radius: 4px;
-  border: 1px solid #303030;
+  border: 1px solid var(--edge);
 }
 @container studio-frame (max-width:460px) {
   .yaml-tools kbd {

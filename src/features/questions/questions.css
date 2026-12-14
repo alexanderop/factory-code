@@ -1,0 +1,72 @@
+.question-panel {
+  max-height: min(44vh, 470px);
+  overflow: auto;
+  margin-bottom: 8px;
+  border: 1px solid var(--outline);
+  border-radius: 15px;
+  background: var(--card);
+  overscroll-behavior: contain;
+}
+.question-card,
+.question-body {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.question-card {
+  padding: 10px 15px 13px;
+}
+.question-card + .question-card {
+  border-top: 1px solid var(--line);
+}
+.question-card small {
+  color: var(--dim);
+}
+.question-card .question-state {
+  color: var(--accent);
+  font-weight: 600;
+}
+.question-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  gap: 3px;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 8px 11px;
+  color: var(--text);
+  white-space: normal;
+}
+.question-option:hover {
+  border-color: var(--outline);
+}
+.question-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--blue-bg);
+}
+.question-option[aria-pressed="true"] span:before {
+  content: "✓ ";
+  color: var(--accent);
+}
+.question-option span,
+.question-option small {
+  white-space: normal;
+}
+.question-custom textarea {
+  min-width: 0;
+  flex: 1;
+  resize: vertical;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--bg);
+  padding: 8px 11px;
+  color: var(--text);
+  font: inherit;
+}
+.question-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}

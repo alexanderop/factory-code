@@ -13,6 +13,7 @@ import {
 const statusIcons = {
   completed: "CircleCheck",
   pending: "Circle",
+  ready: "Circle",
   running: "LoaderCircle",
   cancelled: "CircleAlert",
   interrupted: "CircleAlert",

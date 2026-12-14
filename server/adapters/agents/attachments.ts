@@ -1,4 +1,19 @@
-import { lstatSync, mkdtempSync, readFileSync, rmSync, watch } from "node:fs";
+import { QuestionItem } from "../../../shared/questions.ts";
+import type { Ask } from "../../ports.ts";
+import { AgentPull } from "../../../shared/pulls.ts";
+import { validPull, pullUrl } from "../../../shared/linkedPulls.ts";
+import type { Source } from "../../domain/handoff.ts";
+import { saveSources } from "./transcripts.ts";
+import { previewNames } from "../browser/names.ts";
+import type { Grant } from "../browser/host.ts";
+import {
+  writeFileSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  watch,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Schema } from "effect";
@@ -9,17 +24,46 @@ import {
 } from "../../../shared/contracts.ts";
 import { checked } from "../../domain/cards.ts";
 
-const decode = Schema.decodeUnknownSync(Schema.Union([HtmlCard, Proposal]));
+const decode = Schema.decodeUnknownSync(
+  Schema.Union([
+    HtmlCard,
+    Proposal,
+    Schema.Struct({ questions: Schema.Array(QuestionItem) }),
+    Schema.Struct({ pull: AgentPull }),
+  ]),
+);
 
 // One inbox per provider invocation. Only complete, validated cards become events.
 export function attachments(
   cwd: string,
-  progress: (text: string, card?: HtmlCard, proposal?: Proposal) => void,
+  progress: (
+    text: string,
+    card?: HtmlCard,
+    proposal?: Proposal,
+    pull?: AgentPull,
+  ) => void,
   target: string,
   scope: DesignScope,
+  browser?: Grant,
+  threads: readonly Source[] = [],
+  ask?: Ask,
 ) {
   const dir = mkdtempSync(join(tmpdir(), "factory-code-html-"));
   const command = process.execPath;
+
+  try {
+    if (browser)
+      writeFileSync(
+        join(dir, "browser.json"),
+        JSON.stringify({ url: browser.url, token: browser.token }),
+        { flag: "wx", mode: 0o600 },
+      );
+
+    if (threads.length) saveSources(dir, threads);
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
 
   const args = [
     resolve(import.meta.dirname, "agent-tools.ts"),
@@ -27,6 +71,9 @@ export function attachments(
     dir,
     target,
     scope,
+    ...(browser ? ["browser"] : []),
+    ...(threads.length ? ["threads"] : []),
+    ...(ask ? ["questions"] : []),
   ];
 
   let index = 0;
@@ -45,7 +92,17 @@ export function attachments(
           throw Error("Invalid attachment");
         const value = decode(JSON.parse(readFileSync(path, "utf8")));
 
-        if ("scope" in value) {
+        if ("questions" in value) {
+          ask?.(value.questions);
+        } else if ("pull" in value) {
+          if (!validPull(value.pull)) throw Error("Invalid PR link");
+          progress(
+            "Agent linked " + pullUrl(value.pull),
+            undefined,
+            undefined,
+            value.pull,
+          );
+        } else if ("scope" in value) {
           if (
             value.scope !== scope ||
             Buffer.byteLength(value.source) > 262144 ||
@@ -71,15 +128,29 @@ export function attachments(
       "mcp_servers.factory_code.command=" + JSON.stringify(command),
       "-c",
       "mcp_servers.factory_code.args=" + JSON.stringify(args),
+      ...(ask
+        ? [
+            "-c",
+            'mcp_servers.factory_code.tools.ask_user.approval_mode="approve"',
+          ]
+        : []),
     ],
     claude: [
       "--mcp-config",
       JSON.stringify({ mcpServers: { factory_code: { command, args } } }),
       "--allowedTools",
+      "mcp__factory_code__link_pull_request",
+      "mcp__factory_code__watch_pull_request",
+      "mcp__factory_code__unwatch_pull_request",
+      ...(ask ? ["mcp__factory_code__ask_user"] : []),
       "mcp__factory_code__html_preview",
       "mcp__factory_code__html_render",
       "mcp__factory_code__factory_inspect",
       "mcp__factory_code__factory_propose",
+      ...(threads.length ? ["mcp__factory_code__read_thread"] : []),
+      ...(browser
+        ? previewNames.map((name) => "mcp__factory_code__" + name)
+        : []),
     ],
     close() {
       watcher.close();

@@ -1,0 +1,234 @@
+.markdown {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: var(--chat-size)/1.65 var(--chat-font);
+  color: var(--subtle);
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 620;
+  color: var(--text);
+  letter-spacing: -0.025em;
+  line-height: 1.32;
+  margin: 1.3em 0 0.45em;
+}
+.markdown h1 {
+  font-size: 1.65em;
+}
+.markdown h2 {
+  font-size: 1.38em;
+}
+.markdown h3 {
+  font-size: 1.15em;
+}
+.markdown :is(h4, h5, h6) {
+  font-size: 1em;
+}
+.markdown :is(p, ol, ul, blockquote) {
+  margin: 0.72em 0;
+  color: inherit;
+}
+.markdown > :first-child {
+  margin-top: 0.35em;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown strong {
+  color: var(--text);
+  font-weight: 620;
+}
+.markdown :is(ul, ol) {
+  padding-inline-start: 1.65em;
+}
+.markdown li :is(ul, ol, p) {
+  margin: 0.26em 0;
+}
+.markdown li::marker {
+  color: var(--dim);
+}
+.markdown .md-task {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65em;
+  margin-left: -1.45em;
+}
+.md-task input:disabled {
+  opacity: 1;
+  accent-color: var(--green);
+}
+.md-task > div {
+  min-width: 0;
+}
+.markdown blockquote {
+  border-left: 3px solid var(--outline);
+  color: var(--dim);
+  padding-left: 1em;
+}
+.markdown hr {
+  margin: 1.3em 0;
+  border: 0;
+  border-top: 1px solid var(--edge);
+}
+.markdown :is(a, .md-file) {
+  display: inline;
+  text-align: inherit;
+  white-space: normal;
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--blue) 52%, transparent);
+  text-underline-offset: 0.2em;
+}
+.markdown :is(a, .md-file):hover {
+  text-decoration-color: currentColor;
+}
+.markdown .md-image {
+  color: var(--dim);
+  font-style: italic;
+}
+.markdown :is(code, pre) {
+  font-size: var(--code-size);
+}
+.markdown :not(pre) > code {
+  border-radius: 5px;
+  background: var(--line);
+  padding: 0.14em 0.32em;
+  white-space: pre-wrap;
+}
+.markdown .md-block {
+  margin: 1em 0;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card);
+}
+.markdown .md-block pre {
+  padding: 12px 15px;
+  max-height: min(60vh, 550px);
+  white-space: pre;
+  border-radius: 0;
+  background: var(--side);
+  line-height: 1.55;
+}
+.md-tools,
+.md-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  user-select: none;
+  font: 12px/1.5 var(--chat-font);
+  color: var(--dim);
+  flex-wrap: wrap;
+}
+.md-tools {
+  margin-top: 5px;
+}
+.md-bar {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 12px;
+}
+.md-bar > span {
+  margin-right: auto;
+  font-family: var(--mono);
+}
+.md-tools .plain,
+.md-bar .plain {
+  min-height: 26px;
+  font: inherit;
+  color: inherit;
+  padding: 1px 3px;
+}
+.md-tools .plain:hover,
+.md-bar .plain:hover {
+  color: var(--text);
+}
+.md-grid {
+  max-height: 55vh;
+}
+.markdown table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+.markdown :is(td, th) {
+  text-align: left;
+  padding: 7px 12px;
+  min-width: 6em;
+  border-bottom: 1px solid var(--line);
+}
+.markdown th {
+  position: sticky;
+  top: 0;
+  background: var(--raised);
+  font-weight: 550;
+  color: var(--text);
+}
+.markdown tbody tr:last-child td {
+  border: 0;
+}
+.markdown .md-center {
+  text-align: center;
+}
+.markdown .md-end {
+  text-align: right;
+}
+.markdown .md-notes {
+  border-top: 1px solid var(--edge);
+  padding-top: 0.6em;
+  color: var(--dim);
+}
+.markdown .md-notes :focus {
+  outline: 1px solid var(--outline);
+}
+.markdown sup a {
+  margin-left: 3px;
+}
+.md-math {
+  white-space: pre-wrap;
+}
+.md-display {
+  display: block;
+  text-align: center;
+  overflow: auto;
+}
+.md-math .katex {
+  font-size: 1.12em;
+}
+.markdown .hljs-comment {
+  color: var(--quiet);
+  font-style: italic;
+}
+.markdown
+  :is(
+    .hljs-keyword,
+    .hljs-tag,
+    .hljs-selector-tag,
+    .hljs-built_in,
+    .hljs-meta
+  ) {
+  color: var(--syntax-keyword);
+}
+.markdown :is(.hljs-string, .hljs-addition, .hljs-regexp) {
+  color: var(--syntax-string);
+}
+.markdown :is(.hljs-title, .hljs-name, .hljs-attr, .hljs-section) {
+  color: var(--syntax-key);
+}
+.markdown :is(.hljs-literal, .hljs-number, .hljs-symbol, .hljs-type) {
+  color: var(--orange);
+}
+.markdown .hljs-deletion {
+  color: var(--red);
+}
+.md-hidden {
+  display: none;
+}
+.md-document {
+  flex: 1;
+  padding: 12px clamp(8px, 2vw, 40px) 25px;
+  border-top: 1px solid var(--line);
+}
+.md-document > .markdown {
+  max-width: 780px;
+  margin: auto;
+}

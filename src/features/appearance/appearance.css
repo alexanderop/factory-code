@@ -1,0 +1,319 @@
+.dialog.appearance-dialog {
+  width: min(690px, 95vw);
+  max-height: 92dvh;
+}
+.appearance {
+  font-size: 13px;
+}
+.appearance h4 {
+  margin: 18px 0 10px;
+}
+.theme-line,
+.theme-modes,
+.theme-pair,
+.theme-caption,
+.theme-well,
+.theme-preview > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.theme-line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.theme-modes {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.theme-grid,
+.theme-controls,
+.theme-name,
+.theme-wells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.theme-tile {
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  padding: 4px 10px 10px;
+}
+.theme-tile .theme-line {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.theme-tile strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.theme-choice {
+  border-radius: 7px;
+  flex-direction: column;
+  gap: 0;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--edge);
+  overflow: hidden;
+  background: var(--preview-bg);
+  color: var(--preview-fg);
+}
+.theme-choice[aria-pressed="true"] {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+}
+.theme-choice:hover {
+  border-color: var(--blue);
+}
+.theme-mini {
+  width: 100%;
+  padding: 10px 10px 7px;
+  display: grid;
+  gap: 5px;
+}
+.theme-mini i {
+  height: 4px;
+  background: var(--preview-dim);
+  width: 48%;
+  border-radius: 6px;
+}
+.theme-mini i:first-child {
+  margin-left: auto;
+  background: var(--preview-btn);
+  width: 60%;
+  height: 8px;
+}
+.theme-mini i:nth-child(2) {
+  width: 33%;
+  background: var(--preview-fg);
+}
+.theme-mini i:nth-child(3) {
+  width: 90%;
+}
+.theme-caption {
+  width: 100%;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+  border-top: 1px solid var(--preview-line);
+  padding: 5px 0;
+}
+.theme-actions {
+  justify-content: flex-start;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.theme-actions a {
+  margin-left: auto;
+  color: var(--dim);
+}
+.theme-controls,
+.theme-name {
+  grid-template-columns: 2fr 1fr;
+}
+.theme-field {
+  min-width: 0;
+  display: grid;
+  font-size: 12px;
+  color: var(--dim);
+}
+.theme-field :is(input, select) {
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  accent-color: var(--accent);
+}
+.theme-controls input {
+  width: 100%;
+  margin: 12px 0;
+}
+.theme-name {
+  margin: 14px 0;
+}
+.theme-name + .theme-wells {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.theme-wells {
+  margin-block: 12px;
+}
+.theme-well {
+  padding: 10px;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.theme-well input {
+  height: 35px;
+  width: 36px;
+  flex: none;
+  cursor: pointer;
+}
+.theme-well code {
+  display: block;
+  color: var(--dim);
+}
+.theme-preview {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  overflow: hidden;
+  font-size: 14px;
+}
+.theme-preview > div {
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.theme-preview > div:first-child {
+  align-items: flex-start;
+}
+.theme-preview span {
+  float: right;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.theme-preview p {
+  color: inherit;
+  font-weight: 600;
+}
+.theme-details {
+  border-block-start: 1px solid var(--edge);
+  padding: 10px 0;
+}
+.theme-details summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.theme-details textarea {
+  min-height: 110px;
+  font: 12px var(--mono);
+}
+.theme-details input {
+  max-width: 100%;
+}
+.shell
+  :is(
+    .request-content,
+    .report .content p,
+    .report-text,
+    .prompt-editor,
+    .composer textarea,
+    .side-row,
+    .side-compose textarea
+  ) {
+  font-family: var(--chat-font);
+  font-size: var(--chat-size);
+}
+.shell
+  :is(
+    .stream pre,
+    .stream code,
+    .activity-detail pre,
+    .side-row code,
+    .patch-row,
+    .file-editor .cm-editor,
+    .yaml-editor .cm-editor .cm-scroller,
+    .file-editor .cm-editor .cm-scroller
+  ) {
+  font-family: var(--mono);
+  font-size: var(--code-size);
+}
+.shell .cm-editor :is(.cm-content, .cm-line) {
+  caret-color: var(--text);
+}
+.shell .cm-editor .cm-activeLine {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.shell .cm-editor .cm-cursor {
+  border-left-color: var(--text);
+}
+.shell .cm-editor .cm-placeholder {
+  color: var(--quiet);
+}
+.shell .cm-editor .cm-selectionBackground,
+.shell .cm-editor.cm-focused .cm-selectionBackground {
+  background-color: var(--selection);
+}
+.shell .cm-editor .cm-tooltip {
+  background-color: var(--raised);
+  color: var(--text);
+  border-color: var(--edge);
+}
+.shell .cm-editor .cm-gutters {
+  color: var(--quiet);
+  background: var(--side);
+}
+.shell .cm-editor .cm-content ::selection,
+::selection {
+  background: var(--selection);
+  color: var(--text);
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    translate: var(--enter-x, 0) var(--enter-y, 0);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell:not(.resizing) :is(.right-panel, .side-chat, .shell-panel, .sidebar) {
+    animation: panel-in var(--motion) ease-out;
+  }
+  .right-panel,
+  .side-chat {
+    --enter-x: 14px;
+  }
+  .sidebar {
+    --enter-x: -14px;
+  }
+  .shell-panel {
+    --enter-y: 14px;
+  }
+}
+@media (max-width: 620px) {
+  .appearance-dialog .dialog-body {
+    padding: 12px;
+  }
+  .theme-grid,
+  .theme-wells {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .theme-tile {
+    padding: 4px 6px 6px;
+  }
+  .theme-pair {
+    gap: 4px;
+  }
+  .theme-caption {
+    font-size: 10px;
+    gap: 2px;
+  }
+  .theme-modes {
+    margin-bottom: 6px;
+  }
+  .theme-preview > div {
+    padding: 12px;
+  }
+  .theme-field :is(input, select) {
+    padding-inline: 6px;
+  }
+  .theme-well {
+    padding: 6px;
+    gap: 5px;
+  }
+}
+@media (max-width: 360px) {
+  .theme-grid,
+  .theme-wells {
+    grid-template-columns: 1fr;
+  }
+}

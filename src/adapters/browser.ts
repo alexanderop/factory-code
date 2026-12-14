@@ -1,8 +1,43 @@
+import {
+  formulaSelection,
+  copyFormula,
+} from "../features/markdown/selection.ts";
+import { styleCard } from "../features/appearance/runtime.ts";
+import { appearanceModel, appearanceEvents } from "./appearance.ts";
+import { pricesKey, readPrices } from "./usage.ts";
+import { activityKey, activitySettings } from "./activity.ts";
+import { Answer } from "../../shared/questions.ts";
+import { persist, syncStorage } from "./drafts.ts";
+import { alertEvents, preferences } from "./notifications.ts";
+import { terminalLayouts, terminalEvents } from "./terminalLayout.ts";
+import { sidebarEvents, sidebarPreferences } from "./sidebar.ts";
+import { pullLinks, pullStorage } from "./pulls.ts";
+import { diffEvents, diffSettings } from "./diffs.ts";
+import { contextEvents } from "./context.ts";
+import { lastEdit, promptEvents } from "../features/composer/bridge.ts";
+import { uploadEvents } from "./uploads.ts";
 import { Subscription } from "@effect/ui";
 import { Effect, Predicate, Schema as S } from "effect";
-import { Msg, set, initial, type Model } from "../app/model.ts";
+import type { BrowserState } from "../app/Workspace.ts";
+import {
+  Msg,
+  set,
+  initial,
+  currentDrafts,
+  activeDraft,
+  Drafts,
+  Stash,
+  type Model,
+} from "../app/model.ts";
+import { pickerKey } from "../features/models/navigation.ts";
 import { defaultKeys } from "../features/shortcuts/shortcuts.ts";
-import { SaveKeys } from "../app/ports.ts";
+import {
+  SaveKeys,
+  SaveStash,
+  CopyText,
+  CopyLink,
+  SaveRichText,
+} from "../app/ports.ts";
 
 const storage = "factory-code.shortcuts.v1";
 
@@ -23,10 +58,160 @@ function bindings(): Record<string, string> {
   }
 }
 
+const draftKey = "factory-code.drafts.v1";
+
+const decodeDrafts = S.decodeSync(
+  S.fromJsonString(
+    S.Struct({
+      draftDatabase: S.String,
+      draftFocus: S.optionalKey(S.String),
+      drafts: Drafts,
+      questionDrafts: S.optionalKey(S.Record(S.String, Answer)),
+    }),
+  ),
+);
+
+function restoreDrafts() {
+  try {
+    const saved = sessionStorage.getItem(draftKey);
+
+    if (saved) return decodeDrafts(saved);
+  } catch {
+    /* Storage can be disabled or stale. */
+  }
+
+  return { drafts: {}, draftDatabase: "" };
+}
+
+function takeLink() {
+  if (!/^#(?:new(?:\?|$)|threads\/)/.test(window.location.hash)) return "";
+  const link = window.location.href;
+  history.replaceState(null, "", window.location.pathname);
+
+  return link;
+}
+
+export const copyTextLayer = CopyText.toLayer(
+  Effect.succeed(({ key, text }) =>
+    Effect.promise(async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+
+        return Msg.CopiedText({ key, error: "" });
+      } catch {
+        return Msg.CopiedText({
+          key: "",
+          error: "Clipboard unavailable. Select the text to copy it manually.",
+        });
+      }
+    }),
+  ),
+);
+
+export const copyLinkLayer = CopyLink.toLayer(
+  Effect.succeed(({ fragment, literal }) =>
+    Effect.promise(async () => {
+      const url = literal ? fragment : window.location.origin + "/#" + fragment;
+
+      try {
+        await navigator.clipboard.writeText(url);
+
+        return Msg.LinkReady({ url, copied: true });
+      } catch {
+        return Msg.LinkReady({ url, copied: false });
+      }
+    }),
+  ),
+);
+
+const stashKey = "factory-code.stash.v1";
+const decodeStash = S.decodeSync(S.fromJsonString(Stash));
+
+function readStash() {
+  return decodeStash(localStorage.getItem(stashKey) ?? "[]");
+}
+
+function savedPrompts() {
+  try {
+    return readStash();
+  } catch {
+    return [];
+  }
+}
+
+export const saveStashLayer = SaveStash.toLayer(
+  Effect.succeed(({ thread, project, text, remove, attachments }) =>
+    Effect.try({
+      try: () => {
+        const current = readStash();
+
+        const stash = remove
+          ? current.filter((item) => item.id !== remove)
+          : [
+              { id: crypto.randomUUID(), time: Date.now(), text, attachments },
+              ...current,
+            ];
+
+        if (stash.length > 100)
+          throw Error("Your stash is full. Delete a prompt to make room.");
+        localStorage.setItem(stashKey, JSON.stringify(stash));
+
+        return Msg.StashSaved({ thread, project, text, stash, attachments });
+      },
+      catch: () =>
+        Msg.Error({
+          message:
+            "Could not change the prompt stash. Check browser storage and the 100-prompt limit.",
+        }),
+    }).pipe(Effect.catch((msg) => Effect.succeed(msg))),
+  ),
+);
+
+const composerSetting = "factory-code.richText.v1";
+
+function richText() {
+  try {
+    return localStorage.getItem(composerSetting) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export const saveRichTextLayer = SaveRichText.toLayer(
+  Effect.succeed(({ enabled }) =>
+    Effect.sync(() => {
+      try {
+        localStorage.setItem(composerSetting, String(enabled));
+
+        return Msg.RichTextChanged({ enabled, error: "" });
+      } catch {
+        return Msg.RichTextChanged({
+          enabled,
+          error:
+            "The preference will reset after reload. Browser storage is unavailable.",
+        });
+      }
+    }),
+  ),
+);
+
 export function browserModel(): Model {
   return {
     ...initial,
+    ...restoreDrafts(),
+    alerts: { ...initial.alerts, settings: preferences() },
+    ...appearanceModel(),
+    prices: readPrices(),
+    activity: activitySettings(),
+    richText: richText(),
+    diffs: diffSettings(),
+    pullStorage: pullStorage(),
+    incoming: takeLink(),
+    stash: savedPrompts(),
     keys: bindings(),
+    ...sidebarPreferences(),
+    terminals: terminalLayouts(),
+    viewport: window.innerWidth,
     desktop: !!window.factoryCodeDesktop,
     mac:
       window.factoryCodeDesktop?.mac ??
@@ -48,6 +233,7 @@ export const saveKeysLayer = SaveKeys.toLayer(
 );
 
 const punctuation = new Map([
+  ["Enter", "enter"],
   ["Slash", "/"],
   ["Comma", ","],
   ["BracketLeft", "["],
@@ -75,6 +261,7 @@ export function chord(e: KeyboardEvent) {
 
 const isFrameMessage = S.is(
   S.Union([
+    S.Struct({ type: S.Literal("factory-colors-ready") }),
     S.Struct({ type: S.Literal("factory-collapse") }),
     S.Struct({ type: S.Literal("factory-size"), height: S.Number }),
   ]),
@@ -82,18 +269,197 @@ const isFrameMessage = S.is(
 
 // Keep the window listener attached during rebinding. Cancellation must happen
 // inside the original keyboard event, using the latest workspace state.
-export function browserEvents(state: Pick<Model, "keys" | "recording">) {
+export function browserEvents(state: BrowserState) {
   return Subscription.direct<typeof state, Msg>(
     "browser",
     undefined,
     state,
     (_, controls) => {
+      const emit = (msg: Msg) => controls.enter(() => controls.emit(msg));
+      const disposeAppearance = appearanceEvents(emit);
+      const disposeAlerts = alertEvents(emit);
+      const disposeUploads = uploadEvents(emit);
+      const disposePullLinks = pullLinks(emit);
+      const disposeSidebar = sidebarEvents(emit);
+      const disposeTerminals = terminalEvents(emit);
+      const disposeDiff = diffEvents(emit);
+      const disposeContext = contextEvents(emit);
+      promptEvents.set(document, emit);
+
+      function queueShortcut(e: KeyboardEvent) {
+        if ((!e.ctrlKey && !e.metaKey) || e.defaultPrevented || e.isComposing)
+          return;
+        const target = e.target;
+
+        if (!(target instanceof HTMLElement) || target.closest(".shell-screen"))
+          return;
+        controls.enter(
+          ({ keys, recording, canSendQueued, draft, attachments, mac }) => {
+            if (recording || !canSendQueued) return;
+            const composing = target.closest(".composer .message-input");
+
+            if (
+              !composing &&
+              target.closest("input,textarea,[contenteditable=true]")
+            )
+              return;
+
+            const controlEnter =
+              e.ctrlKey &&
+              !e.metaKey &&
+              !e.shiftKey &&
+              !e.altKey &&
+              e.key === "Enter" &&
+              (!composing || mac || (!draft && !attachments.length));
+
+            if (!controlEnter && chord(e) !== keys.sendQueued) return;
+            e.preventDefault();
+            e.stopPropagation();
+
+            if (!e.repeat)
+              controls.emit(Msg.Shortcut({ command: "sendQueued" }));
+          },
+        );
+      }
+
       function key(e: KeyboardEvent) {
-        controls.enter(({ keys, recording }) => {
+        controls.enter(({ keys, recording, recall, projectKeys }) => {
           if (e.isComposing || e.defaultPrevented) return;
 
+          if (
+            e.target instanceof HTMLElement &&
+            e.target.closest(".shell-screen") &&
+            chord(e) !== keys.terminal
+          )
+            return;
+
+          if (
+            e.target instanceof HTMLTextAreaElement &&
+            e.target.matches(".message-input")
+          ) {
+            if (chord(e) === "mod+s") {
+              e.preventDefault();
+
+              if (!e.repeat) controls.emit(Msg.StashPrompt());
+
+              return;
+            }
+
+            if (
+              e.altKey &&
+              e.key === "ArrowUp" &&
+              e.target.selectionStart === 0 &&
+              e.target.selectionEnd === 0
+            ) {
+              e.preventDefault();
+              controls.emit(Msg.EditQueued({ item: "" }));
+
+              return;
+            }
+
+            if (
+              !e.altKey &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.shiftKey &&
+              ((e.key === "ArrowUp" && (!e.target.value || recall >= 0)) ||
+                (e.key === "ArrowDown" && recall >= 0))
+            ) {
+              e.preventDefault();
+              controls.emit(Msg.Recall({ older: e.key === "ArrowUp" }));
+
+              return;
+            }
+          }
+
+          if (
+            !recording &&
+            chord(e) === "mod+f" &&
+            !(e.target instanceof Element && e.target.closest(".file-chat"))
+          ) {
+            const panel =
+              document.querySelector(".dialog") ??
+              document.querySelector(".file-view");
+
+            const find = panel?.querySelector<HTMLInputElement>(
+              "[data-preview-find]",
+            );
+
+            const source = panel?.querySelector<HTMLButtonElement>(
+              ".viewer-to-source,.pdf-open-find",
+            );
+
+            if (find || source) {
+              e.preventDefault();
+
+              const focusFind = () => {
+                const field = panel?.querySelector<HTMLInputElement>(
+                  "[data-preview-find]",
+                );
+
+                field?.focus();
+                field?.select();
+              };
+
+              if (source) {
+                source.click();
+                requestAnimationFrame(focusFind);
+              } else focusFind();
+
+              return;
+            }
+          }
+
           if (e.key === "Escape") {
+            const closeFind =
+              e.target instanceof Element &&
+              e.target
+                .closest(".pdf-reader")
+                ?.querySelector<HTMLButtonElement>(".pdf-close-find");
+
+            if (closeFind) {
+              e.preventDefault();
+              closeFind.click();
+
+              return;
+            }
+
             controls.emit(Msg.Close());
+
+            return;
+          }
+
+          if (
+            !e.altKey &&
+            document.querySelector(".usage-dialog") &&
+            !(
+              e.target instanceof HTMLElement &&
+              e.target.closest(
+                ".usage-dialog :is(input,textarea,select,[contenteditable=true])",
+              )
+            )
+          ) {
+            const key = e.key.toLowerCase();
+
+            const match =
+              e.metaKey || e.ctrlKey
+                ? e.shiftKey && /^Digit[1-4]$/.test(e.code)
+                  ? e.code.slice(-1)
+                  : ""
+                : /^[ctl]$/.test(key)
+                  ? key
+                  : "";
+
+            if (match) {
+              e.preventDefault();
+              controls.emit(Msg.UsageKey({ key: match }));
+
+              return;
+            }
+          }
+
+          if (!recording && pickerKey(e)) {
+            e.preventDefault();
 
             return;
           }
@@ -127,7 +493,16 @@ export function browserEvents(state: Pick<Model, "keys" | "recording">) {
 
           const key = chord(e);
 
-          if (!key) return;
+          if (!key || (!recording && key === keys.sendQueued)) return;
+
+          if (!recording && projectKeys[key]) {
+            e.preventDefault();
+
+            if (!e.repeat)
+              controls.emit(Msg.ScriptRequest({ request: projectKeys[key] }));
+
+            return;
+          }
 
           if (
             !recording &&
@@ -165,6 +540,8 @@ export function browserEvents(state: Pick<Model, "keys" | "recording">) {
 
         if (!frame) return;
 
+        if (e.data.type === "factory-colors-ready") styleCard(frame);
+
         if (e.data.type === "factory-collapse" && frame.closest(".expanded"))
           controls.emit(set("expanded", ""));
 
@@ -177,10 +554,138 @@ export function browserEvents(state: Pick<Model, "keys" | "recording">) {
           frame.height = String(Math.min(2000, Math.max(80, e.data.height)));
       }
 
+      function saveDrafts() {
+        controls.enter((state) => {
+          if (!state.database) return;
+
+          try {
+            const draftFocus = activeDraft(state);
+
+            const draft = lastEdit(
+              document.querySelector(".composer .message-input"),
+              draftFocus,
+              state.draft,
+            );
+
+            sessionStorage.setItem(
+              draftKey,
+              JSON.stringify({
+                draftDatabase: state.database,
+                draftFocus,
+                questionDrafts: state.questionDrafts,
+                drafts: persist(
+                  state.database,
+                  currentDrafts({ ...state, draft }),
+                  (msg) => controls.emit(msg),
+                ),
+              }),
+            );
+          } catch {
+            /* In-memory drafts still work in restricted browser profiles. */
+          }
+        });
+      }
+
+      function syncStash(e: StorageEvent) {
+        if (e.key === null || e.key === pricesKey)
+          emit(Msg.PricesSaved({ prices: readPrices(), error: "" }));
+
+        if (e.key === null || e.key === activityKey)
+          emit(Msg.ActivitySaved({ settings: activitySettings(), error: "" }));
+        controls.enter((state) =>
+          syncStorage(e, state.database, currentDrafts(state), (msg) =>
+            controls.emit(msg),
+          ),
+        );
+
+        if (e.key === composerSetting || e.key === null)
+          controls.enter(() =>
+            controls.emit(
+              Msg.RichTextChanged({ enabled: richText(), error: "" }),
+            ),
+          );
+
+        if (e.key === stashKey || e.key === null)
+          controls.enter(() =>
+            controls.emit(Msg.StashChanged({ stash: savedPrompts() })),
+          );
+      }
+
+      let quoted = false;
+
+      function selection(e: Event) {
+        if (e.target instanceof Element && e.target.closest(".cite-reply"))
+          return;
+        const range = window.getSelection();
+        const node = range?.anchorNode;
+        const element = node instanceof Element ? node : node?.parentElement;
+        const source = element?.closest<HTMLElement>("[data-reply]");
+
+        if (
+          source &&
+          range &&
+          !range.isCollapsed &&
+          source.contains(range.focusNode)
+        ) {
+          const text = (formulaSelection(range) ?? range.toString()).trim();
+
+          if (text) {
+            quoted = true;
+            controls.enter(() =>
+              controls.emit(
+                Msg.QuoteSelection({
+                  index: Number(source.dataset.reply),
+                  text,
+                }),
+              ),
+            );
+
+            return;
+          }
+        }
+
+        if (!quoted) return;
+        quoted = false;
+        controls.enter(() =>
+          controls.emit(Msg.QuoteSelection({ index: -1, text: "" })),
+        );
+      }
+
+      window.addEventListener("copy", copyFormula);
+      window.addEventListener("pointerup", selection);
+      window.addEventListener("keyup", selection);
+
+      function linked() {
+        const link = takeLink();
+
+        if (link)
+          controls.enter(() => controls.emit(Msg.ReceiveLink({ link })));
+      }
+
+      window.addEventListener("hashchange", linked);
+      window.addEventListener("storage", syncStash);
+      window.addEventListener("pagehide", saveDrafts);
       window.addEventListener("message", frameEvent);
+      window.addEventListener("keydown", queueShortcut, true);
       window.addEventListener("keydown", key);
 
       return () => {
+        promptEvents.delete(document);
+        disposeContext();
+        disposeSidebar();
+        disposeTerminals();
+        disposeDiff();
+        disposePullLinks();
+        disposeAppearance();
+        disposeAlerts();
+        disposeUploads();
+        window.removeEventListener("copy", copyFormula);
+        window.removeEventListener("pointerup", selection);
+        window.removeEventListener("keyup", selection);
+        window.removeEventListener("hashchange", linked);
+        window.removeEventListener("storage", syncStash);
+        window.removeEventListener("pagehide", saveDrafts);
+        window.removeEventListener("keydown", queueShortcut, true);
         window.removeEventListener("keydown", key);
         window.removeEventListener("message", frameEvent);
       };

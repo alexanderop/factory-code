@@ -1,19 +1,16 @@
+import { claudeStream } from "./claudeStream.ts";
+import { meter } from "./usage.ts";
 import { Predicate, Schema as S } from "effect";
+import type { Detail } from "../../../shared/activity.ts";
+import { item, part, toolStream } from "./activity.ts";
 
-// Only retain public messages and short tool labels. Raw tool payloads, reasoning
-// and provider metadata never go into the thread history.
 const eventSchema = S.Struct({
   type: S.String,
-  item: S.optional(S.Struct({ type: S.String, text: S.optional(S.String) })),
+  event: S.optionalKey(S.Json),
+  parent_tool_use_id: S.optionalKey(S.NullOr(S.String)),
+  item: S.optional(item),
   message: S.optional(
-    S.Union([
-      S.String,
-      S.Struct({
-        content: S.optional(
-          S.Array(S.Struct({ type: S.String, name: S.optional(S.String) })),
-        ),
-      }),
-    ]),
+    S.Union([S.String, S.Struct({ content: S.optional(S.Array(part)) })]),
   ),
   result: S.optional(S.String),
   is_error: S.optional(S.Boolean),
@@ -21,50 +18,141 @@ const eventSchema = S.Struct({
 });
 
 const decode = S.decodeUnknownSync(eventSchema);
+const messageStart = S.is(S.Struct({ type: S.Literal("message_start") }));
 
-export function providerOutput(report: (line: string) => void) {
+export function providerOutput(
+  report: (line: string, detail?: Detail) => void,
+  cwd = "",
+  details = process.env.FACTORY_CODE_TOOL_DETAILS !== "0",
+  replay?: (event: S.Json) => boolean,
+) {
   let pending = "",
     last = "",
     error = "",
     count = 0;
 
-  function note(text: string) {
-    if (count++ < 60) report(text);
+  const partial = claudeStream((preview) => report("", { preview }));
+  const usage = meter();
+  let flushed = false;
+  const tools = toolStream(report, cwd, details);
+
+  function intermediate() {
+    partial.clear();
+
+    if (last && count++ < 60)
+      report(last.slice(0, 2000), { intermediate: true });
+    last = "";
+  }
+
+  // Delay unclassified assistant text until a later message or tool proves it
+  // was progress. The CLI's final report belongs in the result entry once.
+  function message(text: string) {
+    if (!text.trim()) return;
+
+    if (last && last !== text) intermediate();
+    last = text;
   }
 
   function parse(line: string) {
-    if (!line.trim()) return;
+    if (!line.trim() || line.length > 2000000) return;
     let event;
 
     try {
-      event = decode(JSON.parse(line));
+      const raw: S.Json = JSON.parse(line);
+
+      if (replay?.(raw)) {
+        intermediate();
+
+        return;
+      }
+
+      event = decode(raw);
+
+      if (event.parent_tool_use_id) return;
+
+      const measurement =
+        event.type === "stream_event"
+          ? messageStart(event.event)
+            ? event.event
+            : undefined
+          : raw;
+
+      if (
+        measurement &&
+        [
+          "stream_event",
+          "assistant",
+          "result",
+          "rate_limit_event",
+          "turn.completed",
+        ].includes(event.type)
+      ) {
+        const context = usage.observe(measurement);
+
+        if (context) report("", { context });
+      }
     } catch {
       return;
     }
 
     switch (event.type) {
-      case "item.started":
-        if (event.item?.type === "command_execution") note("Running a command");
-
-        if (event.item?.type === "mcp_tool_call") note("Calling a tool");
+      case "stream_event":
+        partial.observe(event.event);
         break;
-      case "item.completed":
-        if (event.item?.type === "agent_message" && event.item.text) {
-          if (last) note(last.slice(0, 320));
-          last = event.item.text;
+      case "item.started":
+      case "item.updated":
+      case "item.completed": {
+        const data = event.item;
+
+        if (!data) break;
+
+        if (
+          data.type === "agent_message" &&
+          data.text &&
+          event.type === "item.completed"
+        ) {
+          message(data.text);
+
+          if (data.phase === "commentary") intermediate();
+        } else if (
+          [
+            "command_execution",
+            "mcp_tool_call",
+            "file_change",
+            "web_search",
+          ].includes(data.type)
+        ) {
+          intermediate();
+          tools.codex(event.type, data);
         }
 
-        if (event.item?.type === "file_change") note("Edited files");
         break;
+      }
+
       case "assistant":
+      case "user":
         if (event.message && !Predicate.isString(event.message))
-          for (const part of event.message.content ?? [])
-            if (part.type === "tool_use")
-              note("Using " + (part.name ?? "a tool"));
+          for (const block of event.message.content ?? []) {
+            if (
+              event.type === "assistant" &&
+              block.type === "text" &&
+              block.text
+            )
+              message(block.text);
+
+            if (event.type === "assistant" && block.type === "tool_use") {
+              intermediate();
+              tools.claude(block);
+            }
+
+            if (event.type === "user" && block.type === "tool_result")
+              tools.claude(block);
+          }
+
         break;
       case "result":
         if (event.is_error) error = event.result || "Claude Code failed";
-        else last = event.result ?? "";
+        else if (event.result?.trim()) last = event.result;
         break;
       case "turn.failed":
         error = event.error?.message ?? "Codex turn failed";
@@ -78,15 +166,32 @@ export function providerOutput(report: (line: string) => void) {
     }
   }
 
+  let oversized = false;
+
   return {
     write(chunk: string) {
       const lines = (pending + chunk).split("\n");
-      pending = (lines.pop() ?? "").slice(-2000000);
+      pending = lines.pop() ?? "";
 
-      for (const line of lines) parse(line);
+      for (const line of lines) {
+        if (!oversized) parse(line);
+        oversized = false;
+      }
+
+      if (pending.length > 2000000 || oversized) {
+        oversized = true;
+        pending = "";
+      }
     },
     finish() {
-      parse(pending);
+      if (!flushed) {
+        flushed = true;
+
+        if (!oversized) parse(pending);
+        const reading = usage.reading();
+
+        if (reading) report("Usage", { usage: reading });
+      }
 
       return { text: last.slice(-60000), error: error.slice(0, 1400) };
     },

@@ -1,3 +1,25 @@
+import { goalBanner } from "./goals.ts";
+import { goalCommand } from "../../../shared/goals.ts";
+import {
+  clearCommand,
+  compactCommand,
+  contextCommand,
+} from "../../../shared/sessions.ts";
+import { approvalCards, permissionButton } from "../permissions/view.ts";
+import { questionPanel } from "../questions/view.ts";
+import { draftControl } from "./steering.ts";
+import { usageCommand } from "../usage/state.ts";
+import { discardButton } from "../drafts/view.ts";
+import { pendingFindings } from "./forks.ts";
+import { sideCommand } from "../../../shared/sideChats.ts";
+import { occupant } from "../../../shared/forks.ts";
+import { composerReasoning } from "../models/reasoning.ts";
+import { comparisonDraft } from "../models/view.ts";
+import { menu, accessNote, titles } from "../context/view.ts";
+import { promptEditor } from "../composer/mount.ts";
+import { shelf, picker, uploadAttributes } from "../attachments/view.ts";
+import { uploading, owner } from "../attachments/update.ts";
+import { queuePanel } from "./Prompts.ts";
 import { Schema } from "effect";
 import { Button, Icon } from "../../components/controls.ts";
 import { Select } from "../../components/Select.ts";
@@ -19,7 +41,7 @@ import {
   type Run,
 } from "../../../shared/contracts.ts";
 import { TextInput, type H, focus, statusLabel } from "../../app/ui.ts";
-import { setupSuggestion } from "../studio/setup.ts";
+
 import { runPicker } from "../environments/view.ts";
 
 export function Composer(h: H, m: Model, r: Run | undefined) {
@@ -28,10 +50,37 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
   const waiting = r?.status === "waiting",
     running = r?.status === "running";
 
-  const locked =
-    (r?.provider === "example" || !!r?.remote) && !waiting && !running;
+  const paired = !!r?.remote?.interactive && r.remote.version > 0;
 
-  const provider = r?.provider ?? m.provider;
+  const locked =
+    (r?.provider === "example" || (!!r?.remote && !paired)) &&
+    !waiting &&
+    !running;
+
+  const local =
+    !!r && !r.remote && !r.cloud && r.provider !== "example" && !r.archived;
+
+  const interactive = local || (paired && !r?.archived);
+
+  const note = waiting && (!interactive || !m.followUp);
+  const queueing = interactive && (running || (waiting && !note));
+  const live = r && queueing ? draftControl(m, r) : undefined;
+  const steering = live?.preferred;
+
+  const pending =
+    !!r && (m.steeringPending[r.id] || m.data.steering?.[r.id]?.busy);
+
+  const submit = queueing
+    ? Msg.Enqueue({ mode: steering ? "Steer" : "Queue" })
+    : Msg.Submit({ background: false });
+
+  const fixed =
+    (running && !queueing) ||
+    note ||
+    (!!r?.remote && !paired) ||
+    r?.provider === "example";
+
+  const provider = fixed && r ? r.provider : m.provider;
 
   if (r && (r.cloud || locked)) {
     const source = r.cloud
@@ -56,147 +105,386 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
     env = !r ? environmentOf(m) : undefined;
 
   const cloud = !r && m.runner !== "local";
-  const skill = !r && !cloud && setupSuggestion(m.draft);
+
+  const remoteEnv = r?.remote
+    ? m.data.environments.find((e) => e.id === r.remote?.environment)
+    : env;
+
+  const linked = remoteEnv?.projects[p.id] === r?.remote?.project;
+
+  const attachable =
+    !note &&
+    (r
+      ? interactive
+      : !cloud || (!!env && env.capabilities[p.id]?.interactive !== false));
+
+  const localContext = attachable && !r?.remote && !cloud;
+
+  const other = r && occupant(m.data.runs, r, undefined, true);
 
   const blocked =
-    !r &&
-    (github
-      ? !githubAvailable(p)
-      : cloud
-        ? !env
-        : !!p.problem && !p.factoryProblem);
+    !!r?.missing ||
+    (paired && !linked) ||
+    (!r &&
+      (github
+        ? !githubAvailable(p)
+        : cloud
+          ? !env
+          : !!p.problem && !p.factoryProblem));
 
   const workflow = r?.factory ?? p.factory;
 
+  const hint = r?.missing
+    ? "Restore or choose a workspace to continue"
+    : queueing
+      ? steering
+        ? "Steer the current turn…"
+        : "Queue a follow-up for the next turn…"
+      : github
+        ? projectFactory(p)?.dispatch
+          ? "Describe a task for the workflow…"
+          : "Describe a new GitHub issue or enter #123…"
+        : note
+          ? "Add a note to your decision…"
+          : running
+            ? "Agent is working…"
+            : r
+              ? r.status === "ready" && !r.origin
+                ? "Describe a task for this worktree…"
+                : "Send a follow-up…"
+              : p.folder
+                ? "Describe a task for this folder…"
+                : !cloud && !(p.inherited ? p.localFactory : p.factory)
+                  ? "Describe a task or try “Set up a local factory that runs tests before review”"
+                  : "Describe a task…";
+
+  const lockedInput = (running && !queueing) || blocked || (cloud && m.busy);
+
+  const quotes = Array.from(
+    m.draft.matchAll(/^> \[Reply (\d+)\]\(#reply-([\w-]+)-(\d+)\)$/gm),
+  );
+
   return h.div.class("bottom").children(
     h.div.class("stream").children(
-      h.div.class("composer").children(
-        !r && runPicker(h, m),
-        skill &&
-          h.button
-            .class("skill-suggestion")
-            .disabled(m.busy || blocked)
-            .on("click", Msg.Design({ scope: "project" }))
-            .children(
-              Icon(h, "Workflow", 15),
-              h.strong(skill),
-              h.span("Design a local factory for this project"),
+      other &&
+        h.div.class("demo-end apart").children(
+          h.span("Sending paused while another thread uses this folder."),
+          Button(h, {
+            label: "Open " + other.title,
+            onClick: Msg.Select({ id: other.id }),
+            icon: "ArrowUpRight",
+          }),
+        ),
+      r && local && pendingFindings(h, m, r),
+      r && interactive && approvalCards(h, m, r),
+      r && interactive && questionPanel(h, m, r),
+      r && interactive && !r.missing && queuePanel(h, m, r),
+      r && interactive && goalBanner(h, r),
+      h.div
+        .key("composer")
+        .class("composer")
+        .attrs(uploadAttributes(m, attachable && !m.modal))
+        .children(
+          waiting &&
+            interactive &&
+            h.div.class("line prompt-mode").children(
+              Button(h, {
+                label: "Decision note",
+                variant: "plain",
+                selected: note,
+                disabled: note,
+                onClick: Msg.Toggle({ key: "followUp" }),
+              }),
+              Button(h, {
+                label: "Follow-up",
+                variant: "plain",
+                selected: !note,
+                disabled: !note,
+                onClick: Msg.Toggle({ key: "followUp" }),
+              }),
             ),
-        h.textarea
-          .key(r?.id ?? "new")
-          .onMount(focus({}))
-          .attrs({
-            rows: "2",
-            placeholder: github
-              ? projectFactory(p)?.dispatch
-                ? "Describe a task for the workflow…"
-                : "Describe a new GitHub issue or enter #123…"
-              : waiting
-                ? "Add a note to your decision…"
-                : running
-                  ? "Agent is working…"
-                  : r
-                    ? "Send a follow-up…"
-                    : !cloud && !(p.inherited ? p.localFactory : p.factory)
-                      ? "Describe a task or try “Set up a local factory that runs tests before review”"
-                      : "Describe a task…",
-            "aria-label": waiting ? "Approval note" : "Message",
-          })
-          .disabled(running || blocked || (cloud && m.busy))
-          .value(waiting ? m.note : m.draft)
-          .on("input", (e) => set(waiting ? "note" : "draft", e.value))
-          .on(
-            "keydown",
-            (e) =>
-              e.key === "Enter" && !e.shift && !e.composing && !waiting
-                ? Msg.Submit()
-                : undefined,
-            { preventDefault: true },
-          ),
-        h.div.class("toolbar").children(
-          !!r &&
-            workflow?.path &&
+          !r && !p.folder && runPicker(h, m),
+          !!m.comparisons.length && comparisonDraft(h, m),
+          paired &&
+            !linked &&
+            h.p("Reconnect this runner checkout to send a follow-up."),
+          !note &&
+            r?.rewindDraft &&
+            !m.draft &&
+            !m.attachments.length &&
             Button(h, {
-              label: workflow.name,
-              onClick: set("section", "Blueprint"),
-              icon: "Workflow",
+              label: "Recover prompt",
+              icon: "Pencil",
               variant: "plain",
-              className: "factory-link",
+              disabled: m.busy || uploading(m),
+              onClick: Msg.RecoverPrompt(),
             }),
-          github &&
-            h.span
-              .class("line")
+          !note && shelf(h, m.attachments, m),
+          !note &&
+            !attachable &&
+            !!m.attachments.length &&
+            h.p("Choose a local or updated paired runner to send files."),
+          !note &&
+            r &&
+            quotes.length > 0 &&
+            h.div
+              .class("reply-links line")
               .children(
-                Icon(h, "GitBranch", 14),
-                m.busy
-                  ? "Checking GitHub…"
-                  : (projectFactory(p)?.dispatch?.workflow ?? "factory:go") +
-                      " · Default branch",
+                quotes
+                  .filter(
+                    (match) =>
+                      match[2] === r.id &&
+                      r.entries[Number(match[3])]?.kind === "result",
+                  )
+                  .map((match) =>
+                    h.a
+                      .attr("href", "#reply-" + r.id + "-" + match[3])
+                      .children(Icon(h, "Quote", 13), "Reply " + match[1]),
+                  ),
               ),
-          h.span.class("tool-spacer"),
-          !github && Icon(h, provider === "example" ? "Box" : "Terminal", 15),
-          github
-            ? false
-            : r
-              ? h.span(providerName(provider))
-              : Select(h, {
-                  key: "provider",
-                  props: {
-                    label: "Provider",
-                    disabled: m.busy,
-                    value: m.provider,
-                    options: (usesDirect(m)
-                      ? ["codex", "claude-code"]
-                      : ["factory", "codex", "claude-code"]
-                    ).map((value) => ({
-                      value,
-                      label: providerName(value),
-                      disabled:
-                        !!env &&
-                        value !== "factory" &&
-                        !env.capabilities[p.id]?.agents.includes(value),
-                    })),
-                  },
-                  onEmit: {
-                    Changed: ({ value }) =>
-                      Msg.Provider({
-                        provider: Schema.decodeUnknownSync(Provider)(value),
-                      }),
-                  },
-                }),
-          !github &&
-            !r &&
-            provider !== "factory" &&
-            TextInput(h, "model", "Default model", m.model),
+          pending &&
+            h.small
+              .class("line")
+              .attr("role", "status")
+              .children(
+                Icon(h, "LoaderCircle", 14),
+                "Waiting for the agent to accept your message…",
+              ),
+          !note && accessNote(h, m, m.draft),
+          h.div
+            .key("input/" + m.draftEpoch)
+            .class("context-host")
+            .attr(
+              "data-context-owner",
+              attachable && !lockedInput ? owner(m) : undefined,
+            )
+            .attr("data-context-remote", localContext ? undefined : "true")
+            .children(
+              attachable && menu(h, m),
+              !note && m.richText
+                ? promptEditor(h, {
+                    id: owner(m),
+                    text: m.draft,
+                    titles: titles(m, m.draft),
+                    hint,
+                    queueing,
+                    queue: false,
+                    locked: lockedInput,
+                    recalling: m.recall >= 0,
+                  })
+                : h.textarea
+                    .key(owner(m) + (note ? "/note" : "/prompt"))
+                    .class(!note && "message-input")
+                    .onMount(focus({}))
+                    .attrs({
+                      rows: "2",
+                      placeholder: hint,
+                      "aria-label": note ? "Approval note" : "Message",
+                    })
+                    .disabled(lockedInput)
+                    .value(note ? m.note : m.draft)
+                    .on("input", (e) => set(note ? "note" : "draft", e.value))
+                    .on(
+                      "keydown",
+                      (e) =>
+                        e.key === "Enter" && !e.shift && !e.composing && !note
+                          ? queueing && (e.meta || e.ctrl)
+                            ? Msg.Enqueue({ mode: "opposite" })
+                            : !queueing && (e.meta || e.ctrl)
+                              ? Msg.Submit({ background: true })
+                              : submit
+                          : undefined,
+                      { preventDefault: true },
+                    ),
+            ),
+          h.div.class("toolbar").children(
+            attachable && picker(h, m),
+            !note &&
+              !!(m.draft || m.attachments.length || uploading(m)) &&
+              discardButton(h, m, owner(m)),
+            !note &&
+              (!running || queueing) &&
+              Button(h, {
+                label: "Prompt stash",
+                icon: "Bookmark",
+                variant: "icon",
+                onClick: set("modal", "Prompt stash"),
+              }),
+            r &&
+              interactive &&
+              !note &&
+              Button(h, {
+                label: "Conversation context",
+                icon: "ChartColumn",
+                variant: "icon",
+                onClick: set("modal", "Conversation context"),
+              }),
+            !!r &&
+              workflow?.path &&
+              Button(h, {
+                label: workflow.name,
+                onClick: set("section", "Blueprint"),
+                icon: "Workflow",
+                variant: "plain",
+                className: "factory-link",
+              }),
+            github &&
+              h.span
+                .class("line")
+                .children(
+                  Icon(h, "GitBranch", 14),
+                  m.busy
+                    ? "Checking GitHub…"
+                    : (projectFactory(p)?.dispatch?.workflow ?? "factory:go") +
+                        " · Default branch",
+                ),
+            h.span.class("tool-spacer"),
+            permissionButton(h, m),
+            !m.comparisons.length &&
+              !github &&
+              Icon(h, provider === "example" ? "Box" : "Terminal", 15),
+            github || !!m.comparisons.length
+              ? false
+              : fixed
+                ? h.span(providerName(provider))
+                : Select(h, {
+                    key: "provider",
+                    props: {
+                      label: "Provider",
+                      disabled: m.busy,
+                      value: m.provider,
+                      options: ((r ? !r.factory.path : usesDirect(m))
+                        ? ["codex", "claude-code"]
+                        : ["factory", "codex", "claude-code"]
+                      ).map((value) => ({
+                        value,
+                        label: providerName(value),
+                        disabled:
+                          !!remoteEnv &&
+                          value !== "factory" &&
+                          !remoteEnv.capabilities[p.id]?.agents.includes(value),
+                      })),
+                    },
+                    onEmit: {
+                      Changed: ({ value }) =>
+                        Msg.Provider({
+                          provider: Schema.decodeUnknownSync(Provider)(value),
+                        }),
+                    },
+                  }),
+            !m.comparisons.length &&
+              !github &&
+              !fixed &&
+              provider !== "factory" &&
+              TextInput(h, "model", "Default model", m.model),
+            !fixed &&
+              !cloud &&
+              !m.comparisons.length &&
+              composerReasoning(h, m),
+            !github &&
+              !fixed &&
+              !env &&
+              !r?.remote &&
+              m.runner === "local" &&
+              Button(h, {
+                label: "Choose models",
+                icon: "ChevronDown",
+                variant: m.comparisons.length ? "plain" : "icon",
+                disabled: m.busy,
+                onClick: set("modal", "Choose models"),
+              }),
 
-          running && r
-            ? Button(h, {
+            live &&
+              !usageCommand(m.draft) &&
+              sideCommand(r, m.draft) === undefined &&
+              Button(h, {
+                label: steering ? "Queue follow-up" : "Steer",
+                icon: steering ? "ListOrdered" : "ArrowUpRight",
+                variant: "plain",
+                disabled:
+                  !!pending ||
+                  m.busy ||
+                  !m.online ||
+                  uploading(m) ||
+                  (!m.draft.trim() && !m.attachments.length),
+                onClick: Msg.Enqueue({ mode: steering ? "Queue" : "Steer" }),
+              }),
+            running &&
+              r &&
+              Button(h, {
                 label: "Stop",
-                onClick: send(Action.cases.Stop.make({ id: r.id })),
+                onClick: send(
+                  Action.cases.Stop.make({
+                    id: r.id,
+                    turn: r.entries.findLastIndex((e) => e.kind === "request"),
+                  }),
+                ),
                 icon: "Square",
                 className: "stop",
-              })
-            : waiting
-              ? h.small.class("note-hint").children("Optional")
-              : Button(h, {
-                  label: github
-                    ? "Review cloud run"
-                    : env
-                      ? "Review remote run"
-                      : "Send request",
-                  onClick: Msg.Submit(),
-                  icon: cloud ? "ArrowUpRight" : "ArrowUp",
-                  variant: cloud ? "primary" : "icon",
-                  className: cloud ? "" : "send",
-                  disabled: blocked || !m.online || m.busy || !m.draft.trim(),
-                }),
+              }),
+            !(running && !queueing) &&
+              (note
+                ? h.small.class("note-hint").children("Optional")
+                : Button(h, {
+                    label: goalCommand(m.draft)
+                      ? goalCommand(m.draft)?.kind === "set"
+                        ? "Review goal"
+                        : "Goal command"
+                      : !m.attachments.length && contextCommand(m.draft)
+                        ? "Show conversation context"
+                        : !m.attachments.length && compactCommand(m.draft)
+                          ? "Review compaction"
+                          : interactive &&
+                              clearCommand(m.draft) &&
+                              !m.attachments.length
+                            ? queueing
+                              ? "Queue new session"
+                              : "Start new session"
+                            : usageCommand(m.draft)
+                              ? "Show usage limits"
+                              : sideCommand(r, m.draft) !== undefined
+                                ? "Ask in side chat"
+                                : queueing
+                                  ? steering
+                                    ? "Steer"
+                                    : "Queue follow-up"
+                                  : github
+                                    ? "Review cloud run"
+                                    : env
+                                      ? "Review remote run"
+                                      : "Send request",
+                    onClick: submit,
+                    icon: queueing
+                      ? steering
+                        ? "ArrowUpRight"
+                        : "ListOrdered"
+                      : cloud
+                        ? "ArrowUpRight"
+                        : "ArrowUp",
+                    variant: cloud ? "primary" : "icon",
+                    className: cloud ? "" : "send",
+                    disabled:
+                      !!pending ||
+                      !!other ||
+                      blocked ||
+                      !m.online ||
+                      m.busy ||
+                      uploading(m) ||
+                      (m.attachments.length ? !attachable : !m.draft.trim()),
+                  })),
+          ),
         ),
-      ),
       h.div.class("under").children(
         Button(h, {
-          label: github ? (p.actionsRepo ?? p.name) : (r?.branch ?? p.branch),
+          label: p.folder
+            ? r
+              ? "Workspace folder"
+              : "Local folder"
+            : github
+              ? (p.actionsRepo ?? p.name)
+              : (r?.branch ?? p.branch),
           onClick: set("modal", "Workspace"),
-          icon: "GitBranch",
+          icon: p.folder ? "Folder" : "GitBranch",
           variant: "plain",
         }),
         h.span
@@ -207,7 +495,7 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
               ? "GitHub Actions"
               : (r?.remote?.name ??
                   env?.name ??
-                  (r ? "Local worktree" : "Local")),
+                  (r && !r.inPlace ? "Local worktree" : "Local")),
           ),
       ),
     ),

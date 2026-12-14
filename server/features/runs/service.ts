@@ -1,14 +1,51 @@
+import { pauseGoal, changeGoal, checkObjective } from "./goals.ts";
+import {
+  canRestartSession,
+  clearCommand,
+  sessionCommand,
+} from "../../../shared/sessions.ts";
+import { rewinds } from "./rewind.ts";
+import { projectActions } from "./projectActions.ts";
+import { defaultPermission } from "../../../shared/permissions.ts";
+import { sideChats } from "./sideChats.ts";
+import { occupant, sameWorkspace } from "../../../shared/forks.ts";
+import { branchThread, mergeBack } from "./forks.ts";
+import { relocation } from "./relocation.ts";
+import { markVisit } from "../../domain/attention.ts";
+import { joinGroup } from "../../domain/groups.ts";
+import { settingsIssue, awake } from "../../../shared/triage.ts";
+import { sidebarService, isSidebar } from "./sidebar.ts";
+import { settlement, timers } from "./settlement.ts";
+import { forget, watchService } from "./watch.ts";
+import { linkPull } from "./linkedPulls.ts";
+import { pullThread } from "./pullThread.ts";
+import { capture } from "./checkpoints.ts";
+import { checkChoice, effortFields } from "../../../shared/models.ts";
+import { changeModels, startModels } from "./models.ts";
+import { promptSummary } from "../../../shared/context.ts";
+import { referencedRuns } from "./context.ts";
+import { publish } from "./publication.ts";
 import type { Scope } from "effect";
 import {
   Action,
+  scratchId,
   type Run,
   promptExample,
   permitted,
 } from "../../../shared/contracts.ts";
-import { append, entry, execution } from "./execution.ts";
+import { execution } from "./execution.ts";
+import { append, entry } from "./events.ts";
+import {
+  changeQueue,
+  newSession,
+  followUp,
+  pauseQueue,
+  requestEntry,
+  requestText,
+} from "./queue.ts";
 import { checked } from "../../domain/cards.ts";
 import { chatFactory } from "../../domain/chatFactory.ts";
-import type { Store, ProjectFiles, Execution } from "../../ports.ts";
+import type { Store, ProjectFiles, Execution, GitHubApi } from "../../ports.ts";
 import type { cloudRunner } from "../cloud/service.ts";
 import type { remoteRunner } from "../runner/service.ts";
 
@@ -36,13 +73,30 @@ export function runService(
   workers: Execution,
   cloud: ReturnType<typeof cloudRunner>,
   remote: ReturnType<typeof remoteRunner>,
+  github: GitHubApi,
 ) {
-  const { launch, interrupt } = execution(store, scope, workers);
+  const publishing = new Set<string>();
+
+  const rewind = rewinds(store, files, workers, publishing);
+  const actions = projectActions(store, publishing);
+
+  const { launch, interrupt, streams, steering, questions, permissions } =
+    execution(store, scope, workers, publishing, remote.channels);
+
+  const sidebar = sidebarService(store, Date.now, interrupt);
+  const side = sideChats(store, files, workers, launch);
+  const relocate = relocation(store, files, workers, publishing);
+  const watches = watchService(store, github, launch, publishing);
 
   const { inspect, createGlobal, writeInstructions, editFactory, effective } =
     files;
 
-  function act(action: Action, hostedId?: string): string {
+  function act(
+    action: Action,
+    hosted?: { id: string; options: Run["paired"] },
+    comparison?: Run["comparison"],
+    base?: string,
+  ): string {
     const { projects, runs, providers } = store.state();
 
     function project(id: string) {
@@ -100,6 +154,100 @@ export function runService(
     }
 
     return Action.match(action, {
+      CheckRewind: () => {
+        throw Error("Review through the rewind handler.");
+      },
+      Rewind: () => {
+        throw Error("Confirm through the rewind handler.");
+      },
+      CheckFolder: relocate,
+      MoveThread: relocate,
+      MergeBack: (a) => mergeBack(store, a),
+      DiscardMerge: (a) => mergeBack(store, a),
+      SideChat: side,
+      DeleteSide: (a) => {
+        if (publishing.has(a.id))
+          throw Error("Wait for publication to finish.");
+
+        return side(a);
+      },
+      BranchThread: (a) => branchThread(store, workers, a),
+      MarkRead: ({ targets, read }) => {
+        const byId = new Map(runs.map((r) => [r.id, r]));
+        const changes = new Map<string, Run>();
+
+        for (const target of targets) {
+          const current = byId.get(target.id);
+          const next = current && markVisit(current, target, read);
+
+          if (next) changes.set(next.id, next);
+        }
+
+        store.saveAll(Array.from(changes.values()));
+
+        return "";
+      },
+      SetPermission: (action) => {
+        if (publishing.has(action.id))
+          throw Error("Wait for the workspace operation to finish.");
+
+        return permissions.change(action);
+      },
+      DecidePermission: permissions.decide,
+      ThreadSettings: ({ settings }) => {
+        if (settings.revision !== store.state().threadSettings.revision)
+          throw Error(
+            "Thread settings changed. Reopen settings and try again.",
+          );
+
+        if (
+          Object.keys(settings.permissions?.projects ?? {}).some(
+            (id) => !projects.some((p) => p.id === id),
+          )
+        )
+          throw Error("A project was removed. Reopen thread settings.");
+        const issue = settingsIssue(settings);
+
+        if (issue) throw Error(issue);
+        store.setThreadSettings({
+          ...settings,
+          revision: settings.revision + 1,
+        });
+
+        return "";
+      },
+      AutoSettle: ({ id, never }) => {
+        const run = store.get(id);
+        store.save({ ...run, triage: { ...(run.triage ?? awake), never } });
+
+        return id;
+      },
+      Snooze: (a) => sidebar(a).id,
+      Sidebar: (a) => sidebar(a).id,
+      UndoSidebar: (a) => sidebar(a).id,
+      Models: (action) => {
+        store.setModels(changeModels(store.state(), action));
+
+        return "";
+      },
+      WatchPull: () => {
+        throw Error("Use the asynchronous PR watch handler.");
+      },
+      PreparePull: () => {
+        throw Error("Use the pull request checkout handler.");
+      },
+      StartModels: () => {
+        throw Error("Use the multiple model handler.");
+      },
+      Publish: () => {
+        throw Error("Use the publication handler.");
+      },
+      Files: () => {
+        throw Error("Use the file handler.");
+      },
+      Git: () => {
+        throw Error("Use the Git handler.");
+      },
       ConnectRunner: useRemote,
       BindRunner: useRemote,
       DeleteRunner: useRemote,
@@ -124,9 +272,105 @@ export function runService(
         return run.id;
       },
 
+      DeleteScratch: ({ id, version, archive }) => {
+        const run = store.get(id);
+
+        if (
+          run.sideChat ||
+          run.project !== scratchId ||
+          !run.folder ||
+          !run.archived ||
+          version !== run.updated ||
+          archive !== (run.sidebarVersion ?? "") ||
+          run.status === "running" ||
+          run.status === "waiting" ||
+          publishing.has(id)
+        )
+          throw Error(
+            "Reopen the archived scratch thread to review it before deleting.",
+          );
+        store.deleteScratch(id);
+
+        return id;
+      },
+      Promote: ({ id }) => {
+        const run = store.get(id);
+
+        if (
+          run.sideChat ||
+          run.project !== scratchId ||
+          !run.folder ||
+          run.archived ||
+          run.status === "running" ||
+          run.status === "waiting" ||
+          publishing.has(id) ||
+          occupant(runs, run, publishing)
+        )
+          throw Error("Choose an idle scratch thread.");
+
+        if (projects.some((p) => p.path === run.cwd))
+          throw Error("This folder is already a project.");
+        const { project, base } = files.promote(run);
+        store.saveAll(
+          runs
+            .filter(
+              (peer) => peer.project === scratchId && sameWorkspace(peer, run),
+            )
+            .map((peer) => ({
+              ...peer,
+              project: project.id,
+              branch: project.branch,
+              base,
+              folder: !!project.folder,
+            })),
+          project,
+        );
+
+        return id;
+      },
+      InitializeGit: ({ project: id }) => {
+        const p = project(id);
+
+        if (!p.folder) throw Error("Choose a folder project.");
+        const local = runs.filter((r) => r.project === id && r.folder);
+
+        if (
+          local.some(
+            (r) =>
+              r.status === "running" ||
+              r.status === "waiting" ||
+              publishing.has(r.id),
+          )
+        )
+          throw Error("Finish active work in this folder first.");
+        const { project: next, base } = files.initializeGit(p);
+        store.saveAll(
+          local.map((r) => ({
+            ...r,
+            folder: false,
+            base,
+            branch: next.branch,
+          })),
+          next,
+        );
+
+        return id;
+      },
+      CreateProject: () => {
+        throw Error("Use the project creation handler.");
+      },
       Add: (action) => {
         if (!action.path.trim()) throw Error("Enter an absolute project path.");
-        const p = inspect(crypto.randomUUID(), files.resolvePath(action.path));
+        const dir = files.resolvePath(action.path);
+
+        const p = action.folder
+          ? files.plainProject(dir)
+          : inspect(crypto.randomUUID(), dir);
+
+        if (runs.some((r) => r.project === scratchId && r.cwd === p.path))
+          throw Error(
+            "Use Turn into project on this scratch thread to retain its history.",
+          );
         const existing = projects.find((old) => old.path === p.path);
 
         if (existing) return existing.id;
@@ -158,6 +402,9 @@ export function runService(
 
         const p = project(action.id);
 
+        if (p.folder)
+          throw Error("Initialize Git before editing a project factory.");
+
         try {
           editFactory(p.path, action);
         } finally {
@@ -169,6 +416,11 @@ export function runService(
 
       Refresh: (action) => {
         const p = project(action.id);
+
+        if (p.folder)
+          throw Error(
+            "Use Initialize Git to connect a repository in this folder.",
+          );
         store.put(inspect(p.id, p.path, p.example));
 
         return p.id;
@@ -178,6 +430,7 @@ export function runService(
         const p = project(action.id);
 
         if (
+          runs.some((r) => r.project === p.id && publishing.has(r.id)) ||
           p.example ||
           runs.some(
             (r) =>
@@ -190,23 +443,129 @@ export function runService(
         return "";
       },
 
-      Start: (action) => {
-        const prompt = action.prompt.trim();
-
-        if (!prompt || prompt.length > 16000)
-          throw Error("Enter a request up to 16,000 characters.");
+      ReplyQuestion: () => {
+        throw Error("Use the asynchronous question handler.");
+      },
+      Steer: () => {
+        throw Error("Use the asynchronous steering handler.");
+      },
+      RestartSession: ({ id, entries }) => {
+        const run = store.get(id);
 
         if (
-          action.model &&
-          !/^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,99}$/.test(action.model)
+          run.remote ||
+          !canRestartSession(run) ||
+          run.entries.length !== entries ||
+          publishing.has(id)
         )
-          throw Error("Invalid model name.");
+          throw Error(
+            "The agent session changed. Check the current conversation before restarting.",
+          );
+        store.save(
+          append(
+            run,
+            entry(
+              "",
+              "log",
+              "Agent session reset. The next request will use saved conversation history.",
+            ),
+            { nativeSession: null },
+          ),
+        );
+
+        return id;
+      },
+      Goal: (action) => {
+        steering.checkIdle(action.id);
+
+        if (publishing.has(action.id))
+          throw Error("Wait for the workspace operation to finish.");
+        const current = store.get(action.id);
+
+        const {
+          next,
+          start,
+          interrupt: stop,
+        } = changeGoal(current, action, providers, (run) =>
+          pauseQueue(
+            capture(streams.interrupted(run), workers.snapshot, "after"),
+          ),
+        );
+
+        if (stop) interrupt(action.id);
+
+        if (start) return launch(next);
+        store.save(next);
+
+        return action.id;
+      },
+      Queue: (action) => {
+        steering.checkIdle(action.id);
+
+        if (publishing.has(action.id))
+          throw Error("Wait for publication to finish.");
+
+        if ("prompt" in action.change)
+          referencedRuns(
+            runs,
+            action.id,
+            action.change.prompt,
+            action.change.threadAccess,
+          );
+
+        if ("attachments" in action.change && action.change.attachments)
+          files.verifyUploads(action.change.attachments);
+
+        const { next, start } = changeQueue(
+          store.get(action.id),
+          action,
+          providers,
+        );
+
+        if (start?.status === "running") return launch(start);
+        store.save(start ?? next);
+
+        return action.id;
+      },
+
+      Start: (action) => {
+        if (action.threadAccess?.length) {
+          if (hosted || action.design || action.provider === "example")
+            throw Error("Choose a local agent to reference a thread.");
+          referencedRuns(runs, action.from, action.prompt, action.threadAccess);
+        }
+
+        if (action.attachments?.length) {
+          if ((hosted && !hosted.options) || action.provider === "example")
+            throw Error("Choose a local agent for file attachments.");
+          files.verifyUploads(action.attachments);
+        }
+
+        const prompt = requestText(action.prompt, action.attachments);
+        checkChoice(action);
+        const objective = checkObjective(prompt, action.provider);
+
+        if (objective && (action.design || (!action.from && !action.direct)))
+          throw Error("Use a direct agent for goals.");
 
         if (action.from) {
+          if (publishing.has(action.from))
+            throw Error("Wait for publication to finish.");
           const prev = store.get(action.from);
 
+          if (action.sideParent && action.sideParent !== prev.sideChat?.parent)
+            throw Error("Check the parent of this side chat.");
+
+          if (prev.sideChat && store.get(prev.sideChat.parent).archived)
+            throw Error("Restore the parent before sending a side message.");
+
+          if ((action.mergeToken ?? "") !== (prev.pendingMerge?.token ?? ""))
+            throw Error("Fork context changed. Review the message again.");
+
           if (
+            (prev.workspaceVersion ?? "") !== (action.workspaceVersion ?? "") ||
             prev.project !== action.project ||
+            prev.archived ||
             prev.cloud ||
             prev.remote ||
             prev.provider === "example" ||
@@ -214,21 +573,67 @@ export function runService(
           )
             throw Error("This run cannot receive a follow-up.");
 
-          return launch(
-            append(prev, entry("", "request", prompt), {
-              status: "running",
-              archived: false,
-              stage: "",
-            }),
-          );
+          if (
+            action.permission &&
+            action.permission !== (prev.permission ?? "standard")
+          )
+            throw Error(
+              "Thread permissions changed. Review them before continuing.",
+            );
+
+          if (
+            clearCommand(action.prompt) &&
+            !action.attachments?.length &&
+            !hosted
+          ) {
+            store.save(newSession(prev));
+
+            return prev.id;
+          }
+
+          const queue = prev.queue;
+
+          const ready =
+            queue?.paused && queue.items.length
+              ? {
+                  ...prev,
+                  queue: {
+                    ...queue,
+                    paused: false,
+                    revision: queue.revision + 1,
+                  },
+                }
+              : prev;
+
+          return launch(followUp(ready, action, providers));
         }
 
-        const old = project(action.project),
-          local = inspect(old.id, old.path, old.example),
-          { project: current, instructions } = effective(
-            local,
-            store.currentDefaults(),
-          ),
+        if (sessionCommand(prompt) && !action.attachments?.length)
+          throw Error("Use session commands in an existing conversation.");
+
+        const scratch = action.project === scratchId;
+        const defaults = store.currentDefaults();
+        const old = scratch ? files.scratch(defaults) : project(action.project);
+
+        if (
+          old.folder &&
+          (hosted || !action.direct || action.design || comparison || base)
+        )
+          throw Error(
+            "Folders without Git require a single local direct agent.",
+          );
+
+        const local = old.folder
+            ? { ...old, revision: "folder", problem: "" }
+            : inspect(old.id, old.path, old.example),
+          { project: current, instructions } = scratch
+            ? {
+                project: old,
+                instructions: defaults.enabled
+                  ? "Global CLAUDE.md\n" + defaults.text.trim()
+                  : "",
+              }
+            : effective(local, defaults),
           offline = action.provider === "example",
           p = offline ? local : current;
 
@@ -237,7 +642,8 @@ export function runService(
           (p.problem && !(action.direct && p.factoryProblem === p.problem)) ||
           p.branch !== old.branch
         ) {
-          store.put(local);
+          if (!scratch) store.put(local);
+          else store.reloadDefaults();
           throw Error(
             p.problem ||
               "Project changed. Review the refreshed settings before launching.",
@@ -256,7 +662,7 @@ export function runService(
         if (
           !action.direct &&
           !action.design &&
-          !hostedId &&
+          !hosted &&
           !permitted(p.factory, "local")
         )
           throw Error(
@@ -294,14 +700,35 @@ export function runService(
               throw Error("Missing CLI for " + name);
         }
 
-        const id = hostedId ?? crypto.randomUUID(),
+        const id = hosted?.id ?? crypto.randomUUID(),
           now = Date.now();
 
-        const workspace = files.checkout(p, id);
+        const join = joinGroup(runs, action.draftGroup, now);
+
+        const workspace = p.folder
+          ? {
+              cwd: files.openFolder(p, id, promptSummary(prompt)),
+              base: "",
+              branch: "",
+              folder: true,
+              inPlace: true,
+            }
+          : files.checkout(p, id, base);
+
+        const paired = hosted?.options ? { paired: hosted.options } : {};
 
         const run: Run = {
           id,
           ...workspace,
+          permission: hosted
+            ? hosted.options?.permissions
+              ? (action.permission ?? "standard")
+              : "standard"
+            : action.design || offline
+              ? "standard"
+              : (action.permission ??
+                defaultPermission(store.state().threadSettings, p.id)),
+          ...paired,
           project: p.id,
           inherited:
             action.design || action.direct ? false : (p.inherited ?? false),
@@ -309,13 +736,16 @@ export function runService(
           instructionSource: p.instructionSource ?? "",
           provider: action.provider,
           model: action.model,
+          ...effortFields(action.effort),
           title:
             action.provider === "example"
               ? "Fix duplicate todos"
-              : prompt.split("\n")[0].slice(0, 64),
+              : promptSummary(prompt.trim().split("\n")[0]).slice(0, 64),
           stage: "",
           factory,
-          entries: [entry("", "request", prompt)],
+          entries: [
+            requestEntry(prompt, action.attachments, action.threadAccess),
+          ],
           created: now,
           updated: now,
           status: "running",
@@ -323,7 +753,24 @@ export function runService(
           archived: false,
         };
 
-        return launch(action.design ? { ...run, design: action.design } : run);
+        const setup =
+          hosted ||
+          p.folder ||
+          action.design ||
+          !store
+            .state()
+            .scripts?.[p.id]?.items.some((s) => s.runOnWorktreeCreate)
+            ? undefined
+            : actions.setup;
+
+        if (comparison)
+          return launch(join({ ...run, comparison }), false, setup);
+
+        return launch(
+          join(action.design ? { ...run, design: action.design } : run),
+          false,
+          setup,
+        );
       },
 
       Answer: (action) => {
@@ -346,7 +793,7 @@ export function runService(
         );
 
         if (action.approve) return launch(next, true);
-        store.save(next);
+        store.save(forget(pauseQueue(next)));
 
         return next.id;
       },
@@ -358,12 +805,29 @@ export function runService(
 
         if (run.cloud) throw Error("Cancel the workflow on GitHub.");
 
+        if (
+          action.turn !== undefined &&
+          run.entries.findLastIndex((e) => e.kind === "request") !== action.turn
+        )
+          throw Error("A different turn is running.");
+
         if (!["running", "waiting"].includes(run.status))
           throw Error("This run has already stopped.");
         store.save(
-          append(run, entry(run.stage, "log", "Stopped by you."), {
-            status: "cancelled",
-          }),
+          append(
+            pauseQueue(
+              forget(
+                run.status === "running"
+                  ? capture(streams.interrupted(run), workers.snapshot, "after")
+                  : run,
+              ),
+            ),
+            entry(run.stage, "log", "Stopped by you."),
+            {
+              status: "cancelled",
+              goal: pauseGoal(run, true).goal ?? null,
+            },
+          ),
         );
         interrupt(action.id);
 
@@ -379,25 +843,25 @@ export function runService(
         return run.id;
       },
 
-      Archive: (action) => {
-        const run = store.get(action.id);
+      LinkPull: ({ id, pull, link }) => {
+        const next = linkPull(store.get(id), pull, link);
+        store.save(link ? next : forget(next, pull));
 
-        if (["running", "waiting"].includes(run.status))
-          throw Error("Stop the run before archiving.");
-        store.save({ ...run, archived: action.value });
-
-        return "";
+        return id;
       },
+      Organize: (a) => sidebar(a).id,
+      Archive: (a) => sidebar(a).id,
     });
   }
 
   function initialize() {
     for (const p of store.state().projects) {
-      if (!p.example) {
+      if (!p.example && !p.folder) {
         try {
           const latest = inspect(p.id, p.path);
 
           if (
+            latest.githubRepo !== p.githubRepo ||
             latest.actionsRepo !== p.actionsRepo ||
             latest.revision !== (p.factoryRevision ?? p.revision) ||
             latest.factoryProblem !== p.factoryProblem
@@ -415,7 +879,7 @@ export function runService(
       else if (run.status === "running")
         store.save(
           append(
-            run,
+            pauseQueue(pauseGoal(capture(run, workers.snapshot, "after"))),
             entry(
               run.stage,
               "error",
@@ -424,6 +888,8 @@ export function runService(
             { status: "interrupted" },
           ),
         );
+      else if (!run.remote && run.queue?.items.length && !run.queue.paused)
+        store.save(pauseQueue(run));
 
     if (!store.state().projects.length) {
       const p = inspect("example", files.example(), true);
@@ -441,7 +907,166 @@ export function runService(
     }
   }
 
-  async function handle(action: Action) {
+  async function handle(
+    action: Action,
+    hasSession: (id: string) => boolean = () => false,
+  ) {
+    if (Action.isAnyOf(["CheckRewind", "Rewind"])(action))
+      return rewind(action, hasSession);
+
+    if (
+      Action.guards.Start(action) &&
+      action.from &&
+      store.get(action.from).remote
+    )
+      return remote.handle(action);
+
+    if (
+      Action.isAnyOf([
+        "Steer",
+        "Goal",
+        "RestartSession",
+        "Queue",
+        "ReplyQuestion",
+        "DecidePermission",
+        "SetPermission",
+      ])(action) &&
+      store.get(action.id).remote
+    )
+      return remote.handle(action);
+
+    if (Action.guards.ReplyQuestion(action))
+      return questions.deliver(action, files.verifyUploads, (run) => {
+        if (publishing.has(run.id))
+          throw Error("Wait for publication to finish.");
+
+        return launch(run);
+      });
+
+    if (Action.guards.Steer(action))
+      return steering.deliver(action, files.verifyUploads);
+
+    if (isSidebar(action)) return sidebar(action);
+
+    if (Action.guards.WatchPull(action)) return watches.change(action);
+
+    if (Action.guards.PreparePull(action)) {
+      const result = await pullThread(store, files, github, action);
+      publishing.add(result.id);
+
+      try {
+        await actions.setup(store.get(result.id));
+      } catch (error) {
+        const current = store.get(result.id);
+        store.save(
+          append(
+            current,
+            entry(
+              "",
+              "error",
+              error instanceof Error ? error.message : "Project setup failed.",
+            ),
+            { status: "failed" },
+          ),
+        );
+      } finally {
+        publishing.delete(result.id);
+      }
+
+      return result;
+    }
+
+    if (Action.guards.StartModels(action))
+      return startModels(
+        action,
+        store.state().providers,
+        (request, comparison, base) =>
+          act(request, undefined, comparison, base),
+        (id) => store.get(id).base,
+      );
+
+    if (Action.guards.CreateProject(action)) {
+      const project = await files.createProject(action.name, action.source);
+      store.put(project);
+
+      return { id: project.id };
+    }
+
+    if (Action.guards.Publish(action)) {
+      if (store.get(action.id).folder)
+        throw Error("Initialize Git before publishing.");
+
+      if (occupant(store.state().runs, store.get(action.id), publishing))
+        throw Error(
+          "Another thread is using this folder. Wait for it to finish.",
+        );
+
+      if (publishing.has(action.id))
+        throw Error("Publication already in progress.");
+      publishing.add(action.id);
+
+      try {
+        const event = await publish(
+          store.get(action.id),
+          action,
+          files,
+          github,
+        );
+
+        const current = store.get(action.id);
+
+        const next =
+          event.pull && !event.pull.head && !current.archived
+            ? append(linkPull(current, event.pull, true), event)
+            : append(current, event);
+
+        store.save(
+          current.checkoutPull && event.pull?.head
+            ? {
+                ...next,
+                checkoutPull: {
+                  ...current.checkoutPull,
+                  head: event.pull.head,
+                },
+              }
+            : next,
+        );
+
+        return { id: action.id };
+      } finally {
+        publishing.delete(action.id);
+      }
+    }
+
+    if (Action.guards.Git(action) || Action.guards.Files(action)) {
+      const run = store.get(action.id);
+
+      if (run.missing || run.cloud || run.remote)
+        throw Error("Choose a local worktree.");
+
+      if (
+        "revision" in action.request &&
+        (publishing.has(action.id) ||
+          run.status === "running" ||
+          run.status === "waiting" ||
+          occupant(store.state().runs, run, publishing) ||
+          run.archived)
+      )
+        throw Error(
+          "Finish the run and restore the thread before editing files or changing Git state.",
+        );
+
+      if (Action.guards.Files(action))
+        return {
+          id: run.id,
+          files: files.worktreeFiles(run.cwd, action.request, run.folder),
+        };
+
+      if (run.folder) throw Error("Initialize Git before reviewing changes.");
+
+      return { id: run.id, git: files.review(run, action.request) };
+    }
+
     if (isCloudAction(action)) return cloud.handle(action);
 
     if (
@@ -453,7 +1078,29 @@ export function runService(
     return { id: act(action) };
   }
 
-  return { store, act, initialize, handle };
+  function triage(shellOpen: (id: string) => boolean) {
+    const busy = (id: string) => publishing.has(id) || shellOpen(id);
+
+    return {
+      tick: () => timers(store, busy),
+      checkPulls: settlement(store, github, busy),
+    };
+  }
+
+  return {
+    store,
+    streams,
+    steering,
+    permissions,
+    transfers: remote.transfers,
+    runnerSkills: remote.skills,
+    actions,
+    act,
+    initialize,
+    handle,
+    checkWatches: watches.tick,
+    triage,
+  };
 }
 
 export type RunService = ReturnType<typeof runService>;

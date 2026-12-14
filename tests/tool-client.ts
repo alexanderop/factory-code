@@ -45,10 +45,14 @@ try {
   await client.connect(new StdioClientTransport(config));
   const names = (await client.listTools()).tools.map((t) => t.name);
   assert.deepEqual(names.sort(), [
+    "ask_user",
     "factory_inspect",
     "factory_propose",
     "html_preview",
     "html_render",
+    "link_pull_request",
+    "unwatch_pull_request",
+    "watch_pull_request",
   ]);
 
   if (argv.includes("--design-test")) {

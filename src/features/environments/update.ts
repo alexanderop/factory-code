@@ -1,3 +1,4 @@
+import { initialContext } from "../context/state.ts";
 import { Workspace } from "../../app/definition.ts";
 import { projectOf, environmentOf, modeFor } from "../../app/model.ts";
 import {
@@ -21,8 +22,10 @@ export const environmentUpdates = {
 
     return {
       ...m,
+      context: initialContext,
       runner: id,
-      ...modeFor(m, factory, caps?.agents),
+      runnerPermission: "standard",
+      ...modeFor(m, factory, id === "local" ? undefined : (caps?.agents ?? [])),
       modal: "",
       error: "",
       cloudPlan: null,
@@ -31,6 +34,7 @@ export const environmentUpdates = {
   }),
   Workflow: Workspace.update("Workflow", ($, { value }) => ({
     ...$.model,
+    context: initialContext,
     ...modeFor(
       $.model,
       value === "factory",
@@ -54,6 +58,12 @@ export const environmentUpdates = {
     });
   }),
   Provider: Workspace.update("Provider", ($, { provider }) =>
-    $.evolve({ provider, model: "" }),
+    $.evolve({
+      context: initialContext,
+      provider,
+      model: "",
+      effort: "",
+      comparisons: [],
+    }),
   ),
 };

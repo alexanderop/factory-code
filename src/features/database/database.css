@@ -1,0 +1,151 @@
+.db-view {
+  container-type: inline-size;
+}
+.db-toolbar,
+.db-status,
+.db-pager,
+.db-steps,
+.db-exports {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.db-toolbar,
+.db-status,
+.db-pager,
+.db-exports {
+  flex-wrap: wrap;
+}
+.db-toolbar .input {
+  margin: 0;
+  min-width: 0;
+  height: 32px;
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.db-picker {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.db-toolbar input.input {
+  width: clamp(125px, 25cqw, 240px);
+}
+.db-toolbar .icon-only {
+  flex-shrink: 0;
+}
+.db-status {
+  gap: 4px 14px;
+  line-height: 1.55;
+}
+.db-status small:first-child {
+  color: var(--text);
+  font-weight: 550;
+}
+.db-steps {
+  font-variant-numeric: tabular-nums;
+  gap: 3px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.db-steps .icon-only {
+  width: 26px;
+  height: 26px;
+}
+.db-steps button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+.db-exports {
+  margin-left: auto;
+  gap: 6px;
+}
+.db-exports .plain {
+  font-size: 12px;
+}
+.db-grid th button {
+  white-space: nowrap;
+}
+.db-grid td.db-special {
+  font-style: italic;
+  color: var(--dim);
+}
+.db-grid tbody tr:nth-child(even):not(:hover) {
+  background: var(--card);
+}
+.db-grid[aria-busy="true"] {
+  opacity: 0.6;
+}
+.db-empty,
+.db-error {
+  text-align: center;
+  padding: 30px 12px;
+  color: var(--dim);
+}
+.db-error p {
+  margin-bottom: 16px;
+}
+@container (width < 490px) {
+  .db-toolbar input.input {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .db-exports {
+    margin-left: 0;
+  }
+  .db-toolbar,
+  .db-pager {
+    gap: 4px;
+  }
+  .db-grid :is(th, td) {
+    min-width: 6em;
+    max-width: 74cqw;
+    font-size: 12px;
+  }
+  .db-grid th button {
+    max-width: 74cqw;
+  }
+}
+
+.db-picker button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  max-width: 100%;
+  text-align: left;
+}
+.db-picker svg {
+  flex-shrink: 0;
+}
+.db-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  overflow: auto;
+  max-height: min(32dvh, 310px);
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 4px;
+  box-shadow: 0 6px 24px #0003;
+}
+.db-options button {
+  font-size: 13px;
+  width: 100%;
+  min-height: 32px;
+  padding: 7px 8px;
+  border-radius: 4px;
+}
+.db-options button:is(:hover, :focus) {
+  background: var(--hover);
+  outline-offset: -2px;
+}
+.db-options [aria-selected="true"] {
+  color: var(--blue);
+}

@@ -1,14 +1,18 @@
+import { openAsBlob } from "node:fs";
+import type { Uploads } from "./uploads.ts";
 import { Predicate, type Schema as S } from "effect";
 import type { Connection, RunnerClient } from "../ports.ts";
-import type { RunnerRequest } from "../../shared/runner.ts";
+import { RunnerRequest } from "../../shared/runner.ts";
 
 export function runnerClient(
   tokens: ReadonlyMap<string, string>,
+  storage?: Uploads,
 ): RunnerClient {
   return async (
     env: Connection,
     body: RunnerRequest,
     signal?: AbortSignal,
+    progress?: (bytes: number) => void,
   ): Promise<S.Json> => {
     const token = tokens.get(env.tokenKey);
 
@@ -33,18 +37,58 @@ export function runnerClient(
       )
     )
       throw Error("Use an HTTPS origin or an HTTP tunnel at 127.0.0.1.");
-    const timeout = AbortSignal.timeout(15000);
+    const upload = RunnerRequest.guards.Upload(body);
+    const timeout = AbortSignal.timeout(upload ? 30 * 60 * 1000 : 30000);
+    const headers = new Headers({ Authorization: "Bearer " + token });
+    let payload: BodyInit;
 
-    const response = await fetch(new URL("/v1/run", url), {
-      method: "POST",
-      redirect: "error",
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + token,
+    if (upload) {
+      if (!storage) throw Error("Upload storage unavailable.");
+      const [path] = storage.verify([body.file]);
+      const blob = await openAsBlob(path);
+
+      if (blob.size !== body.file.size) throw Error("File size changed.");
+
+      if (progress && blob.size) {
+        let bytes = 0;
+        headers.set("Content-Length", String(blob.size));
+        payload = blob.stream().pipeThrough(
+          new TransformStream({
+            transform(chunk, controller) {
+              controller.enqueue(chunk);
+              bytes += chunk.byteLength;
+              progress(bytes);
+            },
+          }),
+        );
+      } else payload = blob;
+      headers.set("Content-Type", "application/octet-stream");
+      headers.set(
+        "X-Factory-Transfer",
+        Buffer.from(
+          JSON.stringify({
+            id: body.id,
+            project: body.project,
+            name: body.file.name,
+          }),
+        ).toString("base64url"),
+      );
+    } else {
+      headers.set("Content-Type", "application/json");
+      payload = JSON.stringify(body);
+    }
+
+    const response = await fetch(
+      new URL(upload ? "/v1/upload" : "/v1/run", url),
+      {
+        method: "POST",
+        redirect: "error",
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        headers,
+        body: payload,
+        ...(upload ? { duplex: "half" } : undefined),
       },
-      body: JSON.stringify(body),
-    });
+    );
 
     const data: S.Json = await response.json();
 

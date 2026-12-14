@@ -1,8 +1,23 @@
+import { projectButton, projectRows } from "../features/actions/view.ts";
+import { transferPanel } from "../features/environments/view.ts";
+import { canAsk, children } from "../../shared/sideChats.ts";
+import { sidePanel } from "../features/sideChats/view.ts";
+import { visiblePanel } from "../features/sideChats/update.ts";
+import { scratchId } from "../../shared/contracts.ts";
+import { banners } from "../features/notifications/view.ts";
+import { undoNotice } from "../features/threads/groupView.ts";
+import { pullPanel, openPulls } from "../features/pulls/view.ts";
+import { browserPanel } from "../features/browser/view.ts";
+import { besideFiles } from "../features/viewer/state.ts";
+import { fileBrowser } from "../features/files/view.ts";
+import { terminalPanel } from "../features/terminal/view.ts";
 import { Button, Icon } from "../components/controls.ts";
 import { ProjectMark } from "../components/ThreadItem.ts";
 import { diffFiles } from "../features/threads/diff.ts";
+import { sidebarWidth, resizeHandle } from "../features/threads/width.ts";
 import { Sidebar } from "../features/threads/Sidebar.ts";
-import { Transcript, Changes } from "../features/threads/Transcript.ts";
+import { Changes } from "../features/git/view.ts";
+import { Transcript } from "../features/threads/Transcript.ts";
 import { NewThread } from "../features/threads/NewThread.ts";
 import { Composer } from "../features/threads/Composer.ts";
 import {
@@ -40,199 +55,336 @@ export function view(h: H, m: Model) {
     !!target.factory;
 
   const remote = !!r?.cloud || (!r && (m.runner !== "local" || usesDirect(m)));
-  const show = !remote && m.panel && !!f?.path && !full && !editing;
+
+  const browser = r && !r.cloud && !r.remote && m.preview.open;
+
+  const aside = visiblePanel(m);
+  const splitFiles = besideFiles(m);
+
+  const show =
+    !aside &&
+    !browser &&
+    m.section !== "Pull requests" &&
+    m.section !== "Files" &&
+    !remote &&
+    m.panel &&
+    !!f?.path &&
+    !full &&
+    !editing;
+
   const files = r ? diffFiles(r) : [];
   const count = files.length;
 
-  return h.div.class("shell", m.side && "with-side").children(
-    m.side && Sidebar(h, m),
-    h.main
-      .class("main")
-      .attr("inert", m.modal ? "" : undefined)
-      .children(
-        h.header.class("topbar").children(
-          !m.side &&
-            Button(h, {
-              label: "Show sidebar",
-              onClick: Msg.Toggle({ key: "side" }),
-              icon: "PanelLeft",
-              variant: "icon",
-            }),
-          h.button
-            .class("plain project-name")
-            .attr("aria-label", p.name)
-            .on("click", set("modal", "Workspace"))
-            .children(
-              ProjectMark(h, p.name),
-              h.span.class("truncate").children(p.name),
-            ),
-          h.span.class("slash").children("/"),
-          h.strong
-            .class("truncate")
-            .children(
-              editing
-                ? target.id === "global"
-                  ? "Global Factory Studio"
-                  : "Factory Studio"
-                : full
-                  ? "Blueprint"
-                  : m.section === "Changes"
-                    ? "Changes"
-                    : (r?.title ?? "New thread"),
-            ),
-          h.div.class("right").children(
-            m.section !== "Activity" &&
+  const width = sidebarWidth(m);
+
+  return h.div
+    .class(
+      "shell",
+      !!width && "with-side",
+      m.sidebarPreview !== null && "resizing",
+    )
+    .children(
+      h.div
+        .class("activity-speech")
+        .attrs({ "aria-live": "polite", "aria-atomic": "true" })
+        .children(m.announce),
+      !!width && Sidebar(h, m, width),
+      !m.narrow && resizeHandle(h, m, width),
+      h.main
+        .class("main")
+        .attr(
+          "data-local-thread",
+          r && !r.archived && !r.remote && !r.cloud ? r.id : undefined,
+        )
+        .attr("inert", m.modal ? "" : undefined)
+        .children(
+          h.header.class("topbar").children(
+            !width &&
               Button(h, {
-                label: "Activity",
-                onClick: set("section", "Activity"),
-                icon: "MessageSquare",
-                variant: "plain",
-                className: "back-link",
-              }),
-            editing &&
-              target.id === "global" &&
-              Button(h, {
-                label: "Global defaults",
-                onClick: set("modal", "Global defaults"),
-                icon: "Settings2",
-                variant: "plain",
-              }),
-            !editing &&
-              r &&
-              !r.cloud &&
-              Button(h, {
-                label: "Changes" + (count ? " (" + count + ")" : ""),
-                onClick: set("section", "Changes"),
-                icon: "FileDiff",
-                selected: m.section === "Changes",
+                label: "Show sidebar",
+                onClick: Msg.Toggle({ key: "side" }),
+                icon: "PanelLeft",
                 variant: "icon",
               }),
-            !editing &&
-              f?.path &&
-              Button(h, {
-                label: "Blueprint",
-                onClick: set("section", "Blueprint"),
-                icon: "Workflow",
-                selected: full,
-                variant: "icon",
-              }),
-            (editing || f?.path) &&
-              Button(h, {
-                label: "Workers",
-                onClick: set("modal", "Workers"),
-                icon: "Users",
-                variant: "icon",
-              }),
-            !editing &&
-              Button(h, {
-                label: p.inherited
-                  ? "Edit global factory"
-                  : p.factory
-                    ? "Edit factory"
-                    : "Open project factory editor",
-                onClick: Msg.Edit(),
-                icon: "Pencil",
-                variant: "icon",
-              }),
-            !r?.remote &&
-              !r?.cloud &&
-              m.desktop &&
-              m.mac &&
-              Button(h, {
-                label: "Open Terminal",
-                onClick: Msg.Native({ id: r?.id ?? p.id, terminal: true }),
-                icon: "Terminal",
-                variant: "icon",
-              }),
-            r &&
-              !r.remote &&
-              !editing &&
-              Button(h, {
-                label: "Add HTML",
-                onClick: set("modal", "Add HTML"),
-                icon: "CodeXml",
-                variant: "icon",
-              }),
-            r &&
-              Button(h, {
-                label: "Thread options",
-                onClick: set("modal", "Thread options"),
-                icon: "MoreHorizontal",
-                variant: "icon",
-              }),
-            !editing &&
-              f?.path &&
-              Button(h, {
-                label: "Toggle factory panel",
-                onClick: Msg.Toggle({ key: "panel" }),
-                icon: "PanelRight",
-                selected: show,
-                variant: "icon",
-                disabled: !!full || editing || remote,
-              }),
-          ),
-        ),
-        h.div.class("body").children(
-          h.section.class("center").children(
-            !m.online &&
-              h.div
-                .class("error")
-                .children("Server disconnected. Reconnecting…"),
-            m.error &&
-              !m.modal &&
-              h.div.class("error apart").children(
-                m.error,
-                Button(h, {
-                  label: "Dismiss error",
-                  onClick: set("error", ""),
-                  icon: "X",
-                  variant: "icon",
-                }),
+            h.button
+              .class("plain project-name")
+              .attr(
+                "aria-label",
+                p.id === scratchId ? "Scratch workspace" : p.name,
+              )
+              .on("click", set("modal", "Workspace"))
+              .children(
+                ProjectMark(h, p.name),
+                h.span.class("truncate").children(p.name),
               ),
-            editing
-              ? studio(h, m, target)
-              : full
-                ? pipeline(h, m, f, r, true)
-                : m.section === "Changes" && r
-                  ? Changes(h, r, files)
-                  : r
-                    ? Transcript(h, m, r, files)
-                    : NewThread(h, m),
-            m.section === "Activity" && Composer(h, m, r),
-          ),
-          show &&
-            h.div.class("right-panel scroll").children(
-              h.div.class("side-card").children(
-                h.button
-                  .class("rail-row")
-                  .on("click", set("modal", "Workspace"))
-                  .children(
-                    Icon(h, "Monitor", 16),
-                    "Local workspace",
-                    Icon(h, "Folder", 15),
-                  ),
-                h.button
-                  .class("rail-row")
-                  .on("click", set("modal", "Workspace"))
-                  .children(
-                    Icon(h, "GitBranch", 15),
-                    h.span.class("truncate").children(r?.branch ?? p.branch),
-                    Icon(h, "ChevronDown", 14),
-                  ),
+            h.span.class("slash").children("/"),
+            h.strong
+              .class("truncate")
+              .children(
+                editing
+                  ? target.id === "global"
+                    ? "Global Factory Studio"
+                    : "Factory Studio"
+                  : full
+                    ? "Blueprint"
+                    : m.section === "Changes" ||
+                        m.section === "Files" ||
+                        m.section === "Pull requests"
+                      ? m.section
+                      : (r?.title ?? "New thread"),
+              ),
+            h.div
+              .key(p.id + "/" + m.thread)
+              .class("right")
+              .children(
+                m.section !== "Activity" &&
+                  Button(h, {
+                    label: "Activity",
+                    onClick: set("section", "Activity"),
+                    icon: "MessageSquare",
+                    variant: "plain",
+                    className: "back-link",
+                  }),
+                editing &&
+                  target.id === "global" &&
+                  Button(h, {
+                    label: "Global defaults",
+                    onClick: set("modal", "Global defaults"),
+                    icon: "Settings2",
+                    variant: "plain",
+                  }),
+                !editing &&
+                  r &&
+                  !r.missing &&
+                  !r.remote &&
+                  !r.cloud &&
+                  Button(h, {
+                    label: "Browse files",
+                    icon: "Files",
+                    variant: "icon",
+                    onClick: Msg.Shortcut({ command: "files" }),
+                    selected: m.section === "Files",
+                  }),
+                !editing &&
+                  r &&
+                  !r.cloud &&
+                  !r.missing &&
+                  !r.folder &&
+                  Button(h, {
+                    label: "Changes" + (count ? " (" + count + ")" : ""),
+                    onClick: set("section", "Changes"),
+                    icon: "FileDiff",
+                    selected: m.section === "Changes",
+                    variant: "icon",
+                  }),
+                !editing &&
+                  !p.folder &&
+                  !r?.missing &&
+                  !r?.remote &&
+                  !r?.cloud &&
+                  Button(h, {
+                    label: "Pull requests",
+                    icon: "GitPullRequest",
+                    variant: "icon",
+                    onClick: openPulls(),
+                    selected: m.section === "Pull requests",
+                    disabled: m.pulls.loading,
+                  }),
+                !editing &&
+                  f?.path &&
+                  Button(h, {
+                    label: "Blueprint",
+                    onClick: set("section", "Blueprint"),
+                    icon: "Workflow",
+                    selected: full,
+                    variant: "icon",
+                  }),
+                (editing || f?.path) &&
+                  Button(h, {
+                    label: "Workers",
+                    onClick: set("modal", "Workers"),
+                    icon: "Users",
+                    variant: "icon",
+                  }),
+                !editing &&
+                  !p.folder &&
+                  Button(h, {
+                    label: p.inherited
+                      ? "Edit global factory"
+                      : p.factory
+                        ? "Edit factory"
+                        : "Open project factory editor",
+                    onClick: Msg.Edit(),
+                    icon: "Pencil",
+                    variant: "icon",
+                  }),
                 r &&
+                  canAsk(r) &&
+                  Button(h, {
+                    label: "Side chats",
+                    variant: "icon",
+                    icon: "MessageSquare",
+                    selected: !!aside,
+                    onClick: children(m.data.runs, r.id).length
+                      ? set("modal", "Side chats")
+                      : Msg.NewSide({ quote: "" }),
+                    disabled: m.busy || !m.online,
+                  }),
+                !editing &&
+                  p.id !== scratchId &&
+                  !r?.remote &&
+                  !r?.cloud &&
+                  !r?.sideChat &&
+                  projectButton(h, m, p.id),
+                r &&
+                  !r.cloud &&
+                  !r.remote &&
+                  Button(h, {
+                    label: "Toggle browser",
+                    onClick: Msg.Shortcut({ command: "browser" }),
+                    icon: "Globe",
+                    selected: m.preview.open,
+                    variant: "icon",
+                  }),
+                r &&
+                  !r.cloud &&
+                  !r.missing &&
+                  !r.remote &&
+                  Button(h, {
+                    label: "Toggle terminal",
+                    onClick: Msg.Shortcut({ command: "terminal" }),
+                    icon: "Terminal",
+                    selected: m.shell,
+                    variant: "icon",
+                  }),
+                !r?.remote &&
+                  !r?.cloud &&
+                  m.desktop &&
+                  (!!r || p.id !== scratchId) &&
+                  m.mac &&
+                  Button(h, {
+                    label: "Open Terminal",
+                    onClick: Msg.Native({ id: r?.id ?? p.id, terminal: true }),
+                    icon: "ArrowUpRight",
+                    variant: "icon",
+                  }),
+                r &&
+                  !r.remote &&
+                  !editing &&
+                  Button(h, {
+                    label: "Add HTML",
+                    onClick: set("modal", "Add HTML"),
+                    icon: "CodeXml",
+                    variant: "icon",
+                  }),
+                r &&
+                  Button(h, {
+                    label: "Thread options",
+                    onClick: set("modal", "Thread options"),
+                    icon: "MoreHorizontal",
+                    variant: "icon",
+                  }),
+                !editing &&
+                  f?.path &&
+                  Button(h, {
+                    label: "Toggle factory panel",
+                    onClick: Msg.Toggle({ key: "panel" }),
+                    icon: "PanelRight",
+                    selected: show,
+                    variant: "icon",
+                    disabled: !!full || editing || remote,
+                  }),
+              ),
+          ),
+          h.div.class("body").children(
+            h.section.class("center").children(
+              !m.modal && transferPanel(h, m),
+              !m.online &&
+                h.div
+                  .class("error")
+                  .children("Server disconnected. Reconnecting…"),
+              m.error &&
+                !m.modal &&
+                h.div.class("error apart").children(
+                  m.error,
+                  Button(h, {
+                    label: "Dismiss error",
+                    onClick: set("error", ""),
+                    icon: "X",
+                    variant: "icon",
+                  }),
+                ),
+              editing
+                ? studio(h, m, target)
+                : m.section === "Pull requests"
+                  ? pullPanel(h, m)
+                  : full
+                    ? pipeline(h, m, f, r, true)
+                    : m.section === "Files" && r && !r.remote && !r.cloud
+                      ? h.div
+                          .key("files-" + r.id)
+                          .class("file-space", splitFiles && "split-files")
+                          .children(
+                            fileBrowser(h, m, r),
+                            splitFiles &&
+                              h.section
+                                .class("file-chat")
+                                .attr("aria-label", "Conversation beside files")
+                                .children(
+                                  Transcript(h, m, r, files),
+                                  Composer(h, m, r),
+                                ),
+                          )
+                      : m.section === "Changes" && r
+                        ? Changes(h, m, r, files)
+                        : r
+                          ? Transcript(h, m, r, files)
+                          : NewThread(h, m),
+              m.section === "Activity" && Composer(h, m, r),
+              r &&
+                !r.remote &&
+                !r.cloud &&
+                m.shell &&
+                terminalPanel(h, m, r.branch || p.name),
+            ),
+            aside && r && sidePanel(h, m, r, aside),
+            browser && browserPanel(h, m),
+            show &&
+              h.div.class("right-panel scroll").children(
+                h.div.class("side-card").children(
                   h.button
                     .class("rail-row")
-                    .on("click", set("section", "Changes"))
+                    .on("click", set("modal", "Workspace"))
                     .children(
-                      Icon(h, "FileDiff", 15),
-                      h.span("Changed files"),
-                      h.span(String(count)),
+                      Icon(h, "Monitor", 16),
+                      "Local workspace",
+                      Icon(h, "Folder", 15),
                     ),
+                  h.button
+                    .class("rail-row")
+                    .on("click", set("modal", "Workspace"))
+                    .children(
+                      Icon(h, "GitBranch", 15),
+                      h.span.class("truncate").children(r?.branch ?? p.branch),
+                      Icon(h, "ChevronDown", 14),
+                    ),
+                  r &&
+                    h.button
+                      .class("rail-row")
+                      .on("click", set("section", "Changes"))
+                      .children(
+                        Icon(h, "FileDiff", 15),
+                        h.span("Changed files"),
+                        h.span(String(count)),
+                      ),
+                  projectRows(h, m),
+                ),
+                pipeline(h, m, f, r),
               ),
-              pipeline(h, m, f, r),
-            ),
+          ),
         ),
-      ),
-    m.modal && dialog(h, m),
-  );
+      !m.modal && banners(h, m),
+      !m.modal && undoNotice(h, m),
+      m.modal && dialog(h, m),
+    );
 }

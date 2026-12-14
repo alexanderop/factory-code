@@ -4,6 +4,8 @@ A local coding workspace built with Electron, Effect 4, Effect UI, TypeScript, S
 
 Factory Code runs independently of T3 Code. It uses Git and SQLite locally and invokes Codex or Claude Code directly for live agent runs. The offline example works without either agent CLI.
 
+See the [T3 Code feature inventory](docs/t3-parity.md) for implemented workflows and remaining gaps.
+
 ## Run locally
 
 Use Node 24.12+ (tested with Node 26), Git and pnpm. Run `pnpm install --frozen-lockfile`, then choose one mode.
@@ -17,7 +19,7 @@ Use Node 24.12+ (tested with Node 26), Git and pnpm. Run `pnpm install --frozen-
 1. On first launch the app creates a small Git repository from [the example](example/factory/factory.yaml). Its built-in deterministic worker reproduces a duplicate insertion and edits a separate worktree. No external model is involved.
 2. Open **Changes** to see the patch. Select **Fix** on the graph to read the prompt, output and timing. **Blueprint** and **View YAML** show the definition for this run.
 3. Return to **Activity** and approve the gate to run the three Node tests. Rejecting the gate stops the run and preserves its files. Use **New thread → Run the offline example** to start over.
-4. Restart while waiting for approval to test recovery. **Inbox** filters the sidebar by pending gates. **Run history** includes archived threads. Use Cmd/Ctrl K to search commands and thread titles or Cmd/Ctrl F to search messages.
+4. Restart while waiting for approval to test recovery. **Approvals** filters the sidebar by pending gates. **Inbox** also shows unread results and interruptions. **Run history** includes archived threads. Use Cmd/Ctrl K to search commands and thread titles or Cmd/Ctrl F to search messages.
 
 ## Keyboard shortcuts
 
@@ -26,25 +28,497 @@ Use **Settings → Keyboard shortcuts** or Cmd/Ctrl + / to change a binding or r
 | Action | Default shortcut |
 | --- | --- |
 | Open the command palette | Cmd/Ctrl + K |
+| Open Usage | Cmd/Ctrl + U |
+| Choose agent permissions | Cmd/Ctrl + Shift + A |
+| Change theme | Cmd/Ctrl + Alt + A |
+| Cycle System, Light and Dark | Cmd/Ctrl + Alt + Shift + A |
+| Find messages and tool calls in this thread | Cmd/Ctrl + Shift + F |
+| Copy the open or primary PR URL, falling back to the thread link | Cmd/Ctrl + Shift + C |
+| Copy the PR number | Cmd/Ctrl + Shift + K |
 | New thread | Cmd/Ctrl + N |
-| Jump to one of the first nine visible threads | Cmd/Ctrl + 1 through 9 |
-| Previous or next visible thread | Cmd/Ctrl + Shift + [ or ] |
+| New thread without a project | Cmd/Ctrl + Alt + N |
+| Next unread thread | Cmd/Ctrl + Alt + U |
+| Start in the background or send and go to the next thread | Cmd/Ctrl + Enter in a new or idle local thread |
+| Switch between Queue and Steer for this message | Cmd/Ctrl + Enter in an active composer |
+| Send the oldest eligible queued message | Cmd/Ctrl + Shift + Enter |
+| Jump to one of the first nine visible drafts or threads | Cmd/Ctrl + 1 through 9 |
+| Undo a recent sidebar change outside text editors | Cmd/Ctrl + Z |
+| Snooze or wake the current thread | Cmd/Ctrl + Alt + S |
+| Previous or next visible draft or thread | Cmd/Ctrl + Shift + [ or ] |
 | Toggle sidebar or factory panel | Cmd/Ctrl + B or Cmd/Ctrl + Alt + B |
+| Browse workspace files | Cmd/Ctrl + Alt + P |
+| Save the focused file | Cmd/Ctrl + S |
+| Choose models | Cmd/Ctrl + Shift + M |
+| Pick reasoning effort | Cmd/Ctrl + Alt + Shift + E |
+| Increase or decrease reasoning effort | Cmd/Ctrl + Alt + Period or Comma |
+| Toggle the integrated terminal | Cmd/Ctrl + Backquote |
+| Split the focused terminal side by side or vertically | Cmd/Ctrl + D or Cmd/Ctrl + Shift + D |
+| Start a new terminal group or close the focused shell | Cmd/Ctrl + N or Cmd/Ctrl + W |
+| Focus the previous or next shell | Cmd + Shift + [ or ] on macOS, Ctrl + Alt + [ or ] elsewhere |
+| Toggle the thread browser | Cmd/Ctrl + Alt + R |
 | View changes | Cmd/Ctrl + D |
 | Open Studio | Cmd/Ctrl + Shift + E |
 | Design with agent | Cmd/Ctrl + Alt + E |
 | Expand the latest HTML preview or add the first one | Cmd/Ctrl + Shift + J |
 
-Use the arrow keys and Enter in the command palette. Switching threads keeps unsent messages and approval notes in memory until you close or reload the window.
+In the command palette and thread search, enter a project name, branch, PR URL, number, thread title or message text. Put an exact phrase in quotes. Use the arrow keys and Enter in the command palette.
+
+### Keep multiple drafts
+
+- Start typing a new thread, then press **Cmd/Ctrl + N** again to set it aside and write another request in the same project. **New blank draft** in the palette or the **+** beside Drafts also works inside a group.
+- Open a saved draft in the sidebar to return to its text, uploaded files and local model choices. The newest drafts appear first. A new draft joins the list when you leave it, so typing the first word keeps your numbered shortcuts in place. Project filters apply to drafts too.
+- To discard, click **×** on a row, right-click the row for options, or use the trash button in the composer. For five seconds, click **Undo** or press **Cmd/Ctrl + Z** outside a text editor. You can undo several discards together. Newer edits take precedence. Discard cancels pending uploads. Undo restores only completed uploads, subject to [file retention](#attach-local-files).
+- New-thread drafts are saved as plaintext in this browser profile for the current server address and workspace database. Tabs at that address share them. If you edit the same draft in two tabs, check the sidebar for a separate copy when edits conflict. To clear saved drafts, discard them or clear site data.
+- Follow-ups, approval notes and commit messages stay with their thread. The browser saves these to plaintext session storage on page unload for reloads in the same tab. Closing the tab can discard them. Storage restrictions or a full browser quota can prevent recovery.
+
+## Organize and continue a thread
+
+Open **Thread options** to pin a thread, assign it to a named group, settle it or reopen it. The sidebar separates pinned, active, working and settled threads. The filters and keyboard navigation follow the displayed order. A follow-up reopens a settled thread. Archived threads stay in Run history and the Archived filter. Restore one before sending a follow-up. The example and remote threads have their original follow-up restrictions.
+
+### Work without a repository
+
+Select **No project** on a new thread or press Cmd/Ctrl + Alt + N. This draft is separate from your project drafts. When you confirm the request, Factory Code creates a folder under `scratch/` in its data directory. The name includes the UTC date, a short phrase from the prompt and a random suffix. The data directory must be outside Git.
+
+Each scratch thread keeps its own folder across follow-ups and restarts. Open **Scratch workspace** to see its path. To reuse an existing non-Git folder instead, enter its path under **Add project** and select **Open plain folder**. Threads in a plain folder project share files. Factory Code allows one active thread per shared folder.
+
+- Scratch and plain folders support a local direct agent, attachments, follow-ups, the terminal, browser and file editor. They have no Git diffs, checkpoints, factory execution or multi-model worktrees. The file browser and mentions skip symbolic links, `.git` and `node_modules`, with a scan limit of 20,000 entries.
+- Choose **Thread options → Turn into project** to keep the conversation, links and files in place. If the folder already has a Git repository with a commit, Factory Code connects it. Otherwise it becomes a plain folder project.
+- **Initialize Git → Connect Git** creates a repository with an empty first commit on main. Your files stay unstaged. Existing threads continue editing the original folder. Commit the files you want to share before starting new worktree threads.
+- To remove scratch history, archive the thread, open it under **Archived**, then choose **Thread options → Delete scratch thread**. Deleting the conversation is permanent. The folder and its files stay on disk.
+
+### Ask a side question
+
+In a local thread, choose **Side chats** or enter `/side How does the parser handle a blank line?` in the composer. `/btw` works too. To start from an agent reply, select a passage and choose **Ask in side chat**. The passage becomes an editable quote. You can keep writing in the parent while you wait for an answer.
+
+- A new chat receives the conversation text through the latest completed reply or approval answer. Each send uses a separate CLI request. The parent and its side chats **share the current folder** and can work concurrently. File edits by either agent are visible to both and may appear in both turn diffs. Read-only design permissions carry over.
+- **Add to chat** appends a reference to the parent draft. Review and send the draft to let the agent read the side conversation’s own messages for that turn. Inherited history, tool output and attachments stay out of the reference.
+- **Open in main view** gives you the full thread tools. You can also middle-click or Cmd/Ctrl-click a chat, or set **Settings → Chat → Open side chats in main view**. Narrow screens open chats in the main view automatically.
+- Closing a chat with no sent messages discards it unless it has unsaved file edits. Reopen other chats from their parent. **Delete side chat** removes the conversation and leaves shared files in place. Moving the parent moves its chats. Archiving the parent stops active side work, clears queued side requests and archives the chats. Restoring the parent reopens only the chats archived with it. Stopped requests stay stopped.
+
+### Inspect, compact or reset a conversation
+
+Open **Conversation context** beside the prompt stash or send `/context` on its own. The panel shows the most recent model input, including cached input, and its share of the context window when the CLI reports both. Codex app-server and Claude streams can update it while a turn is running. Total usage across a turn can include many model calls and is tracked separately. Opening the panel makes no model request.
+
+Send `/compact` on its own, review the provider and choose **Compact now** or **Queue compaction**. This makes one billable summary request when there is new history. For a factory the foreman summarizes without running the blueprint. The provider receives a bounded selection of the current session’s messages and activity, using the same tool detail preference as ordinary turns. Compaction runs in a temporary directory without Factory Code’s workspace or browser tools. The real conversation and files stay in place.
+
+- Expand **Context compacted** to read the summary, compare formatted history sizes in bytes, and see how many items were omitted or shortened. Check important constraints before relying on a generated summary.
+- Later messages, including those sent to a different provider, use the summary and subsequent exchanges. Automatic history lookup starts there too. Existing forks retain their own history. Explicitly linking a different thread can still share older messages.
+- An empty or oversized result never replaces history. Failure or **Stop** pauses the rest of the queue. To remove an accepted summary in a local conversation, select **Edit from here** under its `/compact` request and choose **Revert and keep changes**. This also removes later messages.
+- Session commands work in local and updated paired threads. Refresh the thread after upgrading the runner. A command with attachments is treated as an ordinary prompt.
+
+Send `/clear` on its own in an existing conversation. A **New session** divider keeps earlier messages and turn diffs available for review. The next agent request starts without that history, including when you switch providers. Side chats opened after the divider inherit only the new conversation. The workspace, project instructions, linked PRs and usage remain. During a run the command waits its turn in the queue. It makes no model request.
+
+### Work toward a goal
+
+Start a direct Codex or Claude Code message with `/goal` and an outcome you can verify. For example, send `/goal fix the flaky parser tests and verify three consecutive passes`. Review the objective and permissions before starting. The agent can use tools and start additional turns without another prompt. Each turn can incur charges. Goal runs have no ten-minute cutoff. Keep **Stop** within reach.
+
+Open **Thread goal** above the composer or send `/goal` alone to see progress. Use `/goal clear` to remove it. Clearing an active goal stops its work and pauses the message queue. Clearing a paused goal leaves unrelated work running. A new goal can interrupt the current turn or wait in the queue. Queue it if you need to change model settings, include files or grant thread access.
+
+- **Codex** uses its native app-server goal loop, even when streaming is off. **Stop** and `/goal pause` pause the goal. Open `/goal resume` to confirm. If another turn is running, choose **Queue resume** to let that turn finish first. A queued resume is skipped if its goal has changed. Counts include completed turns and reported usage across attempts.
+- **Codex storage** includes a persistent provider thread on the machine running Codex. Resume reopens the same provider thread when the goal was the last request and the session is still available. After intervening work, permission changes or a missing session, Factory Code sends the saved objective and the usual bounded history to a new thread. Clearing a goal in Factory Code leaves prior provider records on disk.
+- **Claude Code** checks its own progress. The panel shows the most recent retry reason when available. **Stop** ends this turn and keeps the goal active for your next Claude message. **Loop ended** means the CLI stopped checking. Read its final reply to see whether it succeeded or found the objective impossible.
+
+Use a CLI with native goal support. Paired threads also require an updated runner. After a server interruption, check the workspace before resuming Codex or starting a new Claude goal. Starting a new session with `/clear` or reverting the conversation removes the goal.
+
+### Edit a sent message
+
+In an idle local thread choose **Edit from here** below a prompt. Stash any unfinished draft first. Both choices remove that turn and everything after it from this conversation. The prompt and attachments return to the composer for editing. Nothing runs until you send. If the composer is empty, **Recover prompt** brings back the original until the next request.
+
+- **Revert and keep changes** leaves all files alone.
+- **Revert files too** restores tracked and non-ignored files from the starting checkpoint. Check the affected paths first. This can remove new files and undo your own edits. Commits and the real Git index stay intact, so staged changes can appear alongside opposing unstaged changes.
+- File restore needs the original managed worktree, an available checkpoint, and exclusive use. Close terminals and project actions first. A shared thread, conflict, submodule, overlapping ignored path or hidden index entry disables file restore. Review again if files or staging change or the five-minute review expires.
+- Resolve pending merges, clear queued turns and stop active PR watches before rewinding. Separate conversations, external actions, usage totals and independent provider memory remain. A recovery record under `checkpoints/<thread>/before-rewind-*.json` identifies the pre-restore tree if recovery is interrupted.
+
+### Fork a conversation or reuse its worktree
+
+On a completed local agent reply, select **Fork**. The command palette also offers **Fork this thread** at the latest reply. Check the title and folder before creating the fork. Related thread links at the top of the conversation let you switch between branches.
+
+- A fork gets the messages through that reply, available turn checkpoints and the current PR links. Drafts, later replies, approval state, queues and PR watches stay with the source. A fork joins its source’s group or creates one with it.
+- Both threads see the files **as they are now**, including later edits. Forking leaves the Git branch and files in place. To start with no previous messages, choose **New thread in this worktree** in the workspace menu, thread options or command palette. Plain and scratch folders offer **New thread in this folder**. Promoting a shared scratch folder brings all threads using it into the project.
+- A related conversation initially waits for your first request. It uses a direct CLI agent, with the selected reply’s provider and model when recorded. Forking a read-only factory design preserves design mode. You can draft while another thread uses the folder. Agent turns, app file saves, Git mutations and publication wait until the other thread finishes or clears its approval. Shells and external editors can still change shared files.
+- After an agent replies in a fork, choose **Merge back** to include the fork’s new messages with the parent’s next request. The parent must be idle with an empty queue. **Review fork context** shows the text and lets you remove it. Only one fork can be pending. Sending the next request consumes it once. This operation leaves Git and files unchanged.
+- A fork only gets its own history. Merge back carries up to 32,000 bytes of new discussion, excluding attachments and tool logs.
+
+### Keep native sessions
+
+Enable **Settings → Providers → Models → Keep native sessions** to let direct chats reopen Codex and Claude Code conversations across requests and server restarts. Each local server uses its own setting. New paired threads on supported runners keep the choice shown in **Review remote run**. Codex uses app-server for saved sessions, including goals.
+
+- Expand **Provider session** below a reply to see whether the CLI started a session, resumed one, or recovered from a missing session. A resumed conversation receives the latest request without a second copy of the earlier messages.
+- To reload skills or tools without discarding history, select **Restart agent session** in the command palette or **Conversation context** while the thread is idle. Your draft stays in place. The next request starts a new provider session with portable history. The restart itself makes no model request.
+- Changing provider, permission mode or workspace, forking, reverting, `/compact` and `/clear` start separate histories. A stopped or failed ordinary request uses a portable handoff next time. Goal resumes can reuse the interrupted session.
+- If the provider explicitly reports the saved session is missing before work begins, Factory Code starts a new session with portable history. It does this once. After an ambiguous error, inspect the workspace before retrying.
+- Provider files stay on the agent machine and may include prompts, attachments, tool results and content retrieved from linked conversations. Permission to call Factory Code tools is scoped to the current invocation. Turning off the setting or clearing the conversation leaves prior provider files in place. The runner keeps its own session IDs.
+
+### Continue a conversation across providers
+
+Send another request in the same thread, even after switching providers or restarting the server. Portable history is the default for ordinary chats. Factory Code also uses it when starting a new provider session with earlier messages. Expand **History** below a reply to see how much reached the agent, whether any items were shortened and how the history was delivered.
+
+- The current prompt stays intact. Short discussions carry over in order. Longer ones prioritize the original request, recent requests and replies, unfinished replies marked as incomplete, and recent command and edit outcomes. Factory decisions and earlier stage reports can also carry over.
+- Compatible Codex app-server sessions receive previous turns as separate user and assistant messages. Codex exec, Claude Code and older clients receive attributed text. Current factory stage context travels with the latest request.
+- When history is shortened, the worker can use `read_thread` to retrieve omitted content from this conversation by item number or page. The server creates a private snapshot for that invocation and removes it when the invocation ends. Older attachment bodies, raw provider packets, commentary and previous grants to read other threads stay out of this history.
+- **Settings → Threads → Include tool details in follow-ups** allows future local agents to receive saved command text, up to 2,000 trailing characters of output per command, and edited paths, including when you switch providers. This is off by default. A runner owner can enable it independently with `FACTORY_CODE_RUNNER_HANDOFF_DETAILS=1`. Setting `FACTORY_CODE_TOOL_DETAILS=0` on the worker host suppresses these details even for earlier calls.
+
+Set `FACTORY_CODE_CONTEXT_HANDOFF_TOKEN_CAP` on the worker host to adjust the estimated history budget. It defaults to 16,000 tokens and is clamped between 1,024 and 64,000. Imported history has a separate 64,000-byte ceiling. Factory Code uses matching model limits from local discovery or recorded usage when available, with a 128,000-token fallback. It reserves room for work, estimates the prompt conservatively from its UTF-8 bytes, and allows 8,192 tokens per image and 4,096 per other attachment. The history estimate is separate from billed usage. If the current request alone exceeds a provider limit, shorten it or choose another model.
+
+### Move a conversation or recover a missing folder
+
+Use **Move to project** from **Thread options**, the thread’s context menu or the command palette. With project grouping enabled, drag a thread onto a project heading to preselect that destination. Review the path before confirming. You can move an idle, unarchived local agent thread, including a worktree thread returning to its own project root.
+
+- The conversation, draft and link stay with the thread. Files remain in the original folder. Review earlier Git turns while their source worktrees are available and the current workspace supports Git.
+- The next turn runs directly in the chosen folder with its instructions. A previous factory or design workflow switches to direct chat. The move closes built-in shells, stops PR watches and pauses queued messages. Review those messages before sending again, since a new message also resumes the queue.
+- If a turn fails because its folder is unavailable, restore the folder and use **Check again**. To relocate a project root, choose **Change project folder**. All threads using that root pick up the replacement. For a missing worktree, **Choose folder** only changes the selected thread. The desktop app offers a folder picker and the web app accepts a local path.
+- **Continue without project** creates an empty scratch folder. Use **Move to project** to attach the conversation again. No agent starts during a move or a recovery check.
+
+### Unread threads and notifications
+
+Open **Unread** to see completed or failed threads you haven’t visited and threads whose snooze timer expired. **Next unread** or Cmd/Ctrl + Alt + U jumps to the next one in the current project filter. Viewing a thread in a focused window clears its dot across tabs connected to this server. Pending approvals stay in **Inbox** until resolved. Use **Thread options**, the selection menu or a group menu to mark results read or unread.
+
+Notifications start off. Under **Settings → Notifications**, choose system notifications, sound or both for completions, failures and approval requests. Use **Test notification** to check delivery. Preferences stay in the current browser or desktop profile.
+
+- While Factory Code is open in the background, system notifications show the thread title. Click one to open that thread. Delivery depends on browser and operating system permissions.
+- While focused, you can get a clickable banner for other threads by enabling **In-app notifications**. Sound plays in either mode, subject to browser audio restrictions.
+- Snoozed successes and timer wakes stay quiet. A failure or approval wakes the thread and can alert you. A PR watch delays completion alerts by five seconds in case more work starts.
+
+### Arrange the sidebar
+
+Drag the right edge to resize the sidebar. Drag past the minimum to hide it, then click or drag the left edge of the window to bring it back. Double-click the divider to reset the width. With the divider focused, Left and Right resize, Shift takes larger steps, Enter toggles visibility, and Home and End collapse or expand. Escape cancels a drag. Width is saved on this device. Narrow screens use a fixed overlay.
+
+- Drag rows in **Pinned** or **Active** to put them in order. A line marks where the row will land. Drop on a group heading to join it, between members to choose a position, or outside the group to leave it. Drag a heading over another heading in the same section to change their order. Group order applies across sections.
+- During a drag, targets below the list let you pin, reactivate or settle even when a section is empty. Dropping out of **Snoozed** wakes a thread. Waking and reopening preserve group membership. A thread returning from **Working** goes above manually ordered Active rows.
+- Choose **Filter threads → Arrange threads** for inline arrows, or use **Move up** and **Move down** in a row or group menu. Order is shared by clients connected to the same server. Project folders disable manual ordering within Active.
+- Hover over a row to settle, reopen or wake it. Drag from that button to act on a range. Only highlighted rows change. Press Escape before releasing to cancel, or use **Undo** within five seconds.
+
+### Thread groups
+
+In **Settings → Threads**, use **Group active threads by project** to see a collapsible folder for each project. This keeps running threads in those folders. Switching back restores named groups and your previous **Working section** preference. Both switches save immediately on this device. When Working is enabled, pinned and grouped threads stay in place while other running threads and watched PRs appear under Working.
+
+Settled lists show ten entries at a time. **Show more** expands the list. The open thread stays visible even when it’s outside the current page. The count on a group heading and its action menu covers the entire group in that section, including hidden rows.
+
+Cmd/Ctrl-click rows to select several threads or Shift-click for a range. Right-click a selected row or choose **Organize selected** to group, move, pin, settle, snooze or archive the selection. The counts in the menu show how many threads qualify.
+
+- Click a group heading to collapse it. The selected thread remains visible. This browser remembers the setting separately for each section. Settled and Snoozed groups start collapsed.
+- Open the heading’s **…** menu or right-click it. **New thread in group** opens a separate draft for the selected project. The new thread joins the group on launch. Members keep their positions as work proceeds.
+- Pin, settle, reopen, snooze and wake apply to eligible members under that heading. Renaming or ungrouping applies to all unarchived members. **Unpin group** in Pinned includes snoozed members and members in other projects.
+- A thread joining a fully snoozed group inherits its latest wake time, except when waiting for approval. A name belonging only to settled threads creates a separate group.
+
+For five seconds, **Undo** or Cmd/Ctrl + Z outside an editor restores recent sidebar changes. Consecutive actions of the same kind on separate threads can be undone together. The server rejects conflicting changes for the whole batch. Undo leaves stopped PR watches off. Reloading the page or restarting the server clears the undo opportunity.
+
+### Snooze and automatic settlement
+
+**Snooze thread** keeps work running while hiding the thread behind the sidebar’s **Snoozed** count. Choose a preset, enter a duration, pick a date and time on your local clock, or choose **Indefinitely**. A message, gate, error or end of a running turn wakes it early. Select **Wake thread** to bring it back yourself. A timer wake starts a fresh inactivity interval.
+
+In **Settings → Threads**, edit the snooze presets and automatic settlement rules for this Factory Code server. The default is seven days of inactivity. Set the interval to zero to disable the timer. **Keep threads with a PR** exempts linked threads from that timer. Pinned threads, approvals, running turns, queued work, PR watches, publication and open terminal sessions prevent automatic settlement. Use **Never auto-settle** in Thread options to exempt a thread from both rules.
+
+While the server runs, it checks eligible local threads’ linked PRs via the signed-in GitHub CLI roughly every two minutes. When every link is finished, a closure or merge since the last user request or manual reopen can settle the thread, even during snooze. You can turn off settlement on merge. A failed read leaves the PR decision pending. These background checks use GitHub’s API quota. Automatic settlement keeps worktrees and files intact.
+
+For a new turn on an idle local agent thread, select a provider and optionally enter a model ID in the composer. Review the provider in the confirmation dialog. Switching providers sends recent conversation context and the same worktree to the next CLI invocation. Factory threads can return to worker-specific settings with **Factory defaults**.
+
+## Choose and compare models
+
+Under **Settings → Providers → Models**, enter the model ID your Codex or Claude Code CLI accepts and an optional display name. Choose a default for the current project or select **Remember last direct chat**. Factory Code saves the catalog and project settings in the server's SQLite database. Project defaults apply to new local direct chats. Existing drafts retain their choices and factory runs retain their worker routing unless you change it.
+
+The **Choose models** arrow next to the model field lists provider defaults, custom IDs, past local models and configured workers. You can also type a model ID in the field. The picker checks for an installed CLI. Each provider decides which IDs your account can run.
+
+- **Load CLI models** reads the installed Codex CLI’s bundled catalog and aliases listed in Claude Code’s help. **Refresh Codex catalog** allows Codex to refresh its list and may contact its provider. Neither action submits a prompt. Discovered options last until reload. Saved names take precedence if an ID appears in both lists.
+- Use **All**, **Codex** or **Claude Code** to filter. Cmd/Ctrl + Shift + Up or Down switches provider filters. From search, use Up and Down to move through models, Enter to choose one and Right on a selected row to adjust reasoning. Left from an empty search moves to the provider filters. Cmd/Ctrl + 1 through 9 picks the corresponding result in the picker or command palette.
+- Choose **Reasoning effort** beside the model field, or set it individually on each selected model in **Choose models**. **CLI default** sends no effort override. Higher levels may increase time and cost. The picker uses discovered Codex levels when available. Manually entered models and Claude aliases can have narrower limits than the CLI advertises. Changing providers or typing a new ID resets effort.
+- In **Settings → Providers → Models**, select a project model to set its reasoning default. Unsent drafts and queued turns keep their own model and reasoning choices. A fork from a recorded reply inherits those choices when available. The controls apply to local CLI choices. Remote runners and factory worker defaults keep their own routing.
+- In a new local Git thread, Shift-click another model or use its **+** button, then choose **Use 2 models** or the count shown. Choose a row normally to return to a single model. Search by model ID, display name or provider.
+- Review all selected targets before starting. Each receives the same request, attachments and thread access, can incur charges, and runs in an independent branch and worktree from the same commit. In factory mode each selected model overrides the workers for its own run.
+- Switch between related threads above the messages or from the sidebar. Comparison labels show the original model even if you switch providers later. Each run has its own output, changes and stop control. A later checkout failure leaves previously launched runs intact and keeps the remaining choices in the draft. A CLI failure after launch appears in its own thread.
+- Press **Cmd/Ctrl + Enter** in a new local draft to review and start in the background. After confirmation, type in the next draft in the same project and workspace mode. In an idle local thread this shortcut sends a follow-up and opens the next thread in sidebar order, or a new draft after the last thread.
+
+## Customize the workspace
+
+Open **Settings → Appearance** or search for **Change theme** in the command palette. Factory Code starts in Graphite dark. Select the light or dark half of a theme to change that mode’s palette. Choose **System** to switch between your two choices with the operating system. **Change appearance** cycles the modes. Terminal keyboard input stays with the shell.
+
+**Create theme** opens a preview and color controls. Select **Additional colors** to adjust the sidebar, text, status colors, terminal and YAML syntax. Use **Save and apply** to keep the theme. The pencil edits a saved palette. **Remove** asks for confirmation and returns affected modes to Graphite. **Restore defaults** resets active choices, fonts and motion while keeping custom themes.
+
+Use the download icon to export a JSON palette. To import, open **Create theme → Import JSON** and choose a file or paste JSON. Factory Code accepts its own palettes, T3 canvas and accent palettes, and VS Code themes with a solid editor background. A file can be up to 1 MB. Import reads supported hex colors and selected syntax scopes from the chosen mode. It ignores custom CSS, assets, extension includes and scripts. Use strict JSON without comments.
+
+Chat, code and terminal sizes can be set independently. Font choices use installed fonts. Panel opening animations default to zero and respect the system’s reduced motion setting. Preferences apply across tabs in the same browser profile and origin. They stay on this device. The thread browser has a separate light or dark setting for the website you’re previewing.
+
+## Track agent usage
+
+Open **Usage** from the bottom of the sidebar or the command palette. Press **T** for tokens, **C** for estimated cost or **L** for limits. Cmd/Ctrl + Shift + 1 through 4 select the last 24 hours, 7 days, 30 days or 90 days. Escape returns to the workspace.
+
+Filter by environment, project or original model. Select the token count beside a prompt to inspect that turn, including each factory worker that reported usage. Thread details cover the full saved conversation. The cache hit rate divides cached reads by all input tokens. Reasoning tokens already count toward output.
+
+**Model prices** lets you enter USD per million fresh input, cache read, cache write and output tokens. Your prices apply retroactively in this browser profile. Choose **Map to** to combine names and use the target model’s custom rates. Without custom rates, Factory Code uses the CLI’s estimate when available. An unpriced record contributes to tokens and stays out of the dollar total. A partial dollar amount shows **+ ?**. These estimates can differ from your subscription bill. A **CLI default** label groups runs whose actual model was unavailable.
+
+Send `/usage-limits` as the entire main message to open saved limits locally, even while a turn is running. Claude Code can report limit events. Check the timestamp before relying on a snapshot. Factory Code does not read login files, import other CLI sessions or poll a provider for fresh account quotas.
+
+Usage comes from new Codex and Claude Code invocations that return valid measurements. Interrupted calls may be missing. Counts stay with each saved run in SQLite, including archived runs. Deleting a conversation removes its measurements. Forks do not duplicate inherited usage. A paired runner needs to send these measurements for them to appear.
+
+## Choose agent permissions
+
+In a local thread or a new thread on an updated paired runner, open the shield beside the model picker or press **Cmd/Ctrl + Shift + A**. Choose a mode before sending the first request. You can change it later when the thread is idle and the queue is empty. **Settings → Threads → New local threads** sets a local default and an optional override for the selected project. Switching to a runner starts at **Factory default**. Check the mode in **Review remote run** before starting.
+
+| Mode | What happens |
+| --- | --- |
+| Factory default | Keeps the existing CLI configuration. Codex uses workspace write access. Claude accepts edits. Tool requests needing interactive approval are declined. |
+| Supervised | Codex starts in read-only mode with its untrusted command policy. Claude uses its normal approval rules. Providers can perform allowed read-only work without asking. |
+| Auto-accept edits | Allows workspace edits and lets the provider ask before other operations. |
+| Auto | Requests the provider’s automatic review. Your installed CLI, account and provider policy determine availability. |
+| Full access | Requests unsandboxed execution for Codex or bypass mode for Claude. **Only use this with trusted code.** Commands can affect files outside the project. |
+
+Choosing one of the four explicit modes starts an interactive [Codex app-server](https://developers.openai.com/codex/app-server/) or [Claude Code](https://code.claude.com/docs/en/permission-modes) connection for that worker. Factory Code checks the sandbox, approval policy and reviewer Codex reports before sending a turn. A mismatch stops the launch. Claude applies its own policy and can decline a mode.
+
+The local permission choice stays with a saved draft and then with the local thread, including queued turns and PR watch follow-ups. A side chat or fork inherits its parent's mode at creation. Separate comparison runs receive the chosen mode. Existing threads keep their previous setting when defaults change. Design runs retain their read-only rules. Paired threads remember the mode on the runner. GitHub Actions and offline examples use their own execution paths. Project actions, interactive terminals and factory gates are independent of agent permissions.
+
+### Review a tool request
+
+A waiting agent shows **Approval** in the sidebar. Open the thread to inspect the command, file changes or requested access. **Deny** refuses the operation. **Allow request** answers the displayed request. A Codex request for extra network or filesystem access lasts for the turn. **Allow for session**, when available, applies to the current Codex process. Each worker invocation starts a new process.
+
+The machine running the worker keeps pending decisions in memory. A page reload or restarting a paired desktop can recover requests while that worker is still waiting. Stop, provider cancellation, process exit or restarting the worker host closes them. Only the first answer to a live request is accepted. Activity records the decision and worker. Tool output and agent messages can also contain sensitive information.
+
+## Follow live replies
+
+Local Claude Code turns show incoming text automatically. For Codex in Factory default mode, enable **Settings → Providers → Models → Stream Codex replies**. This changes new local Codex calls across this server, including side chats and factory workers. New paired runner threads use the settings shown during confirmation. The default stays on `codex exec`. With native sessions disabled, ordinary requests stream through a fresh, ephemeral [Codex app-server](https://developers.openai.com/codex/app-server/) over standard input and output for each call. If your CLI lacks support, switch it off before sending another request. Codex can retry interrupted streams internally. Factory Code never resubmits a failed call through the other adapter.
+
+**Responding** shows a Markdown preview. Scroll up to pause automatic scrolling. Return to the bottom to follow new text. Reopening the thread restores the current preview while the server is running. **Zen** hides Codex commentary. Internal factory route selections stay out of the preview.
+
+Previews keep the latest 60,000 characters in server memory. A successful turn saves the provider’s completed reply once. If you choose **Stop** or the CLI fails during a reply, the thread keeps the partial text as **Incomplete reply**. A subsequent agent can receive that text as an incomplete, unverified reply. Interrupted commentary stays out of the handoff. A server crash can lose the current preview. Paired runner threads sample the current preview once per second while active. GitHub Actions uses its own refresh cycle.
+
+## Answer agent questions
+
+Local workers can ask a question in the main conversation or a side chat. Updated paired runners can ask questions in the main conversation. **Needs input** in the sidebar and the Inbox point to questions in main threads. Questions use your existing thread notification preferences. Choose one or more options as prompted, or enter a custom answer when available. You can paste, drop or pick files for a custom answer. All answers together share the 100-file message limit. Each question keeps its own draft in the tab across reloads. Choosing a single option sends just that option, even if you previously entered a custom answer.
+
+- **Waiting for your answer** means the worker is paused. **Send answers** replies to that worker. **Dismiss** returns an empty answer or declines the question. Stop, worker timeout and server restart close these requests.
+- **Agent can keep working** means you can answer later. **Steer with answers** sends your response to the same worker while it accepts messages. Once the thread is idle, **Start new turn with answers** launches a new turn with the thread’s current model and may incur charges. Open questions survive a server restart. Dismissing an open question sends nothing.
+
+Factory Code exposes the non-blocking `ask_user` tool to local CLI workers, including the default Codex mode. Codex may call this one Factory Code tool without an extra approval during the invocation. In Factory default mode, native [Codex user input](https://developers.openai.com/codex/app-server/) requires **Stream Codex replies** and native [Claude Code questions](https://code.claude.com/docs/en/agent-sdk/user-input) require **Steer Claude Code**. The four explicit local permission modes enable those interactive connections automatically. Keep secrets out of answers. Submitted answers become part of the saved conversation.
+
+## Inspect agent activity
+
+Expand a **tool calls** group to see the commands, edits and searches reported by an agent. Expand a call for its input, status, exit code and available output. The display updates when the CLI supplies a new snapshot. Some tools only report on completion. **Open file diff** filters the saved turn diff to the files named by the tool. A file can include other edits from the same turn. Choose **Show entire turn** to remove the filter.
+
+Use **Thread options → Find in thread** or Cmd/Ctrl + Shift + F. Find includes intermediate messages and tool details hidden by your current display settings. Each matching message or tool counts once. Press Enter or Shift + Enter to move between matches and Escape to close.
+
+Under **Settings → Chat**, choose what appears on this device.
+
+| Tool calls in chat | What you see |
+| --- | --- |
+| Show all | Expandable groups with each call and its status |
+| Hide successful | Running, failed, declined and interrupted calls |
+| Hide all | Progress messages and a Thinking indicator while the agent works |
+| Zen | Requests and replies without tool groups or intermediate progress messages |
+
+Approvals, failures that stop the turn and factory decisions stay visible. **Screen reader announcements** can include just turn status, intermediate messages too, or tool starts as well. The final reply stays in the conversation for manual reading. **Screen reader window title** adds the thread title and project to the window title, with a status prefix during work and approvals. Shared screens and time trackers may show this information.
+
+**Storage and privacy**. Hiding calls only changes the display. Local tool activity is saved in plaintext with the thread. The adapter selects fields from Codex and Claude Code events, skips reasoning blocks and raw tool payloads, and masks some common credential patterns. Commands, paths and output may still contain private information. Start the server with `FACTORY_CODE_TOOL_DETAILS=0` to omit tool inputs, paths and output on future calls. This preserves names, status, exit codes and agent messages. A paired runner omits tool input, output and file lists from saved tool activity sent to the desktop. Pending approvals can include raw commands, file paths and proposed edits even if saved tool details are disabled.
+
+Each CLI invocation records up to 80 calls. Tool inputs are limited to 1,600 characters. For supported commands and searches, live output retains up to 4,096 trailing characters per update, and finished output up to 12,000 per call, subject to shared limits per invocation. File reads, browser snapshots and arbitrary MCP responses are omitted. Follow-ups include outcomes and exit codes. [Conversation history settings](#continue-a-conversation-across-providers) control whether command details are shared as well. References to other threads exclude tool logs.
+
+## Compose and queue messages
+
+Local and updated paired runner prompts can contain up to 120,000 characters. Without a project default, direct chats start with the provider and model from the most recently updated local direct chat if that CLI is available. Model servers can have their own limits. Older runner and GitHub requests still have a 16,000-character limit.
+
+- During a local or paired agent run, choose **Queue follow-up** to schedule the next message. This is the default action for Enter. This authorizes another invocation with the provider and model shown in the composer. It can incur provider charges. The message waits for the current run to finish successfully, including all approval gates. At a gate, switch between **Decision note** and **Follow-up** to keep those drafts separate.
+- Select a queued message to edit it, use the arrows to reorder, or remove it with the cross. Alt/Option + Up at the start of the composer edits the latest queued message. Pause the queue before editing to hold the next turn. Editing alone does not stop dispatch.
+- The server stores queued messages in SQLite. They survive switching threads, closing the browser and restarting. Stopping, rejecting a gate, a failed run or a server restart pauses pending messages. Choose **Resume queue** to continue. Sending a new request in an idle thread runs it first and resumes pending work on success.
+- In an empty message field, Up and Down recall earlier requests. Editing a recalled prompt makes it a normal draft. Use **Cite reply** or highlight text in a reply and choose **Cite selection**. The optional comment and Markdown quote stay editable in the draft. The reply link above the draft jumps back to the source.
+- Cmd/Ctrl + S in the message field saves the draft to **Prompt stash**. Press it again in an empty field to restore a single saved prompt or search multiple prompts. The bookmark button opens the stash. This browser can store up to 100 plaintext prompts, subject to available local storage. Restoring a prompt leaves its saved copy intact.
+
+### Steer an active turn
+
+For Factory default mode on a local or paired thread, enable **Stream Codex replies** or **Steer Claude Code** in **Settings → Providers → Models** before starting a turn or creating the paired thread. Under **Settings → Chat → Follow-up behavior**, choose **Queue** or **Steer** as the default on this device. While an agent accepts input, both actions are available in the composer. Cmd/Ctrl + Enter chooses the other action for one message.
+
+- **Steer** delivers the message to the active worker. Codex uses [turn/steer](https://developers.openai.com/codex/app-server/). Claude Code uses [streaming input](https://code.claude.com/docs/en/cli-reference) and may finish its current work before reading the message. Both can make additional model calls and incur charges.
+- A message appears as **Sent during turn** after the CLI confirms receipt. Stop stays available while waiting. The agent can still fail after receiving the message. If delivery is uncertain, check the thread before retrying.
+- **Send now** on a queued message steers a compatible worker. When the thread is idle, this starts the selected turn and preserves a pause on any remaining items. If the CLI refuses or ends without confirming a queued message, Factory Code keeps it and pauses the queue. An unsent composer draft stays editable.
+- Use Cmd/Ctrl + Shift + Enter to send the first queued message while keeping your draft. Ctrl + Enter also works outside text fields, in an empty composer or on macOS while drafting. The terminal keeps its own keys. Rebind **Send first queued message now** in Keyboard shortcuts.
+- Changing provider, model or reasoning, sending a slash command, or granting new thread access requires a separate turn. Both providers accept files. Claude receives temporary copies of the files you steer in a separate directory for the current invocation. The directory is removed when that invocation ends. For an incompatible message or while waiting for a gate, **Move to front** changes queue priority without starting work.
+
+### Commands and provider skills
+
+Type `/` to see commands for this conversation. Select `/model` in a local draft to choose models, or `/stash` to open saved prompts. Selecting either from inside a message keeps the rest of the draft. Commands such as `/compact`, `/clear` and `/side` appear when the thread supports them. Selecting one inserts it for review.
+
+In a direct Codex or Claude Code conversation, type `$` followed by part of a name or description. Use the arrow keys to browse, Tab to insert or Escape to dismiss. For example, type `Check $rev`, choose `$review` and finish the request before sending. You can also use skills when editing a queued message. Turn off **Settings → Chat → Show skills in slash menu** to keep skills in the `$` menu only. The setting is per device.
+
+- Discovery runs on the chosen machine. The paired runner returns names, scope, descriptions and manual invocation flags. It doesn't send skill files or installation paths to the menu. A new Git draft uses committed definitions from HEAD. Existing threads use the current worktree. Reopen the menu to discover changes.
+- Codex uses the installed app server’s enabled skill list. The agent receives the native `$name` mention. Codex may expand a mention even inside code examples in a new prompt. Factory Code escapes dollar prefixes in replayed plain-text history and compaction input to prevent accidental repeat invocations.
+- Claude Code reads `skills/<name>/SKILL.md` and Markdown commands under the Claude configuration folder and the project’s `.claude` directory. Personal skills win name collisions. Enabled installed plugins with standard skill folders use `$plugin:name`. Factory Code sends the last recognized skill as a native Claude command with the text after it as arguments. Send manual-only skills one per message, as the last skill.
+- Use only skills you trust. New Git draft discovery stages up to 400 regular files of up to 256 KiB each and 8 MB total. Symlinked project definitions, custom plugin layouts and managed or synced Claude catalogs may be missing. The menu shows up to 400 provider skills.
+
+### Reference local context
+
+In a local message or queued edit, type `@` to find a file, project, thread or known model. Type `#` for linked and recent GitHub pull requests. Use the arrow keys to select, Enter or Tab to insert and Escape to dismiss. Click a chip to inspect it. The plain text editor shows the underlying text.
+
+- New Git threads list tracked files from HEAD. Existing threads use their own worktree, including untracked files that Git allows. Text previews support up to 256 KiB. Project mentions insert an absolute path. Model suggestions use the same local catalog as the model picker. These mentions leave the active workspace and model unchanged.
+- Drag a local thread from the sidebar, paste a thread link from this server or choose a thread by title. Check the names before you send, queue or save an edit. A typed or restored `@thread(id)` has the same effect. You can share up to ten other local threads per turn.
+- Each agent invocation in that turn gets the referenced IDs and titles. Its `read_thread` tool can retrieve the most recent 524,288 characters per thread in pages. The snapshot includes requests, replies and approval answers available when the invocation starts. It excludes logs and attachment contents. A provider can retain what it reads.
+- Pull request suggestions use `gh` with the current GitHub origin and the 50 most recently updated PRs. Filter locally by number or title. Inserting a PR adds the URL to the prompt.
+
+### Write Markdown
+
+The message field and queue editor show Markdown formatting as you type. Move the caret into emphasis, a link or inline code to see the original markers. Local agents receive the Markdown source, including leading indentation and trailing spaces. Approval notes use plain text.
+
+- **Enter** sends or queues a message. The queue editor inserts a line instead. **Shift + Enter** continues lists, tasks and quotes. Use it on an empty item to leave the list or quote.
+- **Tab** and **Shift + Tab** change the nesting of selected list items or quotes. Press **Escape** before **Tab** to move focus out of the main editor.
+- Type three backticks, optionally followed by a language, and press **Enter**. Inside the fence, **Enter** keeps indentation and **Tab** and **Shift + Tab** indent or outdent selected lines. Enter a closing fence or press **Enter** after two blank lines to leave the block.
+- Select text and type an asterisk, underscore, backtick, opening bracket or quote to surround the selection. Undo and redo stay separate for up to 12 recent nonempty drafts in this tab.
+- Turn off **Settings → Chat → Rich text composer** to use a plain text box. This preference persists in the current browser profile. Switching modes preserves the draft.
+
+### Read replies and preview Markdown
+
+Agent replies and side chats render Markdown. **Show source** reveals the original text. **Copy Markdown** keeps the formatting markers and TeX delimiters. **Find in thread** shows matching replies as source so you can also find text inside link destinations and code fences. Select a passage to cite it, or use **Cite reply** for the full source.
+
+- **Copy code** copies a block without the surrounding fence. Recognized languages use your theme’s syntax colors. **Copy TSV** and **Download CSV** export a table as plain cells. Exports prefix potential spreadsheet formulas with an apostrophe.
+- Enable **Settings → Appearance → Render math** on this device for `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and fenced `math` blocks. Invalid formulas stay readable as source. Code examples and sent requests stay literal.
+- Open a Markdown attachment to switch between preview and source. In **Browse files**, choose **Preview Markdown** to read the current draft. **Edit source** returns to the editor with undo history intact. Previewing a draft leaves the file on disk unchanged.
+- Local links in replies resolve from the checkout root. Links in workspace previews resolve from the file’s folder. The server checks that the target belongs to the workspace and can be opened as text, a PDF, a SQLite database or a supported archive. Web links open on click. Markdown displays raw HTML as text and shows image descriptions without fetching the images.
+
+### Inspect a file or attachment
+
+Open a text attachment in a draft, queue or sent request, or choose **Preview** in the file editor. The preview uses the current text, including unsaved edits. **Show source** switches to the original text within the viewer. **Edit source** returns to the workspace editor. Attachment previews are read-only.
+
+- **Code and JSON** use syntax colors for supported languages up to 32,000 characters. JSON indentation preserves duplicate keys, escapes and large numbers. **Wrap lines** keeps long lines within the panel. **Copy source** copies the original preview text, including rows hidden by filters or pagination. Download attachments over 256 KiB for the full file.
+- **CSV and TSV** use the first row as headings. Click a heading to sort, click again to reverse, or filter across all rows. Quoted cells may contain line breaks and separators. Files above 20,000 data rows, 100,000 cells or 512 columns fall back to source.
+- **SQLite** opens a read-only snapshot of a `.db`, `.sqlite` or `.sqlite3` file up to 64 MiB with up to 100 ordinary user tables. Pick a table by name and row count. The arrow keys move between options, Enter selects and Escape closes the list. Hover over a column heading for its type and key or generated status. Click to sort, reverse or clear the sort.
+- **Filter rows** searches the first 1,024 characters of each non-binary value in the displayed columns across all rows. Use the arrows to move through groups of 50 rows or columns. **Copy page as TSV** and **Export page as CSV** include the displayed columns and headers. Long text is clipped, blobs appear as sizes, and spreadsheet formulas get a leading apostrophe. Download the original for full values.
+- The SQLite viewer reads just the main file. If another app uses a write-ahead log, recent changes may be missing. For current data, open a standalone backup made by that app. **Reload database** rereads the workspace file or the stored attachment.
+- **Archive contents** lets you browse ZIP, JAR, TAR, TAR.GZ, TGZ and GZ files in **Browse files** or in an attachment. Search by path within the current folder and its descendants. Use Up and Down to move through entries, Right or Enter to open one, and Left or Backspace to go back. The viewer remembers your filter and page when you return from a file.
+- Open an archive entry to read UTF-8 text, search it with **Cmd/Ctrl + F** or view an image. **Save copy** downloads just that entry. ZIP passwords for AES and traditional encryption are entered locally for each encrypted file. The viewer never unpacks the archive into the workspace.
+- Archive previews support files up to 64 MiB with at most 2,048 entries. Individual entries must fit within 10 MiB to preview or save separately. The viewer skips symbolic links and unsafe paths. Gzip output is limited to 200 times the compressed size, with a 1 MiB minimum allowance and a 64 MiB ceiling.
+- **PDF** opens a read-only reader for local attachments and workspace files up to 64 MiB and 3,000 pages. Enter a page number, rotate the document, pinch to zoom or select **Fit width**. Reopening the same file restores its position during this session. Enter a password to unlock an encrypted PDF locally. Closing the reader clears access.
+- **Find in PDF** searches embedded text across pages, up to 12 million characters and 2,000 matches. **Escape** clears the search and returns focus to the document. Scanned images without a text layer have no searchable text.
+- **HTML** opens as a static page in a sandbox. Scripts, links, forms and external resources are disabled. The preview supports inline styles and embedded raster images. Use the thread browser for a running site.
+- **Cmd/Ctrl + F** in a preview focuses Find or the table filter. HTML switches to source for searching. **Enter** and **Shift + Enter** cycle through up to 2,000 matches. In the editor, focus the text and use **Cmd/Ctrl + F** for CodeMirror search.
+- A local link ending in `#L12-L16` opens the source and selects those lines. A suffix such as `:12:4` places the cursor at the specified line and column.
+
+### Attach local files
+
+Use the paperclip, paste a file or drop it on a local or paired agent composer. Drop files on an interactive agent thread in the sidebar to open it and attach them to its draft. If the thread is waiting for approval, the files go into a follow-up message. Files begin uploading to the desktop server immediately. Transfer to a paired runner starts only when you confirm a run, send a message or answer, or save a queued message. Wait for the upload to finish before sending, queuing or stashing a message. The cross cancels an upload or removes a file. You can also send a file without typing a prompt. In a local Electron conversation, **Mention folder** or dropping a directory inserts its absolute path as text. Check that path before sharing the prompt.
+
+- A paste of 32 KiB or more, or one that would exceed the message limit, becomes a text file. Use Cmd/Ctrl + Shift + V to paste inline.
+- Attach up to 100 files per request. Images can be up to 10 MiB each and 80 MiB combined. Factory Code tries to resize oversized browser-readable photos to JPEG. macOS converts HEIC photos to JPEG. Other local files can be up to 2 GiB each. Provider limits may be lower.
+- Select a file in a draft, queue editor or sent message to preview an image, PDF, archive, SQLite database, playable audio or video, or the first 256 KiB of a text file. The download button saves the stored file, including any image conversion.
+- The server keeps files under `uploads/` in its data directory, outside the Git worktree. Drafts, stash entries, queued turns and messages store references. Queued and sent files stay available while referenced. Unreferenced files, including those held only by drafts or the stash, are eligible for cleanup after 24 hours. Reattach unfinished uploads after a reload.
+- Local agents and updated paired runners accept files. The CLI receives paths for the current request. Codex also receives supported images through its image option or app-server local image inputs. Claude Code receives the per-file folders as additional working directories. Review files for sensitive information before sending or queuing. Prompt links omit attachments.
+
+### Share a draft
+
+Choose **Copy prompt link** from the command palette or a sent message. A project with a recognized GitHub remote also offers **Copy prompt link with repo and model**. **Thread options → Copy thread link** links to an existing conversation. The palette also offers **Copy thread link with draft**.
+
+These links use the local Factory Code server address. Anyone who receives one can read the encoded text. A thread link requires access to the same workspace. Opening a linked prompt shows a review dialog before adding it to the draft. It never submits a request, changes a checkout or overwrites draft text. Links support up to 8,000 characters. **Open prompt link** also accepts T3 Code new-prompt URLs. Choose an existing project if the repository is unavailable.
+
+In a thread with linked PRs, use **Copy PR prompt link** to share a draft with its PR number. For links with a matching GitHub project, choose an existing linked thread or **Review PR for checkout**. The second option loads the PR and shows the draft. Choose **Work on PR → Create PR worktree** to confirm checkout. You can also add the prompt and PR URL to a regular project draft.
+
+## Work in a local thread
+
+- **Browse files** lists tracked and non-ignored files in the worktree. Navigate folders or search by path. Open a regular UTF-8 file up to 256 KiB or read a PDF, archive or SQLite database up to 64 MiB. **Mention in chat** appends the relative path to a follow-up. **Save file** checks the original revision before writing. Copy your edits before discarding a conflicting draft. Unsaved file edits stay in memory until reload.
+- Use **Hide file list** to expand a file. On wide screens, close the thread browser and choose **Show chat beside files** to keep the conversation and composer open while reviewing a file. Send a comment or follow-up without losing your unsaved edits. The editor becomes read-only while the agent runs.
+- **Toggle terminal** opens an interactive shell with the server user's permissions. Only use trusted checkouts. Shell commands can modify files outside the worktree and run independently of factory approvals. Shells run locally and start in the thread folder. The workspace server keeps up to 24 shells alive across all threads. Server shutdown ends them.
+- Use **Split terminal horizontally** or **Split terminal vertically** to add a shell beside or below the focused one. A group can show four shells. Select a number to focus a pane. **New terminal** starts a separate group. **Rotate terminal split** changes the direction of the whole group. **Move shell to separate group** keeps the process running.
+- Drag the top edge of the drawer or a divider between shells. With a divider focused, use the arrow keys to resize. Press Enter or double-click to reset. Layouts are saved per thread on this device. A new browser profile can discover running shells but starts with its own layout.
+- Hiding the drawer, switching groups or reloading keeps up to 5,000 lines and 8 MiB of recent output per shell. **Kill terminal** ends that process in every tab while leaving its output visible in the pane. **Reconnect** reattaches to a running shell or starts a replacement. Cmd/Ctrl + W closes the focused shell and removes the pane. A browser may reserve some shortcuts for its own controls.
+- Set `FACTORY_CODE_TERMINAL_SHELL` to an executable without arguments to override the default shell. For fish, Factory Code adds `no-query-term` to the process environment unless `fish_features` already contains an explicit choice. Export any other fish feature flags you want to retain.
+- Choose **Review turn N** under a local request or **Changes → Turn changes**. Use **Review turn** to compare earlier requests. **Recorded** shows the cumulative patch from the thread base. The arrow beside a file opens the current worktree version and preserves unsaved edits.
+- In Changes, press **Cmd/Ctrl + F** to search the loaded patch. Matching files expand while you search. **Enter** and **Shift + Enter** move between matches. **Escape** closes search. **Settings → Diffs & pull requests** saves layout, color palette, whitespace filtering, default file expansion and automatic opening on completion in this browser.
+- In an idle local agent thread, click a line number or select lines within a diff or the file editor and choose **Comment on selection**. Each comment adds a chip to the draft. Click a chip to check the excerpt. Send several comments together when ready. The CLI receives the path, line numbers, source and feedback.
+- **Changes → Source control** shows the current working tree, staged files, committed changes since the branch started and up to 100 recent commits. Switch between unified and split views. Refresh after terminal or external edits. Use the plus and minus controls to stage and unstage individual paths. Review **Staged**, enter a message and choose **Commit staged changes**. The built-in Git adapter disables hooks and commit signing. Use the terminal if your repository requires them.
+- **Push branch** asks you to review the commit and destination before pushing to a single supported origin without force. **Open pull request** works with GitHub.com and the authenticated GitHub CLI. Check the target branch, title and description, then create a draft or an open PR. The app verifies the remote branch tip and records the PR link in Activity. Pushing and creating a PR can trigger workflows and notifications.
+
+The file editor and Git controls allow writes on finished, unarchived local threads. Read-only inspection remains available during a run. Local shell, file and Git actions are unavailable for remote runner and GitHub Actions threads.
+
+Click a file reference such as `src/app.ts:42:8` or `./README.md#L3-L6` in terminal output to jump to a column or select a range in **Files**. The editor keeps unsaved changes. Paths can wrap across terminal rows. Quote names containing spaces. Relative paths start at the thread’s workspace root, even after a shell `cd`. Absolute paths and local `file://` links must stay inside that workspace.
+
+Click a printed loopback HTTP or HTTPS link with a port to open it in the thread browser. In a local agent thread, select terminal text and choose **Add selection to message** to quote it in your unsent draft. Review the selection for secrets before sending.
+
+| Terminal action | macOS | Windows and Linux |
+| --- | --- | --- |
+| Select retained output | Cmd + A | Ctrl + Shift + A |
+| Previous or next shell | Cmd + Shift + [ or ] | Ctrl + Alt + [ or ] |
+| Scroll one page | Shift + Page Up or Page Down | Shift + Page Up or Page Down |
+| Jump to top or bottom | Cmd + Shift + Home or End | Ctrl + Shift + Home or End |
+
+## Link pull requests to a thread
+
+Open **Thread options → Linked items** or search for **Linked items** in the command palette. Enter a GitHub PR URL, `owner/repo#123` or a number for the current GitHub project. You can also right-click an activity link or a PR chip, or choose **Link to thread** on a PR. Add PRs from several repositories and use **Make primary** to choose which one to share. A registered project with the matching GitHub origin enables in-app review.
+
+Linking changes local thread metadata. It leaves the checkout and push destination alone. Unlinking preserves the activity history and prevents automatic relinking. Local agents receive the linked URLs on their next invocation. The `link_pull_request` MCP tool accepts a GitHub PR URL for its own thread and respects manual unlink choices.
+
+The server matches open PRs by source repository and branch when you view PRs. At startup and every two minutes it also uses the local GitHub CLI to check repositories with a remote-tracking branch for an unsettled local thread. It reads one page of up to 50 open PRs per repository per pass. It never wakes an agent for this lookup. Linked titles and statuses reflect the last observed GitHub data. Open a PR to refresh it.
+
+### Watch a pull request
+
+In an unsettled local agent thread, open **Thread options → Linked items**. Choose **Watch PR** next to a linked GitHub PR and confirm **Start watching**. An agent can also call `watch_pull_request` to suggest a watch. Choose **Review watch** in Activity to confirm it.
+
+**A watch can start paid agent turns and change files.** It uses the thread’s current agent, model, permissions and worktree. The server checks GitHub about every two minutes while running. The first successful read records the current state. **Check now** requests an immediate read. Watches persist in SQLite and resume when the server restarts.
+
+- New failures, passing required checks, completion of remaining checks, merge conflicts, removal from the merge queue and other people’s new or edited comments and reviews can trigger follow-ups. A merge or close ends the watch and can trigger a final follow-up.
+- The default sidebar lists watched threads under **Working** unless they are pinned, grouped, snoozed or waiting for approval. Pending changes wait for active work, approval gates, the message queue and publication. After a failed or interrupted turn, complete a new turn to release pending updates or stop the watch.
+- **Manage watches → Stop watching** drops pending updates for that PR. It leaves an already running turn alone. Stopping the run, rejecting an approval, settling or archiving the thread stops all its watches. Unlinking stops the associated watch. A running agent can use `unwatch_pull_request` for a watch that was active when its invocation began.
+- A watch stops after eight consecutive failed reads or ten consecutive comment-only follow-ups. A new commit resets the comment counter. Each read examines up to 5,000 reported checks, the latest 100 conversation comments and 100 reviews, and the last ten replies in each of the latest 50 review threads. Older edits and changes that occur entirely between reads can be missed. The automatic message includes the PR URL, revision and change categories. It omits comment bodies.
+
+### Project actions
+
+Open **Settings → Projects** or the play button in a local project. Choose **New action** to save a shell command, or **Import t3.json** to review the repository's `scripts` array. Read every command and trigger before approving. **Actions run with the server user's shell permissions**, including in newly checked out pull requests. A trusted command such as `pnpm test` can execute code supplied by the checkout.
+
+Factory Code stores up to 50 actions per project in its local database. It reads a regular `t3.json` in the project root up to 512 KiB. Editing the file has no effect until you approve another import. Matching names replace the saved definitions and retain their local shortcuts. Other actions stay in place. The importer ignores unrelated project settings.
+
+```json
+{
+  "scripts": [
+    {
+      "name": "Check dependencies",
+      "command": "pnpm install --frozen-lockfile",
+      "icon": "configure",
+      "runOnWorktreeCreate": true,
+      "async": false
+    },
+    {
+      "name": "Dev",
+      "command": "pnpm dev",
+      "previewUrl": "http://localhost:5173",
+      "autoOpenPreview": true,
+      "stopOnSettle": true
+    }
+  ]
+}
+```
+
+- Run a saved action from the project menu, the thread details or the command palette. Assign **Cmd/Ctrl + Alt + Shift + 1–9** in the editor. Each action gets a terminal in the thread folder. Open **Project actions → Thread terminals** to return to a running process or inspect an exit code. Choose **Close action output** to release a finished terminal.
+- **Run when a worktree is created** starts setup in list order for new local Git threads. PR checkouts skip automatic commands unless you choose **Create PR worktree with actions** after reviewing the commands. Changing any project action invalidates this PR approval. Setup runs in the background by default. Enable **Wait for success before starting the agent** to block subsequent steps and the first agent launch on failure. Follow-ups reuse the existing folder.
+- **Stop when the thread settles** stops a running action. **Run in the worktree on settle** starts cleanup after those stops, skipping main checkouts, forks sharing a parent folder and workspaces with active runs. The server runs cleanup commands one at a time. Successful automatic commands close their terminals. Failed commands leave their output available.
+- Use **Open action preview** to visit the configured HTTP or HTTPS address. **Open preview on launch** opens it for manual launches and active setup jobs in the current thread. If the server is still starting, reload the browser panel.
+
+## Review a GitHub pull request
+
+Open **Pull requests** from the top bar of a local workspace. The project picker lets you inspect another registered project without switching threads. Factory Code reads the project's GitHub.com `origin` and uses the GitHub CLI account on the server. A GitHub Actions workflow is optional.
+
+- Filter by state and sort by update time, creation time or discussion. Search the loaded results by title, author or branch, or enter a number, `#123`, a GitHub PR URL or `gh pr checkout 123` and press Enter. Pasted commands are read as text. Use the project picker for another repository. Load more results in groups of 50. Name a view and save it to keep its query, filter and ordering on this device. Reuse its name to update it.
+- **Overview** shows the description, requested reviewers and merge controls. **Discussion** combines reviews, line comments and general comments. **Commits** links to individual GitHub commits. **Checks** shows check runs and commit statuses. Missing permissions or partial results produce warnings.
+- In **Code**, press **Cmd/Ctrl + F** to search the loaded patches. Click a line number or select a range and choose **Comment on selection**. Save each draft comment. **Mark viewed** immediately updates your GitHub viewed state and collapses the file. A subsequent push can reopen it as **Changed**.
+- In **Review**, edit or remove comments, write a summary and choose whether to comment, approve or request changes. The browser stores drafts locally by repository and PR number. **Publish review** sends the review to GitHub. Reviewer requests and merges have separate confirmation dialogs. Merging can start remote workflows.
+- The server rereads the PR before writing. If the head commit, base commit or target branch changed, choose **Load new commits**. Use **Keep as summary** to carry forward previous feedback without reusing stale line positions or an earlier approval. Check the new code and choose the review decision again.
+- On an open PR, choose **Work on PR** and review the source repository, target and commit. **Create PR worktree** fetches that revision into a new local branch and thread. Your existing checkout stays in place. The thread starts idle. Inspect the files before running commands or sending the first request. If the project has a local factory, you can select it during setup.
+- After committing in a same-repository PR thread, open **Changes → Source control → Update PR branch**. Check the destination and choose **Push to PR** to publish a fast-forward update. This can trigger GitHub workflows. **Push branch** publishes the separate thread branch. For forks, Factory Code supports checkout but leaves publication to the fork owner.
+- PR links created by Factory Code open in the app by default. Hold **Cmd/Ctrl** while clicking to open externally, or change **Settings → Diffs & pull requests**. PR mentions also offer a review shortcut.
+
+The panel requires a connection. It uses GitHub's available patch data and shows up to 100 check runs and 100 commit statuses. Check GitHub directly if a write fails after a network interruption before trying again.
+
+## Preview a running app
+
+Run `pnpm exec playwright install chromium` once if Chromium is missing. In a local thread, choose the globe or **Toggle browser**. Enter an HTTP or HTTPS address, or select a local URL found in the thread’s recent terminal output. These links come from printed text and can point to servers that have stopped. Open another tab with **+**. Use **Expand browser** for more room.
+
+The web and Electron apps show frames from a separate Chromium session on the host. Click to focus the page, type, paste or scroll, and use Escape to return focus to the workspace. Try the phone and tablet presets, rotate the viewport, change the color scheme, search the page, read the console or inspect the accessibility tree. **Pick element to comment** adds the page URL, element details and your comment to a local agent draft. Check the content for sensitive data before sending.
+
+**Save screenshot** downloads a PNG. **Record browser** captures the streamed page without audio. Stop to download a WebM in browsers with recording support. Hiding the panel or switching tabs ends recording. The frame rate depends on page speed and visibility.
+
+Each thread has its own temporary site data and up to eight tabs. Hiding the panel leaves pages running. **Reset browser** closes the tabs, clears site data and revokes agent access. Reset an unused session to free one of the eight browser slots. Server shutdown clears all sessions. Pages can reach network services available to the host. Only open pages you trust.
+
+**Agent access off** lets you opt into sharing the thread’s browser with subsequent local Codex or Claude Code invocations. The permission covers every tab in the thread, including authenticated pages. The `preview_*` MCP tools can read the page, console and local server links, interact with controls, navigate and take screenshots. During an invocation, choose **Take control** to pause tool access, then **Release control** to resume. **Revoke access** disables the tools for this thread. Closing the panel leaves the permission unchanged. These controls govern the shared browser tools only. They do not restrict the provider’s separate CLI permissions.
 
 ## Interactive HTML in threads
 
-Ask a live agent to show an interactive chart, diagram or mockup in the thread. Factory Code supplies two local MCP tools to each Codex and Claude Code invocation. The configuration lasts for that invocation. No T3 Code service or persistent CLI configuration is needed.
+Ask a live agent to show an interactive chart, diagram or mockup in the thread. Factory Code supplies two local HTML tools through MCP to each Codex and Claude Code invocation. The configuration lasts for that invocation. No T3 Code service or persistent CLI configuration is needed.
 
 - `html_preview` accepts inline HTML or an HTML file inside the current worktree. It opens a temporary Playwright Chromium instance and returns a screenshot, height and console output to the agent. Run `pnpm exec playwright install chromium` once if Chromium is missing.
-- `html_render` attaches the preview with a title. It can also take its own HTML or file path. The source is saved in the thread’s SQLite events. A page may be up to 256 KiB and each agent invocation can attach up to five pages.
+- `html_render` attaches the preview with a title. It can also take its own HTML or file path. The source is saved in the thread’s SQLite events. A page may be up to 256 KiB and each agent invocation has five attachment slots shared across HTML pages, factory proposals, PR links and watch requests.
 
-To try this without a provider, use **Add HTML** in an existing thread and paste a self-contained HTML page. Each preview runs in a sandboxed frame with inline CSS and JavaScript. Embed images using data URLs. External scripts and network requests are blocked by the content policy. **Source** shows the stored HTML and the expand button opens a larger view. The HTML persists across restarts. Interactive state inside the frame resets when it reloads.
+To try this without a provider, use **Add HTML** in an existing thread and paste a self-contained HTML page. Each preview runs in a sandboxed frame with inline CSS and JavaScript. Embed images using data URLs. External scripts and network requests are blocked by the content policy. **Source** shows the stored HTML and the expand button opens a larger view. The HTML persists across restarts. Interactive state inside the frame resets when it reloads. Changing the workspace theme updates the frame’s color scheme and CSS variables in place. Use `var(--background)`, `var(--foreground)`, `var(--card)`, `var(--border)`, `var(--accent)` and `var(--chart-1)` through `var(--chart-6)` to follow the selected palette. The agent’s standalone screenshot uses the default dark colors.
 
 ## Create or edit a factory
 
@@ -90,19 +564,21 @@ For new live threads, including direct conversations, both CLI adapters receive 
 
 ## Use your own repository
 
-Choose **Add project**. Enter a trusted Git root with an initial commit, or select it in the desktop picker. A factory in a folder without Git can be inspected. Execution needs a Git root. The app searches for exactly one of `factory.yaml`, `factory/factory.yaml`, `.factory/factory.yaml` and `.github/factory/factory.yaml`. The subfolders are discovery conventions. The containing folder is always the factory root.
+Choose **Add project → New repository** to initialize a local project with a README on main. **Clone repository** accepts an HTTPS URL without embedded credentials, a `git@host:path` address or a local absolute path. Both create a new folder under `projects/` in the Factory Code data directory. Existing folders are preserved.
 
-Use **New thread** for a fresh worktree from committed HEAD. A project without a local or inherited factory runs a direct conversation. If a factory is present, **Factory defaults** uses each worker's configured harness and model. Choose Codex or Claude Code to override the harness for this run. The optional model input uses a CLI model identifier. Sign in with the installed provider CLI first. Settings checks executable availability only.
+To open an existing project, choose **Add project**. Enter a trusted Git root with an initial commit, or select it in the desktop picker. A factory in a folder without Git can be inspected. Factory execution needs a Git root. For direct agent work without Git, use [a plain folder or scratch thread](#work-without-a-repository). The app searches for exactly one of `factory.yaml`, `factory/factory.yaml`, `.factory/factory.yaml` and `.github/factory/factory.yaml`. The subfolders are discovery conventions. The containing folder is always the factory root.
 
-The first live request and follow-ups require confirmation. Real agents can read files, edit the worktree and use their configured tools. A worktree separates Git changes but offers no OS sandbox. Only open trusted repositories. Model calls can transmit content and incur charges. Codex uses workspace-write. Claude Code uses acceptEdits. Both adapters use noninteractive CLI processes. A process has a ten-minute timeout. A blocked tool or authentication error may require a new request.
+In a Git project, use **New thread** for a fresh worktree from committed HEAD. A project without a local or inherited factory runs a direct conversation. If a factory is present, **Factory defaults** uses each worker's configured harness and model. Choose Codex or Claude Code to override the harness for this run. The optional model input uses a CLI model identifier. Sign in with the installed provider CLI first. Settings checks executable availability only.
 
-Review the run's workspace menu to locate its branch, worktree and base. Use Git there to commit or integrate the changes. Factory Code does not push, merge, or remove worktrees automatically. Removing a project deletes its local history while keeping the files. To remove an unused worktree, inspect it for changes first and use Git's normal worktree removal procedure.
+The first live request and follow-ups require confirmation. Real agents can read files, edit the worktree and use their configured tools. A worktree separates Git changes but offers no OS sandbox. Only open trusted repositories. Model calls can transmit content and incur charges. Check the [permission mode](#choose-agent-permissions) shown at confirmation. Factory default uses workspace-write for Codex and acceptEdits for Claude. A process has a ten-minute timeout. A blocked tool or authentication error may require a new request.
+
+Review the run's workspace menu to locate its branch, worktree and base. Use Source control or the terminal there to commit or integrate changes. Factory Code does not push, merge, or remove worktrees automatically. Removing a project deletes its local history while keeping the files. To remove an unused worktree, inspect it for changes first and use Git's normal worktree removal procedure.
 
 ## Choose where a task runs
 
 Start a **New thread** and open **Local** in the composer. Each thread starts locally. The picker preserves your draft when you switch targets. You review the destination before starting work. The thread retains that destination in history.
 
-- **Local** creates a new Git worktree. Choose the project factory or **Direct agent**. When the local engine cannot execute the factory, you can still use an installed Codex or Claude Code CLI directly in a trusted Git project. Direct mode skips the factory’s stages, approvals, network rules and secret setup. It retains applicable CLAUDE.md instructions. A broken instructions file or missing Git checkout can still block a run.
+- **Local** creates a new worktree in Git projects. Choose the project factory or **Direct agent**. When the local engine cannot execute the factory, you can still use an installed Codex or Claude Code CLI directly in a trusted Git project. Direct mode skips the factory’s stages, approvals, network rules and secret setup. It retains applicable CLAUDE.md instructions. A broken instructions file or missing Git checkout can still block a run.
 - **GitHub Actions** runs a published workflow. It appears when Factory Code detects the Sketchcast convention or a configured workflow with a task input. See below for both setups.
 - **A connected runner** uses another machine’s Git checkout, agent installation and credentials. Use **Settings → Environments** or **Environments** in Studio to connect a runner and link additional projects.
 
@@ -120,9 +596,16 @@ This is an opt-in, single-user service for machines you control. A runner token 
 
 3. The runner listens on `127.0.0.1:4548` by default. Use a private HTTPS reverse proxy or a tunnel such as `ssh -N -L 5548:127.0.0.1:4548 you@your-machine`. Set `FACTORY_CODE_RUNNER_PORT` to change the listening port. The service uses a separate SQLite store and worktrees under `~/.factory-code-runner` or `FACTORY_CODE_RUNNER_HOME`.
 4. On the desktop computer, supply the same secret under a dedicated variable such as `FACTORY_CODE_TOKEN_TEAM` before starting Factory Code. In the relevant project, choose **Local → Add environment**. Enter a name, the HTTPS origin or tunnel URL such as `http://127.0.0.1:5548`, the variable **name** and project key `app`. Choose **Verify and connect**. SQLite stores the variable name and project mapping. The desktop removes connection tokens from its server environment before launching agent processes.
-5. Choose the runner from **Local**, compose a task and select **Review remote run**. Inspect the remote branch, commit and model access. The service uses its checkout as it stands. It does not pull or upload local files. Full factory runs require matching manifests, workers, skills and stage prompts. Recheck with **Verify and link** after changing the checkout or installing another CLI.
+5. Choose the runner from **Local**, compose a task and select **Review remote run**. Inspect the remote branch, commit, agent settings and attached filenames. The service uses its checkout as it stands. It only transfers files you attach and leaves the local checkout on your computer. Full factory runs require matching manifests, workers, skills and stage prompts. Recheck with **Verify and link** after changing the checkout or installing another CLI.
 
-Activity, stage decisions, approvals, status and diffs sync back to the thread. Active runs refresh every three seconds while the desktop server is online. Approval and Stop go to the runner. Changes remain in the runner’s worktree. Start a new thread for another task. The client never retries a submission automatically.
+New threads on an updated runner support live previews, questions, steering, queued messages and follow-up turns in the original remote worktree. The review dialog shows the initial Codex and Claude input settings. Explicit permission modes use interactive input. Factory default uses the streaming settings from **Settings → Providers → Models** at thread creation. Threads started with older clients or runners keep their original controls.
+
+- **Agent permissions** apply on the runner. New runners offer Factory default, Supervised, Auto-accept edits and Auto. Full access requires starting the runner with `FACTORY_CODE_RUNNER_ALLOW_FULL_ACCESS=1`. This lets anyone with its token request unsandboxed agent access across registered checkouts. Restart the runner without the flag to revoke it. Use **Verify and link** in the environment settings to update available choices. A thread in a revoked mode must switch to an available mode before continuing.
+- **Tool approvals** show the runner and checkout beside the requested action. The runner sends pending details over the authenticated connection. These may contain sensitive data. The desktop holds the pending request in memory and saves the decision in the activity log. Lost connections clear the cards until the runner confirms what is still pending.
+- **Files** travel over the authenticated runner connection after you submit. The runner saves a separate copy for that checkout and thread. Local previews and downloads use the desktop copy. Each file has a 30-minute timeout. Proxy upload limits can be lower. The progress bar shows how much of the current file the desktop has streamed. **Waiting for receipt** means the desktop still needs confirmation from the runner. Choose **Cancel transfer** from any open workspace tab during either step to stop the whole message and keep the draft. Files already received can remain on the runner. Once all receipts arrive and the message goes out, use **Stop** to interrupt an active worker. Unreferenced runner files become eligible for cleanup after 24 hours.
+- **Questions and follow-ups** go to the linked runner. You can answer a waiting worker, steer an active turn or explicitly start a new one. Local thread references and local folder mentions are unavailable across machines. Switch providers between turns using a CLI installed on the runner.
+- **Queues** live on the runner. Closing or restarting the desktop does not stop queued work. Stop or pause on the runner before disconnecting if you need to hold it. Restarting the runner interrupts active work and pauses queued messages.
+- **Status** refreshes every second during an interactive run and every three seconds for older runs. When the saved conversation is unchanged, only live state such as previews, pending approvals and steering needs to travel back. A lost connection triggers status polling without automatically resending your command. Use **Refresh status** and check the thread before retrying an uncertain delivery. Activity, approvals, results and diffs sync back. Changes remain on the runner.
 
 A private server or cloud service can host this same runner. Provision the checkout, persistent storage, credentials and network access separately. For example, configure [Claude Code on Amazon Bedrock](https://code.claude.com/docs/en/amazon-bedrock) on the runner before starting it. Factory Code reports the Bedrock setting when `CLAUDE_CODE_USE_BEDROCK=1`. It does not provision AWS resources or verify model access.
 
@@ -182,7 +665,7 @@ Server features depend on the operations in [server/ports.ts](server/ports.ts). 
 | [Runs](server/features/runs/service.ts) | Dispatch actions, enforce approval and cancellation rules, and recover interrupted runs. [Execution](server/features/runs/execution.ts) owns scoped fibers, stage handoffs and ordered route selection. |
 | [SQLite store](server/adapters/sqlite.ts) | Persist project and run snapshots and append events transactionally with Node's SQLite driver. |
 | [Git workspace](server/adapters/workspace.ts) | Inspect repositories, create Git worktrees and collect diffs. |
-| [Agent CLI](server/adapters/agents/cli.ts) | Invoke local workers. [Output decoding](server/adapters/agents/provider-output.ts) collects reports and abbreviated tool activity. |
+| [Agent CLI](server/adapters/agents/cli.ts) | Invoke local workers. [Output decoding](server/adapters/agents/provider-output.ts) collects reports and [structured tool activity](server/adapters/agents/activity.ts). [Codex app-server](server/adapters/agents/codexServer.ts) and [Claude events](server/adapters/agents/claudeStream.ts) feed [live replies](server/features/runs/streaming.ts). |
 | [Remote runs](server/features/runner/service.ts) | Verify connected checkouts, confirm requests and synchronize threads with the [private runner](server/adapters/http/runner.ts). |
 | [GitHub Actions](server/features/cloud/service.ts) | Confirm submissions, save issue references and track remote status using the [GitHub CLI adapter](server/adapters/github.ts). |
 | [Local API](server/adapters/http/workspace.ts) | Same-origin JSON commands validated with Effect Schema, loopback-only server, server-sent state updates. |
@@ -190,9 +673,11 @@ Server features depend on the operations in [server/ports.ts](server/ports.ts). 
 | [Workspace views](src/features/threads) | Compose the sidebar, thread list, transcript and composer in the [workspace shell](src/app/view.ts). [Blueprint](src/features/studio/blueprint.ts) renders the graph and selected stage details. |
 | [Shared components](src/components) | Use [view functions](src/components/controls.ts) for stateless controls. Use `Html.component` for local state such as [patch expansion](src/components/Patch.ts) or typed events such as [approval decisions](src/components/Approval.ts). |
 
-[Tailwind CSS 4](vite.config.ts) utilities use the `tw:` prefix. Shared colors and control sizes come from the [theme](src/style.css). Keep utility names complete in TypeScript so Tailwind can discover them during the build. The workspace layout, editor and blueprint retain their own CSS.
+[Tailwind CSS 4](vite.config.ts) utilities use the `tw:` prefix. The [palette](src/features/appearance/palette.ts) supplies shared colors to [CSS and Tailwind](src/style.css), CodeMirror, xterm and sandboxed HTML cards. Keep utility names complete in TypeScript so Tailwind can discover them during the build. The workspace layout, editor and blueprint retain their own CSS.
 
-New installs use `~/.factory-code/factory-code.sqlite`. Existing installs keep `~/.foundry-local/foundry.sqlite` and their worktrees in place. The former `FOUNDRY_HOME` and `FOUNDRY_PORT` settings remain valid. SQLite stores prompts, factory snapshots, reports, diffs and notes in plaintext. Keep that folder private. No remote sync or hosted accounts are included. The server loads full snapshots for this small local prototype.
+Local Git turns save checkpoints under `checkpoints/` in the data directory. They capture tracked and non-ignored untracked content with a disposable index. This can include private files, large files and edits made by other tools during a turn. Removing the project deletes its checkpoint directory. Historical review still depends on the worktree and original Git objects. Keep the Git history and reflog available for accurate branch and merge comparisons. Threads created before this feature have no checkpoints for old turns. The UI limits each patch to 180,000 characters.
+
+New installs use `~/.factory-code/factory-code.sqlite`. Existing installs keep `~/.foundry-local/foundry.sqlite` and their worktrees in place. The former `FOUNDRY_HOME` and `FOUNDRY_PORT` settings remain valid. SQLite stores prompts, factory snapshots, reports, diffs and notes in plaintext. Keep that folder private. Paired runner threads also have a copy on the runner. General account sync and hosted accounts are unavailable. The server loads full snapshots for this small local prototype.
 
 ## Supported scope
 
@@ -200,12 +685,12 @@ New installs use `~/.factory-code/factory-code.sqlite`. Existing installs keep `
 - Flat stages, inline or file-based prompts, one foreman, per-worker Codex and Claude Code harnesses, worker-scoped skill overrides, and report handoffs are supported. Skills are included as text. Providers receive recent handoff context rather than a persistent native session. Follow-ups reuse the worktree and start the blueprint again.
 - Stage transitions can target sibling stages or `end`. Start must target a stage. The graph must contain a path from Start to End. Disconnected stages and loops are allowed. The foreman evaluates natural-language conditions and reports matching rule numbers. Factory Code chooses the earliest match in YAML order and stops on an invalid reply or no match. The local execution limit is 32 transitions per uninterrupted pass.
 - A single approve/reject gate per stage is supported. The literal condition “Manual review requested” always requests a review in this interactive client. Reject stops execution. Other conditional gates, nested scopes and factories without a blueprint cannot execute. Previously completed steps before a pending gate are not repeated. In-flight local runs left by server shutdown become interrupted and need review.
-- Unsupported runners, setup commands, network policies, declared secrets, MCP setup and external repositories block local execution. Automations, benchmarks, scorers, webhooks, native T3 server integration, PR operations, an embedded terminal and complete T3 feature parity are outside this first version.
+- Unsupported runners, setup commands in factory manifests, network policies, declared secrets, MCP setup and external repositories block local execution. Automations, benchmarks, scorers, webhooks, hosted T3 services and native mobile clients remain outside the current implementation.
 
 ## Verification
 
 Run `pnpm lint` for Oxlint with the [anti-slop](tools/oxlint/anti-slop/UPSTREAM.md) and Effect rules. The same lint check runs first in `pnpm check`. Keep `oxlint` and `@oxlint/plugins` at the same exact version when upgrading.
 
-Run `pnpm exec playwright install chromium` if Chromium is missing. Run `pnpm check` for strict TypeScript checks, Vitest integration tests, the production build and the Playwright browser journey. The browser suite includes a second runner process and checks remote dispatch, approval after restart, cancellation and local fallback. Run `pnpm test:desktop` for an Electron smoke test. These tests use disposable data directories, real Git and SQLite and deterministic CLI fixtures. No live model account is needed.
+Run `pnpm exec playwright install chromium` if Chromium is missing. Run `pnpm check` for strict TypeScript checks, Vitest integration tests, the production build and the Playwright browser journeys. The [pull request journey](tests/pulls.ts) uses a local GitHub CLI fixture to check saved views, review drafts, changed commits, viewed files, reviewer requests and merge confirmation. The [PR checkout journey](tests/pull-checkout.ts) uses a disposable bare Git remote to check stale revisions, worktree isolation, agent input, branch updates and fork handling. The [diff journey](tests/diffs.ts) checks turn selection, cross-file search, saved settings and review comments in the provider input. The [model journey](tests/models.ts) checks project defaults, multi-model launches on independent worktrees, draft recovery and background starts. The [terminal journey](tests/terminals.ts) exercises four stacked and side-by-side shells, resizing, separate groups, shared sessions across tabs and keyboard focus. The [worktree journey](tests/worktree.ts) exercises two real shells, wrapped file links, editor jumps, file conflicts, commits, a local bare remote, a simulated GitHub PR, thread organization and project creation and cloning. The [composer journey](tests/composer.ts) checks queued turns through a CLI fixture, model handoff, citations, stash recovery and links across browser sessions. The [thread browser journey](tests/browser.ts) exercises local pages, isolated storage, captures and a fixture that calls the real MCP server. The browser suite includes a second runner process and checks remote dispatch, approval after restart, cancellation and local fallback. The [paired input journey](tests/runnerInput.ts) checks transfer failure, cross-tab cancellation while awaiting a receipt, live previews, steering, answered questions, paused queue editing, restart recovery, file delivery and follow-ups. Run `pnpm test:desktop` for an Electron smoke test. These tests use disposable data directories, real Git and SQLite and deterministic CLI fixtures. No live model account is needed.
 
 To test the Sketchcast integration, run `pnpm test:sketchcast /path/to/sketchcast` with a local checkout. The browser test copies the manifest, stages and workers into a temporary project and walks the intake, small feature, rework, escalation, blocked and shipping paths. A simulated GitHub CLI exercises cloud confirmation, cancellation before submission, new and existing issues and status recovery without publishing anything. Sketchcast’s `x-sketchcast` playbooks, size overrides and CI commands belong to its own runner. Factory Code displays the standard blueprint and offers a local direct agent or the published GitHub workflow. The test verifies both paths using deterministic CLI fixtures.

@@ -1,0 +1,249 @@
+import { chromium } from "playwright";
+import { once } from "node:events";
+import { join } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+import { openStore } from "../server/adapters/sqlite.ts";
+import { initExample, inspect } from "../server/adapters/workspace.ts";
+import { chatFactory } from "../server/domain/chatFactory.ts";
+
+const home = mkdtempSync(join(tmpdir(), "factory-code-groups-"));
+const db = openStore(home, []);
+const root = initExample(home);
+
+db.put(inspect("example", root, true));
+
+const now = Date.now();
+
+for (const [i, title] of [
+  "Alpha",
+  "Bravo",
+  "Charlie",
+  "Delta",
+  "Echo",
+].entries())
+  db.save({
+    title,
+    id: "t" + i,
+    created: now - i,
+    updated: now - i,
+    status: "completed",
+    archived: false,
+    cwd: root,
+    project: "example",
+    branch: "topic-" + i,
+    base: "",
+    model: "",
+    provider: "example",
+    entries: [],
+    factory: chatFactory("codex"),
+    diff: "",
+    stage: "",
+  });
+
+for (let i = 1; i <= 12; i++)
+  db.save({
+    ...db.get("t0"),
+    title: "History entry " + i,
+    id: "past-" + i,
+    updated: now - 100 + i,
+    created: now - 100 + i,
+    organization: { group: "History", pinned: false, settled: true },
+  });
+
+db.close();
+
+const server = spawn(process.execPath, ["server/main.ts"], {
+  env: { ...process.env, FACTORY_CODE_HOME: home, FACTORY_CODE_PORT: "0" },
+  stdio: ["ignore", "pipe", "inherit"],
+});
+
+const browser = await chromium.launch();
+const page = await browser.newPage();
+const errors: string[] = [];
+
+page.on("pageerror", (error) => errors.push(error.message));
+
+page.setDefaultTimeout(5000);
+
+try {
+  const [output] = await once(server.stdout, "data");
+  const url = output.toString().trim().split(" ").at(-1);
+
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+
+  const click = (name: string) => button(name).click();
+
+  const row = (name: string) =>
+    page
+      .getByRole("complementary")
+      .getByRole("button", { name: new RegExp(name) });
+
+  const heading = (name: RegExp) => page.getByRole("heading", { name });
+  const name = page.getByRole("textbox", { name: "Group name" });
+  await page.goto(url);
+  await row("Alpha").click({ modifiers: ["ControlOrMeta"] });
+  await row("Charlie").click({ modifiers: ["Shift"] });
+  await button("Organize selected (3)").waitFor();
+  await row("Bravo").click({ button: "right" });
+  await name.fill("Release");
+  await click("Save group (3)");
+  const release = heading(/Active · Release/);
+  await release.waitFor();
+  await release.getByRole("button").click();
+  await row("Bravo").waitFor({ state: "hidden" });
+  await row("Alpha").waitFor();
+  await page.reload();
+  await release.waitFor();
+  assert.equal(
+    await release.getByRole("button").getAttribute("aria-expanded"),
+    "false",
+  );
+  await release.getByRole("button").click();
+  await row("Bravo").waitFor();
+  await row("Delta").dragTo(release);
+  await click("Group actions for Active · Release");
+  await button("Pin group (4)").waitFor();
+  await name.fill("Review");
+  await click("Rename group (4)");
+  const review = heading(/Active · Review/);
+  await review.click({ button: "right" });
+  await click("Pin group (4)");
+  await click("Group actions for Pinned · Review");
+  await click("Snooze group (4)");
+  await click("Indefinitely");
+  await click("Snoozed (4)");
+  await click("Group actions for Snoozed · Review");
+  await click("Wake group (4)");
+  await click("Clear filters");
+  await click("Group actions for Pinned · Review");
+  await click("Unpin group (4)");
+  await review.waitFor();
+  await page.keyboard.press("Control+z");
+  await click("Group actions for Pinned · Review");
+  await click("Settle group (4)");
+  await heading(/Settled · Review/).waitFor();
+  await click("Undo");
+  await click("Group actions for Pinned · Review");
+  await click("Ungroup (4)");
+  await heading(/^Pinned\s*4/).waitFor();
+
+  for (const thread of ["Alpha", "Bravo"]) {
+    await row(thread).click({ button: "right" });
+    await click("Archive selection (1)");
+    await row(thread).waitFor({ state: "hidden" });
+  }
+
+  await page.getByText("Archived · 2 threads", { exact: true }).waitFor();
+  await click("Undo");
+  await row("Bravo").waitFor();
+  await row("Alpha").waitFor();
+  await row("Echo").click({ button: "right" });
+  await click("Settle selection (1)");
+  await button("Undo").waitFor();
+  await button("Undo").waitFor({ state: "hidden", timeout: 7500 });
+  await page.keyboard.press("Control+z");
+  await heading(/^Settled\s*1/).waitFor();
+  await row("Alpha").click({ modifiers: ["ControlOrMeta"] });
+  await row("Bravo").click({ modifiers: ["ControlOrMeta"] });
+  await click("Organize selected (2)");
+  await name.fill("Launch");
+  await click("Save group (2)");
+
+  const newThread = page
+    .getByRole("complementary")
+    .getByRole("button", { name: "New thread", exact: true });
+
+  await newThread.click();
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  await field.fill("Regular draft");
+  await click("Group actions for Pinned · Launch");
+  await click("New thread in group · todo-app");
+  await page.getByText("New thread in Launch", { exact: true }).waitFor();
+  await field.fill("Release draft");
+  await page.reload();
+  await page.getByText("New thread in Launch", { exact: true }).waitFor();
+  await field.getByText("Release draft", { exact: true }).waitFor();
+  await newThread.click();
+  await field.getByText("Regular draft", { exact: true }).waitFor();
+  await click("Group actions for Pinned · Launch");
+  await click("New thread in group · todo-app");
+  await field.getByText("Release draft", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Run the offline example/ }).click();
+  await heading(/Active · Launch/).waitFor();
+  await button("Approve & continue").waitFor();
+  await click("Group actions for Active · Launch");
+  assert.equal(
+    await page
+      .getByRole("button", { name: /Settle group|Snooze group/ })
+      .count(),
+    0,
+  );
+  await click("Close");
+  await click("Reject");
+  await page
+    .getByText("Local demo · Cancelled", { exact: true })
+    .first()
+    .waitFor();
+  const history = heading(/Settled · History/);
+  await history.getByRole("button").click();
+  await row("History entry 10").waitFor();
+  assert.equal(await row("History entry 11").count(), 0);
+  await click("Show more in Settled · History");
+  await row("History entry 12").waitFor();
+
+  const working = page.getByRole("switch", { name: "Working section" });
+
+  const folders = page.getByRole("switch", {
+    name: "Group active threads by project",
+  });
+
+  await click("Settings");
+  await click("Threads");
+  assert.equal(await working.isChecked(), true);
+  await working.click();
+  await folders.click();
+  assert.equal(await working.isEnabled(), false);
+  await click("Close");
+  const folder = heading(/Active · todo-app/);
+  await folder.getByRole("button").click();
+  await folder.getByRole("button", { expanded: false }).waitFor();
+  await page.reload();
+  await folder.waitFor();
+  assert.equal(
+    await folder.getByRole("button").getAttribute("aria-expanded"),
+    "false",
+  );
+  await heading(/Pinned · Launch/).waitFor();
+  assert.equal(await button("Group actions for Active · todo-app").count(), 0);
+  await click("Settings");
+  await click("Threads");
+  assert.equal(await folders.isChecked(), true);
+  await folders.click();
+  assert.equal(await working.isChecked(), false);
+  await working.click();
+  await click("Close");
+  await heading(/Active · Launch/).waitFor();
+  assert.deepEqual(errors, []);
+  console.log(
+    "Project folders, Working preferences, settled pagination, groups, drag, snooze, undo, isolated drafts and approval protection passed.",
+  );
+} catch (error) {
+  console.error(
+    (await page.locator("body").innerText()).slice(0, 1700),
+    errors,
+  );
+  throw error;
+} finally {
+  await browser.close();
+
+  if (server.exitCode === null) {
+    server.kill();
+    await once(server, "exit");
+  }
+
+  rmSync(home, { force: true, recursive: true });
+}

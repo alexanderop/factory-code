@@ -3,7 +3,7 @@
 }
 .studio-nav {
   border-top: 0;
-  background: #070707;
+  background: var(--card);
   gap: 6px;
   padding: 11px 17px;
 }
@@ -17,16 +17,16 @@
 .scope-label {
   font-size: 11px;
   font-weight: 550;
-  color: #a6c4ff;
-  background: #152039;
-  border: 1px solid #263959;
+  color: var(--blue);
+  background: var(--blue-bg);
+  border: 1px solid var(--blue);
   border-radius: 6px;
   padding: 1px 7px;
 }
 .scope-label.global {
-  color: #dcbeff;
-  background: #2c1e39;
-  border-color: #463058;
+  color: var(--purple);
+  background: var(--purple-bg);
+  border-color: var(--purple);
 }
 .studio-grid {
   grid-template-columns: minmax(0, 1.3fr) minmax(330px, 1fr);
@@ -36,18 +36,18 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: #101012 radial-gradient(#303037 0.86px, transparent 1px) 0 0/19px
-    19px;
-  border-right: 1px solid #28282d;
+  background: var(--side) radial-gradient(var(--edge) 0.86px, transparent 1px) 0
+    0/19px 19px;
+  border-right: 1px solid var(--edge);
 }
 .map-tools {
   padding: 8px 14px 0;
-  color: #a6a6b0;
+  color: var(--dim);
   font-size: 12px;
 }
 .map-tools > .line {
-  border: 1px solid #303036;
-  background: #19191d;
+  border: 1px solid var(--edge);
+  background: var(--raised);
   border-radius: 9px;
   gap: 4px;
   padding: 0 4px;
@@ -84,11 +84,11 @@
   position: absolute;
   left: 50%;
   transform: translate(-50%, -50%);
-  border: 1px solid #404047;
-  background: linear-gradient(115deg, #24242b, #1b1b20);
+  border: 1px solid var(--edge);
+  background: linear-gradient(115deg, var(--line), var(--raised));
   box-shadow:
     0 3px 8px #0004,
-    inset 0 1px #ffffff08;
+    inset 0 1px var(--hover);
 }
 .map-node {
   width: 276px;
@@ -101,14 +101,14 @@
 }
 .map-node:hover,
 .map-terminal:hover {
-  border-color: #71717c;
+  border-color: var(--outline);
 }
 .map-node.picked,
 .map-terminal.picked {
-  border-color: #8baaff;
-  background: linear-gradient(110deg, #202e4a, #1c2031);
+  border-color: var(--blue);
+  background: linear-gradient(110deg, var(--blue-bg), var(--raised));
   box-shadow:
-    0 0 0 3px #4f80ff26,
+    0 0 0 3px var(--blue-bg),
     0 6px 16px #0005;
 }
 .map-node.detached {
@@ -123,10 +123,10 @@
   height: 34px;
 }
 .map-terminal .ic {
-  color: #6adbb6;
+  color: var(--green);
 }
 .map-terminal.finish .ic {
-  color: #abafbc;
+  color: var(--dim);
 }
 .stage-art {
   width: 43px;
@@ -143,10 +143,10 @@
 .node-info strong {
   font-size: 14px;
   letter-spacing: -0.25px;
-  color: #f6f7fc;
+  color: var(--text);
 }
 .node-info small {
-  color: #abacbb;
+  color: var(--dim);
   font: 12px var(--mono);
 }
 .gate-badge {
@@ -154,14 +154,14 @@
   align-items: center;
   font-size: 11px;
   gap: 4px;
-  color: #fac17b;
-  background: #332619;
-  border: 1px solid #60482c;
+  color: var(--orange);
+  background: var(--orange-bg);
+  border: 1px solid var(--orange);
   border-radius: 6px;
   padding: 3px 6px;
 }
 .wire {
-  color: #61616f;
+  color: var(--quiet);
 }
 .wire svg:not(.ic) {
   position: absolute;
@@ -169,10 +169,10 @@
   inset: 0;
 }
 .wire.lit {
-  color: #8eaeff;
+  color: var(--blue);
 }
 .wire.loop {
-  color: #e39951;
+  color: var(--orange);
 }
 .wire.loop path:first-child {
   stroke-dasharray: 4 4;
@@ -181,16 +181,16 @@
   width: 21px;
   height: 21px;
   border-radius: 50%;
-  background: #1b1b21;
-  border-color: #44444d;
-  color: #bbbcc9;
+  background: var(--raised);
+  border-color: var(--edge);
+  color: var(--subtle);
   gap: 4px;
 }
 .map-insert:hover,
 .map-insert.lit {
-  color: white;
-  background: #3869e9;
-  border-color: #9bbaff;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--blue);
 }
 .map-insert.conditional {
   width: max-content;
@@ -202,7 +202,7 @@
 }
 .studio-body {
   min-width: 0;
-  background: #080809;
+  background: var(--side);
 }
 .form-block {
   padding: 21px clamp(16px, 2.1vw, 36px);
@@ -258,28 +258,28 @@
 }
 .route-edit {
   border: 1px solid var(--edge);
-  background: #121215;
+  background: var(--field);
   border-radius: 10px;
   padding: 0 14px 10px;
   margin-bottom: 12px;
 }
 .route-edit .plain,
 .io-fields .danger {
-  color: #e89999;
+  color: var(--red);
   font-size: 12px;
 }
 .ordered-hint {
-  color: #f6bb83;
+  color: var(--orange);
 }
 .proposal {
-  border: 1px solid #324361;
+  border: 1px solid var(--blue);
   border-radius: 12px;
   padding: 16px;
-  background: #0d121c;
+  background: var(--blue-bg);
   margin-bottom: 20px;
 }
 .proposal .ic {
-  color: #9bc0ff;
+  color: var(--blue);
 }
 .proposal small {
   margin-left: auto;
@@ -329,7 +329,7 @@
   .map-pane {
     height: 38%;
     min-height: 140px;
-    border-bottom: 1px solid #333;
+    border-bottom: 1px solid var(--edge);
   }
   .studio-body {
     flex: 1;
@@ -390,7 +390,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  background: #111;
+  background: var(--card);
   border-radius: 8px;
   padding: 2px;
 }
@@ -403,17 +403,17 @@
   color: var(--dim);
 }
 .scope-label:hover {
-  border-color: #505060;
+  border-color: var(--outline);
 }
 .scope-note {
   font-size: 12px;
   padding: 7px 20px;
-  color: #edc599;
-  background: #241d16;
+  color: var(--orange);
+  background: var(--orange-bg);
 }
 .design-note {
   font-size: 13px;
-  color: #9ebaff;
+  color: var(--blue);
   margin: 0 0 18px;
 }
 .design-note small {

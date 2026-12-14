@@ -1,3 +1,7 @@
+import { goalNotice } from "../threads/goals.ts";
+import { goalCommand } from "../../../shared/goals.ts";
+import { permissionNames } from "../../../shared/permissions.ts";
+import { sizeLabel } from "../../../shared/uploads.ts";
 import { Select } from "../../components/Select.ts";
 import {
   Button,
@@ -26,6 +30,49 @@ import {
 } from "../../../shared/contracts.ts";
 import { TextInput, type H } from "../../app/ui.ts";
 import "./environments.css";
+
+export function transferPanel(h: H, m: Model) {
+  if (!m.runnerTransfers.length) return false;
+
+  return h.div.class("runner-transfers").children(
+    m.runnerTransfers.map((item) => {
+      const { name, destination, bytes, size, token } = item;
+
+      return h.div
+        .key(token)
+        .class("runner-transfer")
+        .children(
+          h.div.children(
+            h.strong
+              .class("truncate")
+              .children(
+                destination +
+                  " · " +
+                  item.index +
+                  " of " +
+                  item.count +
+                  " · " +
+                  name,
+              ),
+            h.progress.attrs({
+              "aria-label": "Sending " + name,
+              max: String(size || 1),
+              value: String(bytes),
+            }),
+            h.small(
+              bytes === size
+                ? "Waiting for receipt · " + sizeLabel(size)
+                : sizeLabel(bytes) + " of " + sizeLabel(size),
+            ),
+          ),
+          Button(h, {
+            label: "Cancel transfer",
+            onClick: Msg.CancelTransfer({ token }),
+          }),
+        );
+    }),
+  );
+}
 
 export function runPicker(h: H, m: Model) {
   const p = projectOf(m),
@@ -240,6 +287,8 @@ export function environments(h: H, m: Model) {
     const plan = m.remotePlan,
       connection = environmentOf(m);
 
+    const mode = plan.permission ?? "standard";
+
     return h.div.class("targets").children(
       Property(h, "Environment", connection?.name ?? ""),
       Property(h, "Endpoint", connection?.url ?? ""),
@@ -259,19 +308,60 @@ export function environments(h: H, m: Model) {
         providerName(plan.provider) + (plan.model ? " · " + plan.model : ""),
       ),
       Property(h, "Model access", plan.modelAccess),
+      Property(h, "Runner permissions", permissionNames[mode]),
+      mode === "full" &&
+        h.p
+          .class("permission-high")
+          .children(
+            "Commands and edits can run beyond the runner workspace without routine prompts.",
+          ),
+      mode !== "standard" &&
+        mode !== "full" &&
+        h.p(
+          "Pending approvals can show commands, paths and edits from this runner.",
+        ),
       Property(
         h,
         "Runner instructions",
         plan.instructionSource || "None supplied by Factory Code",
       ),
+      !!plan.attachments?.length &&
+        Property(
+          h,
+          "Files sent to " + (connection?.name ?? "runner"),
+          plan.attachments.map((f) => f.name).join(", "),
+        ),
+      goalNotice(h, m),
+      plan.options?.nativeSessions &&
+        h.p(
+          "The runner will save provider sessions on its own machine and reuse them for compatible follow-ups.",
+        ),
+      plan.interactive &&
+        Property(
+          h,
+          "Worker input",
+          [
+            mode !== "standard" ||
+            goalCommand(m.draft) ||
+            plan.options?.nativeSessions ||
+            plan.options?.streamCodex
+              ? "Codex app-server"
+              : "Codex exec",
+            mode !== "standard" ||
+            goalCommand(m.draft) ||
+            plan.options?.steerClaude
+              ? "Claude streaming input"
+              : "Claude standard input",
+          ].join(" · "),
+        ),
       h.div.class("issue-preview").children(m.draft),
       h.p(
-        "Only this request and run settings go to the runner. It uses its own checkout and credentials. Agent usage may incur costs. Changes stay on that machine.",
+        "The runner receives this request, selected files and run settings. It uses its own checkout and credentials. Agent usage may incur costs. Changes stay on that machine.",
       ),
       Actions(h).children(
-        Button(h, { label: "Cancel", onClick: Msg.Close() }),
+        !m.busy && Button(h, { label: "Cancel", onClick: Msg.Close() }),
         Button(h, {
-          label: "Start remote run",
+          label: m.busy ? "Starting…" : "Start remote run",
           onClick: send(Action.cases.StartRunner.make({ token: plan.token })),
           icon: "ArrowUpRight",
           variant: "primary",

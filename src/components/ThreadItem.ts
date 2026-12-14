@@ -5,11 +5,11 @@ import { Run } from "../../shared/contracts.ts";
 import { Icon } from "./Icon.ts";
 
 const tones = [
-  "tw:bg-[#082f28] tw:text-[#72e0c3]",
-  "tw:bg-[#251a35] tw:text-[#c4a0f4]",
-  "tw:bg-[#162543] tw:text-[#99bfff]",
-  "tw:bg-[#38241e] tw:text-[#f2a67d]",
-  "tw:bg-[#172d1d] tw:text-[#85d49a]",
+  "tw:bg-teal-bg tw:text-teal",
+  "tw:bg-purple-bg tw:text-purple",
+  "tw:bg-blue-bg tw:text-blue",
+  "tw:bg-orange-bg tw:text-orange",
+  "tw:bg-green-bg tw:text-green",
 ];
 
 export function ProjectMark<M>(h: Html.H<M>, name: string) {
@@ -30,12 +30,15 @@ export function ProjectMark<M>(h: Html.H<M>, name: string) {
     .children(short.toUpperCase());
 }
 
-const Selection = UiSchema.TaggedEnum({ Selected: { id: Schema.String } });
+const Selection = UiSchema.TaggedEnum({
+  Selected: { id: Schema.String, mark: Schema.Boolean, range: Schema.Boolean },
+});
 
 const meta =
-  "tw:flex tw:min-w-0 tw:items-center tw:gap-[6px] tw:text-[12px] tw:leading-[1.45] tw:text-[#949494]";
+  "tw:flex tw:min-w-0 tw:items-center tw:gap-[6px] tw:text-[12px] tw:leading-[1.45] tw:text-quiet";
 
 const states = {
+  ready: { icon: "GitBranch", color: "tw:text-success" },
   waiting: { icon: "ShieldCheck", color: "tw:text-attention" },
   completed: { icon: "CircleCheck", color: "tw:text-success" },
   running: { icon: "LoaderCircle", color: "tw:text-attention" },
@@ -51,11 +54,15 @@ export const ThreadItem = Html.component({
     title: Schema.String,
     updated: Schema.Number,
     project: Schema.String,
+    dropCount: Schema.Int,
     selected: Schema.Boolean,
+    unread: Schema.Boolean,
+    sidebar: Schema.Boolean,
+    marked: Schema.Boolean,
     status: Run.fields.status,
     label: Schema.String,
     location: Schema.String,
-    locationIcon: Schema.Literals(["Cloud", "Server", "GitBranch"]),
+    locationIcon: Schema.Literals(["Cloud", "Server", "GitBranch", "Folder"]),
     workflow: Schema.String,
   }),
   model: Schema.Null,
@@ -71,6 +78,10 @@ export const ThreadItem = Html.component({
       updated,
       project,
       selected,
+      dropCount,
+      unread,
+      marked,
+      sidebar,
       status,
       label,
       location,
@@ -83,19 +94,35 @@ export const ThreadItem = Html.component({
     return h.button
       .class(
         "tw:mb-[3px] tw:grid tw:w-full tw:grid-cols-1 tw:gap-[3px] tw:rounded-control tw:px-[10px] tw:py-[9px] tw:text-left tw:font-[450]",
+        marked && "marked-thread",
         selected
-          ? "tw:bg-rule tw:text-white"
-          : "tw:text-[#c5c5c5] tw:hover:bg-[#ffffff0b] tw:hover:text-fg",
+          ? "tw:bg-rule tw:text-fg"
+          : "tw:text-subtle tw:hover:bg-hover tw:hover:text-fg",
       )
       .attrs({
         type: "button",
+        draggable: String(
+          sidebar || locationIcon === "GitBranch" || locationIcon === "Folder",
+        ),
+        "data-thread-id":
+          locationIcon === "GitBranch" || locationIcon === "Folder" ? id : "",
         title: title + " · " + new Date(updated).toLocaleString(),
       })
+      .attr("data-sidebar-id", sidebar ? id : undefined)
+      .attr("data-upload-owner", dropCount >= 0 ? id : undefined)
+      .attr("data-count", dropCount >= 0 ? String(dropCount) : undefined)
+      .attr("aria-pressed", sidebar ? String(marked) : undefined)
       .attr("aria-current", selected ? "true" : undefined)
-      .on("click", Selection.Selected({ id }))
+      .on("click", (e) =>
+        Selection.Selected({
+          id,
+          mark: sidebar && (e.meta || e.ctrl || e.shift),
+          range: e.shift,
+        }),
+      )
       .children(
         h.span
-          .class(meta)
+          .class(meta, "thread-meta")
           .children(
             ProjectMark(h, project),
             h.span.class("tw:truncate").children(project),
@@ -108,7 +135,13 @@ export const ThreadItem = Html.component({
           ),
         h.span
           .class("tw:truncate tw:text-[14px] tw:tracking-[-0.12px]")
-          .children(title),
+          .children(
+            unread &&
+              h.span
+                .class("unread-dot")
+                .attrs({ role: "img", "aria-label": "Unread" }),
+            title,
+          ),
         h.span.class(meta).children(
           Icon(h, locationIcon, 13),
           h.span.class("tw:truncate").children(location),

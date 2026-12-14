@@ -23,9 +23,16 @@ export function makeEngine(
   scope: Scope.Scope,
 ) {
   const cloud = cloudRunner(store, scope, github, files.inspect);
-  const remote = remoteRunner(store, scope, runner, files.inspect);
 
-  return runService(store, scope, files, workers, cloud, remote);
+  const remote = remoteRunner(
+    store,
+    scope,
+    runner,
+    files.inspect,
+    files.verifyUploads,
+  );
+
+  return runService(store, scope, files, workers, cloud, remote, github);
 }
 
 export class Storage extends Context.Service<Storage, Store>()(

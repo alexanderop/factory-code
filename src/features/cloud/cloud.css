@@ -5,8 +5,8 @@
   gap: 8px;
 }
 .cloud-tag {
-  color: #b0c9ff;
-  background: #172b4e;
+  color: var(--blue);
+  background: var(--blue-bg);
 }
 .cloud-tag {
   border-radius: 6px;
@@ -14,19 +14,19 @@
   font-size: 12px;
 }
 .cloud-tag.completed {
-  background: #103329;
-  color: #87dfc2;
+  background: var(--green-bg);
+  color: var(--green);
 }
 .cloud-tag.failed,
 .cloud-tag.interrupted {
-  background: #402322;
-  color: #ffa79c;
+  background: var(--red-bg);
+  color: var(--red);
 }
 .cloud-card,
 .issue-preview {
   padding: 16px;
-  border: 1px solid #2c3545;
-  background: #0d121b;
+  border: 1px solid var(--blue);
+  background: var(--blue-bg);
   border-radius: 12px;
   margin: 16px 0;
 }
@@ -48,7 +48,7 @@
 .github-link {
   font-size: 13px;
   text-decoration: none;
-  color: #a2c2ff;
+  color: var(--blue);
   gap: 3px;
 }
 .github-link:hover {
@@ -66,7 +66,7 @@
   font-size: 13px;
 }
 .cloud-confirm .notice {
-  color: #f4c38e;
+  color: var(--orange);
   font-size: 13px;
 }
 .cloud-confirm .line {
@@ -84,15 +84,15 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  background: #101b30;
-  color: #b1c9ff;
+  background: var(--blue-bg);
+  color: var(--blue);
   padding-block: 6px;
 }
 .cloud-option .plain {
   margin-left: auto;
-  color: #c4d7ff;
+  color: var(--blue);
   font-size: 12px;
-  border: 1px solid #354768;
+  border: 1px solid var(--blue);
 }
 @media (max-width: 500px) {
   .toolbar:has(.primary) {

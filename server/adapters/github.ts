@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Schema } from "effect";
 import type { GitHubApi } from "../ports.ts";
 import type { Dispatch } from "../../shared/contracts.ts";
 import {
@@ -10,7 +11,7 @@ import {
   workflowPath,
 } from "../features/cloud/workflow.ts";
 
-export function actionsRepo(root: string, origin: string, dispatch?: Dispatch) {
+export function githubRepo(origin: string) {
   const repo = origin
     .trim()
     .match(
@@ -24,6 +25,14 @@ export function actionsRepo(root: string, origin: string, dispatch?: Dispatch) {
     repo.endsWith("/.")
   )
     return;
+
+  return repo;
+}
+
+export function actionsRepo(root: string, origin: string, dispatch?: Dispatch) {
+  const repo = githubRepo(origin);
+
+  if (!repo) return;
 
   try {
     let path = root;
@@ -50,7 +59,13 @@ export function actionsRepo(root: string, origin: string, dispatch?: Dispatch) {
 }
 
 // Never pass a request, issue title or auth token as a command argument.
-export const github: GitHubApi = (path, body) =>
+export const github: GitHubApi = (path, body) => githubRequest(path, body);
+
+export const githubRequest = (
+  path: string,
+  body?: Schema.Json,
+  method: "POST" | "PUT" = "POST",
+): Promise<Schema.Json> =>
   new Promise((resolve, reject) => {
     const args = [
       "api",
@@ -60,7 +75,7 @@ export const github: GitHubApi = (path, body) =>
       ...(path.endsWith("/dispatches")
         ? ["-H", "X-GitHub-Api-Version: 2026-03-10"]
         : []),
-      ...(body ? ["--method", "POST", "--input", "-"] : []),
+      ...(body ? ["--method", method, "--input", "-"] : []),
     ];
 
     const proc = execFile(

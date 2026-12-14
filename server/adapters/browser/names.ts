@@ -1,0 +1,17 @@
+export const previewNames = [
+  "preview_status",
+  "preview_open",
+  "preview_navigate",
+  "preview_select",
+  "preview_close",
+  "preview_history",
+  "preview_snapshot",
+  "preview_screenshot",
+  "preview_click",
+  "preview_fill",
+  "preview_press",
+  "preview_type",
+  "preview_scroll",
+  "preview_viewport",
+  "preview_theme",
+] as const;

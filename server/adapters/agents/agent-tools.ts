@@ -1,3 +1,10 @@
+import {
+  validQuestions,
+  type QuestionItem,
+} from "../../../shared/questions.ts";
+import type { AgentPull } from "../../../shared/pulls.ts";
+import { parsePull, pullUrl } from "../../../shared/linkedPulls.ts";
+import { readSources } from "./transcripts.ts";
 import type { HtmlCard, Proposal } from "../../../shared/contracts.ts";
 import { setupSkill } from "./harness.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -8,7 +15,7 @@ import { join } from "node:path";
 import { checked } from "../../domain/cards.ts";
 import { documentFor, policy, readHtml } from "../http/html.ts";
 
-const [root, output, target, scope] = process.argv.slice(2);
+const [root, output, target, scope, ...features] = process.argv.slice(2);
 
 if (!root || !output || !target || (scope !== "project" && scope !== "global"))
   throw Error("Start this tool through Factory Code.");
@@ -145,7 +152,57 @@ server.registerTool(
   },
 );
 
-function attach(card: HtmlCard | Proposal) {
+if (features.includes("questions"))
+  server.registerTool(
+    "ask_user",
+    {
+      description:
+        "Ask the user non-blocking questions in this thread. Keep working on independent tasks. The user can steer this turn or answer in a follow-up. Never ask for secrets or tool permissions.",
+      inputSchema: {
+        questions: z
+          .array(
+            z.object({
+              question: z.string(),
+              header: z.string().default(""),
+              options: z
+                .array(
+                  z.object({
+                    label: z.string(),
+                    description: z.string().default(""),
+                  }),
+                )
+                .default([]),
+              multiple: z.boolean().default(false),
+              custom: z.boolean().default(true),
+            }),
+          )
+          .min(1)
+          .max(12),
+      },
+    },
+    ({ questions }) => {
+      if (!validQuestions(questions))
+        throw Error("Use short questions with distinct answer choices.");
+      attach({ questions });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: "Questions submitted. Continue independent work or finish this turn.",
+          },
+        ],
+      };
+    },
+  );
+
+function attach(
+  card:
+    | HtmlCard
+    | Proposal
+    | { pull: AgentPull }
+    | { questions: readonly QuestionItem[] },
+) {
   if (count >= 5) throw Error("Limit of five attachments per stage.");
   const file = join(output, String(count) + ".json");
   writeFileSync(file + ".tmp", JSON.stringify(card), {
@@ -154,6 +211,63 @@ function attach(card: HtmlCard | Proposal) {
   });
   renameSync(file + ".tmp", file);
   count++;
+}
+
+server.registerTool(
+  "link_pull_request",
+  {
+    description:
+      "Add a GitHub pull request URL to this thread's linked items. This records a local reference only. Use after creating a PR or when asked to track one.",
+    inputSchema: { url: z.string().max(512) },
+  },
+  async ({ url }) => {
+    const pull = parsePull(url);
+
+    if (!pull) throw Error("Supply a GitHub pull request URL.");
+    attach({ pull });
+
+    return {
+      content: [
+        {
+          type: "text",
+          text:
+            "Submitted " +
+            pullUrl(pull) +
+            " to this thread. User unlink choices take precedence.",
+        },
+      ],
+    };
+  },
+);
+
+for (const mode of ["request", "stop"] as const) {
+  const request = mode === "request";
+  server.registerTool(
+    request ? "watch_pull_request" : "unwatch_pull_request",
+    {
+      description: request
+        ? "Offer to watch a GitHub pull request for checks and reviewer feedback. This links the PR and asks the user to approve automatic agent turns in Activity. Do not claim watching started."
+        : "Stop this thread's existing watch of a GitHub pull request, keeping the PR linked. Use when handing work back to the user.",
+      inputSchema: { url: z.string().max(512) },
+    },
+    async ({ url }) => {
+      const pull = parsePull(url);
+
+      if (!pull) throw Error("Supply a GitHub pull request URL.");
+      attach({ pull: { ...pull, watch: mode } });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: request
+              ? "Sent a watch suggestion for user confirmation. Manual unlink choices take precedence."
+              : "Submitted a stop request for this thread's watch.",
+          },
+        ],
+      };
+    },
+  );
 }
 
 server.registerTool(
@@ -225,5 +339,37 @@ server.registerTool(
     };
   },
 );
+
+if (features.includes("threads")) {
+  const read = readSources(output);
+
+  server.registerTool(
+    "read_thread",
+    {
+      description:
+        "Read a referenced conversation in pages. For shortened current-thread history, set item to a one-based entry number to jump directly to it. For subsequent pages pass nextOffset as offset and omit item. Other threads include up to 512 Ki characters.",
+      inputSchema: {
+        id: z.string(),
+        offset: z.number().int().min(0).default(0),
+        item: z.number().int().min(1).optional(),
+      },
+    },
+    async ({ id, offset, item }) => {
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(read(id, offset, item)),
+          },
+        ],
+      };
+    },
+  );
+}
+
+if (features.includes("browser")) {
+  const { registerBrowser } = await import("../browser/tools.ts");
+  registerBrowser(server, join(output, "browser.json"));
+}
 
 await server.connect(new StdioServerTransport());

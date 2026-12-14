@@ -1,18 +1,45 @@
+import { draftList } from "../drafts/view.ts";
+import { visibleDrafts } from "../drafts/sessions.ts";
+import { workspaces } from "../../../shared/contracts.ts";
+import { needsReview, unread } from "../../../shared/attention.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import { ThreadList } from "./ThreadList.ts";
 import { Msg, set, projectOf, type Model } from "../../app/model.ts";
-import { visibleRuns, formatKey } from "../shortcuts/shortcuts.ts";
+import { headingView, selectedBar } from "./groupView.ts";
+import { groups } from "./organization.ts";
+import { formatKey } from "../shortcuts/shortcuts.ts";
 import type { H } from "../../app/ui.ts";
 
-export function Sidebar(h: H, m: Model) {
+export function Sidebar(h: H, m: Model, width: number) {
   const p = projectOf(m);
-  const runs = visibleRuns(m);
-  const waiting = m.data.runs.filter((r) => r.status === "waiting").length;
-  const filter = m.data.projects.find((p) => p.id === m.projectFilter);
+  const lists = groups(m);
+  const drafts = visibleDrafts(m);
+
+  const snoozed = m.data.runs.filter(
+    (r) =>
+      !r.archived &&
+      r.triage?.snooze &&
+      (!m.projectFilter || r.project === m.projectFilter),
+  ).length;
+
+  const waiting = m.data.runs.filter(
+    (r) => !r.sideChat && needsReview(r, m.data.approvals),
+  ).length;
+
+  const unseen = m.data.runs.filter(
+    (r) =>
+      !r.sideChat &&
+      unread(r) &&
+      (!m.projectFilter || r.project === m.projectFilter),
+  );
+
+  const filter = workspaces(m.data).find((p) => p.id === m.projectFilter);
   const filtered = m.filter !== "Threads" || !!filter;
 
   return h.aside
-    .class("sidebar")
+    .class("sidebar", m.arranging && "arranging")
+    .attr("id", "thread-sidebar")
+    .style({ width: width + "px" })
     .attr("inert", m.modal ? "" : undefined)
     .children(
       h.div.class("brand").children(
@@ -53,11 +80,32 @@ export function Sidebar(h: H, m: Model) {
         }),
         Button(h, {
           label: "New thread",
-          onClick: Msg.New({ id: filter?.id ?? p.id }),
+          onClick: Msg.Shortcut({ command: "new" }),
           icon: "SquarePen",
           variant: "icon",
         }),
       ),
+      !m.modal &&
+        unseen.length > 0 &&
+        m.filter !== "Unread" &&
+        m.filter !== "Archived" &&
+        h.div.class("filter-row apart").children(
+          Button(h, {
+            label: "Unread (" + unseen.length + ")",
+            icon: "Mail",
+            variant: "plain",
+            onClick: Msg.Filter({
+              project: m.projectFilter,
+              filter: "Unread",
+            }),
+          }),
+          Button(h, {
+            label: "Next unread",
+            icon: "ArrowRight",
+            variant: "icon",
+            onClick: Msg.Shortcut({ command: "nextUnread" }),
+          }),
+        ),
       filtered &&
         h.div.class("filter-row apart").children(
           h.span
@@ -74,9 +122,55 @@ export function Sidebar(h: H, m: Model) {
             variant: "icon",
           }),
         ),
+      !!m.marked.length && !m.modal && selectedBar(h, m),
+      m.arranging &&
+        h.div.class("apart arrange-note").children(
+          h.span("Arrange threads"),
+          Button(h, {
+            label: "Done",
+            variant: "plain",
+            icon: "Check",
+            onClick: Msg.ArrangeMode(),
+          }),
+        ),
       h.div.class("groups scroll").children(
-        ThreadList(h, m, runs, "sidebar"),
-        !runs.length &&
+        !!drafts.length && draftList(h, m, drafts),
+        lists.map((group) =>
+          h.section
+            .key(group.key)
+            .attr(
+              "data-drop-group",
+              ["Active", "Pinned", "Settled"].includes(group.section)
+                ? group.key
+                : undefined,
+            )
+            .children(
+              headingView(h, m, group),
+              ThreadList(h, m, group.visible, "sidebar", group),
+              group.more > 0 &&
+                Button(h, {
+                  variant: "plain",
+                  label: "Show more (" + group.more + " remaining)",
+                  accessibleLabel: "Show more in " + group.title,
+                  icon: "ChevronDown",
+                  onClick: Msg.ShowMore({ key: group.key }),
+                }),
+            ),
+        ),
+        m.filter === "Threads" &&
+          snoozed > 0 &&
+          Button(h, {
+            icon: "Moon",
+            variant: "plain",
+            label: "Snoozed (" + snoozed + ")",
+            onClick: Msg.Filter({
+              project: m.projectFilter,
+              filter: "Snoozed",
+            }),
+          }),
+        !lists.length &&
+          !drafts.length &&
+          !(m.filter === "Threads" && snoozed) &&
           h.div.class("empty-rail").children(
             h.small(filtered ? "No matching threads" : "No threads yet"),
             Button(h, {
@@ -87,6 +181,15 @@ export function Sidebar(h: H, m: Model) {
             }),
           ),
       ),
+      m.filter !== "Archived" &&
+        h.div
+          .class("section-drops")
+          .children(
+            (m.layout.projects
+              ? ["Pinned", "Settled"]
+              : ["Pinned", "Active", "Settled"]
+            ).map((name) => h.div.attr("data-drop-group", name).children(name)),
+          ),
       h.div.class("side-bottom").children(
         h.button
           .class("archive-toggle")
@@ -101,14 +204,22 @@ export function Sidebar(h: H, m: Model) {
             m.filter === "Archived" ? "Active threads" : "Archived",
             h.span(
               String(
-                m.data.runs.filter((r) =>
-                  m.filter === "Archived" ? !r.archived : r.archived,
+                m.data.runs.filter(
+                  (r) =>
+                    !r.sideChat &&
+                    (m.filter === "Archived" ? !r.archived : r.archived),
                 ).length,
               ),
             ),
             Icon(h, "ChevronRight", 13),
           ),
         h.div.class("line").children(
+          Button(h, {
+            label: "Usage",
+            onClick: Msg.Shortcut({ command: "usage" }),
+            icon: "ChartColumn",
+            variant: "icon",
+          }),
           Button(h, {
             label: "Settings",
             onClick: set("modal", "Settings"),
@@ -124,7 +235,7 @@ export function Sidebar(h: H, m: Model) {
           h.button
             .class("plain inbox", m.filter === "Inbox" && "highlight")
             .attr("aria-label", "Inbox")
-            .attr("title", "Waiting for approval")
+            .attr("title", "Approvals, unread replies and interruptions")
             .on(
               "click",
               Msg.Filter({

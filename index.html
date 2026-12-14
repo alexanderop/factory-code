@@ -9,15 +9,15 @@
   <link rel="canonical" href="https://alexanderop.github.io/factory-code/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Factory Code — Your agents. Your workflow.">
-  <meta property="og:description" content="Work directly with a coding agent or run a team workflow from your repository. Watch the one-minute demo and get started locally.">
+  <meta property="og:description" content="Work directly with a coding agent or run a team workflow from your repository. See how a bug report becomes a fix you can verify.">
   <meta property="og:url" content="https://alexanderop.github.io/factory-code/">
   <meta property="og:image" content="https://alexanderop.github.io/factory-code/assets/share.jpg">
   <meta property="og:image:alt" content="Factory Code. Code directly. Automate as a team.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="page.js"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script defer src="page.js?v=2"></script>
 </head>
 <body id="top">
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -52,7 +52,7 @@
         <p class="lead">Code directly with Codex or Claude Code. Add a <code>factory.yaml</code> to your repo and watch your agents follow the steps your team already uses.</p>
         <div class="actions">
           <a class="button primary" href="#install">Get started <svg><use href="#down"/></svg></a>
-          <a class="button movie" href="assets/factory-code.mp4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg>Watch demo <small>1:00</small></a>
+          <a class="button movie" href="assets/explainer.mp4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg>Watch demo <small>2:50</small></a>
         </div>
       </div>
     </section>
@@ -81,7 +81,7 @@
       <div>
         <p class="label">Open Factory Spec</p>
         <h2 id="factory">A workflow that lives in your repo.</h2>
-        <p>A factory is a file that tells agents how your team works. Define the stages, choose who handles each one and decide where a human needs to step in.</p>
+        <p>A software factory turns your team’s process into steps a computer can run. A bug fix can start by reproducing the problem. A new feature can start with a plan. You decide when a person needs to review the work.</p>
         <a class="link" href="https://github.com/warpdotdev/open-factory-spec">Explore Warp’s Open Factory Spec <svg><use href="#out"/></svg></a>
       </div>
       <ol>
@@ -126,11 +126,52 @@
   </footer>
   <dialog aria-labelledby="movie-title">
     <div class="movie-bar"><h2 id="movie-title">Factory Code <span>Development preview</span></h2><button aria-label="Close demo" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button></div>
-    <video controls playsinline preload="none" poster="assets/share.jpg" aria-label="Factory Code one-minute demo">
-      <source src="assets/factory-code.mp4" type="video/mp4">
-      <track kind="captions" label="English" srclang="en" src="assets/demo.vtt">
+    <video controls playsinline preload="none" poster="assets/explainer.jpg" aria-label="How a software factory works">
+      <source src="assets/explainer.mp4" type="video/mp4">
+      <track kind="captions" label="English" srclang="en" src="assets/explainer.vtt">
     </video>
-    <p>The film previews hooks, retries and Sketchcast’s workflow. Cloud agents are on the roadmap. <a href="https://github.com/alexanderop/factory-code#supported-scope">See what’s available today</a>.</p>
+    <div class="film-tools">
+      <select aria-label="Jump to chapter" id="chapters">
+        <option value="0">0:00 · The missing captions</option>
+        <option value="17">0:17 · What is a software factory?</option>
+        <option value="27.7">0:28 · Meet Sketchcast</option>
+        <option value="49.7">0:50 · Bug fix or feature?</option>
+        <option value="76.6">1:17 · See the proof</option>
+        <option value="83.4">1:23 · Customize in Factory Studio</option>
+        <option value="104">1:44 · Warp’s spec and hooks</option>
+        <option value="125">2:05 · GitHub Actions</option>
+        <option value="140.8">2:21 · The development lifecycle as code</option>
+        <option value="157.7">2:38 · Code without a factory</option>
+      </select>
+      <a id="version" href="assets/factory-code.mp4">Short trailer · 1:00</a>
+    </div>
+    <div id="explainer-notes">
+      <p>The caption requests are examples. Sketchcast supplies its own GitHub Actions workflow. <a href="https://github.com/alexanderop/factory-code#supported-scope">Check current support</a>.</p>
+      <details>
+        <summary>Read the transcript</summary>
+        <h3>The missing captions</h3>
+        <p>Imagine you make a video. It looks great. Then you export it, and the captions disappear. You report the bug. A day later, someone says it's fixed. How do you know? In Factory Code, you can see how the team got there. And you can ask for proof.</p>
+        <h3>What is a software factory?</h3>
+        <p>A software factory is a set of steps your team agrees on that a computer can run. It tells each coding agent what to do, what to check, and when to wait for a person.</p>
+        <h3>Meet Sketchcast</h3>
+        <p>Let's take Sketchcast. It turns a written script into a narrated video. Here are two requests for the same team. Fix those missing captions. And let me add a second language. When you open Sketchcast in Factory Code, it finds the project's factory. The first step reads the request and picks a workflow. Sketchcast calls it a playbook.</p>
+        <h3>Bug fix or feature?</h3>
+        <p>For the bug, we have to see it happen first. Export the video. Are the captions really gone? Now an agent can fix it, and write a test to catch it if it ever happens again. For a bigger feature, like bilingual captions, we start with a plan. Should viewers switch languages, or see both lines at once? That decision changes what we build. Both paths include automatic checks and a second opinion from a reviewer.</p>
+        <h3>See the proof</h3>
+        <p>Then Sketchcast records the result in the real app. You can watch the proof, even if you never read a line of code.</p>
+        <h3>Customize in Factory Studio</h3>
+        <p>So who decides how your factory works? You do. In Factory Studio, select a step, choose an agent, and tell it what to look for. Want the final say? Turn on human approval. Write the question you want your team to answer. Now the run stops at that step. You can inspect the changes, leave a note, or let it continue.</p>
+        <h3>Warp’s spec and hooks</h3>
+        <p>Underneath that diagram is a text file called factory.yaml. It lives alongside your code. Warp's Open Factory Spec gives teams a common way to describe the workers, the steps, and the rules that connect them. You can add hooks, too. In Sketchcast, a hook blocks a change if an agent edits a protected file.</p>
+        <h3>GitHub Actions</h3>
+        <p>You can run the factory locally. Or connect it to GitHub Actions, like Sketchcast does. When the project owner adds this label to a bug report, GitHub starts the workflow. The team gets a proposed change and a video to review before they accept it.</p>
+        <h3>The development lifecycle as code</h3>
+        <p>Infrastructure as code lets us describe the machines we need in a file. Now we can describe how we build software, from the first request to the final review. That's the software development lifecycle as code. Your team can review and improve the process itself.</p>
+        <h3>Code without a factory</h3>
+        <p>Just need a quick change? Work directly with Codex or Claude Code. No factory required. Factory Code. Open your project, and see how the work gets done.</p>
+      </details>
+    </div>
+    <p id="trailer-notes" hidden>The trailer previews hooks, retries and Sketchcast’s workflow. Cloud agents are on the roadmap. <a href="https://github.com/alexanderop/factory-code#supported-scope">Check current support</a>.</p>
   </dialog>
 </body>
 </html>

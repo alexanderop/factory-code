@@ -218,3 +218,42 @@ dialog.portrait { width: min(96vw, 40dvh + 36px) }
   dialog[open] { animation: enter .2s ease-out }
   @keyframes enter { from { opacity: 0; transform: translateY(8px) } }
 }
+
+/* Film controls and the accessible long-form version. */
+dialog { width: min(94vw, 1100px, 123dvh); scrollbar-color: #484b53 #101216 }
+.film-tools {
+  display: flex;
+  padding: 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+#chapters {
+  font: inherit;
+  color: var(--ink);
+  background: #191c21;
+  border: 1px solid #3b3e46;
+  border-radius: 7px;
+  padding: 8px;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+#version, summary { color: var(--accent); cursor: pointer; font-weight: 500 }
+#version:hover, summary:hover { color: var(--ink) }
+#explainer-notes details { padding: 0 20px 14px; font-size: 14px }
+#explainer-notes h3 { margin-top: 20px; font-size: 17px }
+#explainer-notes details p { padding: 0; max-width: 74ch; font-size: 16px }
+.portrait video { max-height: 59dvh }
+.portrait .film-tools { padding: 10px 15px; font-size: 13px }
+.portrait #explainer-notes details { padding-inline: 15px }
+@media (max-width: 540px) {
+  #chapters { width: 100% }
+  #version { padding-block: 4px }
+}
+@media (max-height: 540px) {
+  dialog { width: 94vw }
+  video { max-height: 68dvh }
+}

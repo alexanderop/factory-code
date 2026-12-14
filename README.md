@@ -1,10 +1,12 @@
 # Factory Code
 
-[Watch the Factory Code demo](https://alexanderop.github.io/factory-code/#watch) · [Try the interactive workflow](https://alexanderop.github.io/factory-code/#try) · [Landing page source](site/)
+[Watch Sam’s first feature (2:14)](https://alexanderop.github.io/factory-code/#watch) · [Try the checkout workflow](https://alexanderop.github.io/factory-code/#try) · [Landing page source](site/)
 
-A local coding workspace built with Electron, Effect 4, Effect UI, TypeScript, SQLite and Git. A project can supply an [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) blueprint. The server follows the blueprint, the UI shows progress, and a human can review the patch before allowing a gated stage to continue.
+Factory Code is a local coding workspace. Commit your team’s workflow in `factory.yaml` alongside the skills your agents use. Everyone who clones the repo can follow the same process, from their first change onward.
 
-Factory Code runs independently of T3 Code. It uses Git and SQLite locally and runs Codex, Claude Code and ACP-compatible agents for live work.
+The workflow uses [Warp’s Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) to define the order of work. In the demo, a Sketchcast verification skill catches a clipped button after 76 focused tests pass. The workflow sends the change back to Build, then repeats the checks and review.
+
+Factory Code runs Codex, Claude Code and ACP-compatible agents locally, independently of T3 Code. It’s built with Electron, Effect 4, Effect UI, TypeScript, SQLite and Git.
 
 See the [T3 Code feature inventory](docs/t3-parity.md) for implemented workflows and remaining gaps.
 

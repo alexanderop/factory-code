@@ -4,13 +4,15 @@ const version = document.getElementById("version");
 const movie = document.querySelector(".movie");
 
 const films = {
-  proof: ["lifecycle", "lifecycle-portrait", "lifecycle", "Define it once"],
+  proof: ["first-feature", "first-feature-portrait", "first-feature", "Sam’s first feature"],
+  checkout: ["lifecycle", "lifecycle-portrait", "lifecycle", "Checkout workflow"],
   explainer: ["explainer", "explainer-portrait", "explainer", "How a software factory works"],
   trailer: ["factory-code", "portrait", "demo", "Factory Code trailer"],
 };
 
 const chapterMenus = {
   proof: document.getElementById("chapters"),
+  checkout: document.getElementById("checkout-chapters"),
   explainer: document.getElementById("long-chapters"),
 };
 
@@ -27,6 +29,7 @@ function playFilm(id) {
   if (video.getAttribute("src") !== path) {
     const track = video.querySelector("track");
     const captionsOn = track.track.mode === "showing";
+    video.preload = "metadata";
     video.poster = "assets/" + (name === "factory-code" ? "share" : name) + ".jpg";
     track.src = "assets/" + captions + ".vtt";
     video.src = path;
@@ -35,7 +38,8 @@ function playFilm(id) {
   }
 
   video.setAttribute("aria-label", title);
-  version.textContent = id === "proof" ? "Sketchcast example · 2:50" : "Define it once · 1:44";
+  version.dataset.film = id === "proof" ? "explainer" : "proof";
+  version.textContent = id === "proof" ? "How it works · 2:50" : "Sam’s first feature · 2:14";
   version.href = id === "proof" ? "assets/explainer.mp4" : movie.href;
 
   for (const key of Object.keys(films)) {
@@ -48,13 +52,13 @@ function playFilm(id) {
   video.play().catch(() => {});
 }
 
-for (const link of [movie, version, document.getElementById("trailer")]) {
+for (const link of document.querySelectorAll("[data-film]")) {
   link.addEventListener("click", (event) => {
     if (!dialog.showModal || event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
-    playFilm(link.id === "trailer" ? "trailer" : link === version && current === "proof" ? "explainer" : "proof");
+    playFilm(link.dataset.film);
 
-    if (link.id === "trailer") version.focus();
+    if (link.closest("[hidden]")) version.focus();
   });
 }
 
@@ -98,6 +102,7 @@ function switchChoice(button, key) {
 }
 
 const descriptions = {
+  studio: "Factory Studio shows how the Sketchcast Verify stage routes rework back to Build.",
   gate: "The checkout repair workflow pauses at Review for permission to run tests.",
   answer: "Codex adds a play and pause shortcut in a separate worktree.",
   patch: "The diff shows the corrected quantity calculation and three new tests.",

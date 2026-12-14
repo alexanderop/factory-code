@@ -104,7 +104,7 @@ export function actionResult(
       current.draftSlot,
     );
 
-    return current.thread
+    return current.thread || next.workflow !== current.workflow
       ? next
       : {
           ...next,
@@ -430,6 +430,7 @@ export function actionResult(
     Stop: () => closed,
     RetryFactory: () => closed,
     Answer: () => closed,
+    ProjectWorkflow: () => ready,
     SaveDefaults: () => closed,
     Remove: (removed) =>
       fresh(

@@ -8,6 +8,7 @@ import {
   send,
   type Model,
   projectOf,
+  baseProject,
   draftFields,
   usesDirect,
   environmentOf,
@@ -94,13 +95,15 @@ export function NewThread(h: H, m: Model) {
                 ? direct
                   ? "A direct agent will use the remote checkout without running factory stages."
                   : "Review the remote checkout before sending your request."
-                : direct && p.factory
-                  ? "Work directly with an agent in a new local worktree."
-                  : p.factory
-                    ? "New runs follow the " +
-                      p.factory.name +
-                      (p.inherited ? " global blueprint." : " blueprint.")
-                    : "This repository opens in direct agent mode.",
+                : !direct && p.factory?.builtIn
+                  ? "PStack chooses a playbook based on your request. You can review each step as it runs."
+                  : direct && p.factory
+                    ? "Work directly with an agent in a new local worktree."
+                    : p.factory
+                      ? "New runs follow the " +
+                        p.factory.name +
+                        (p.inherited ? " global blueprint." : " blueprint.")
+                      : "This repository opens in direct agent mode.",
         ),
       !cloud &&
         !env &&
@@ -196,6 +199,19 @@ export function NewThread(h: H, m: Model) {
             }),
           ),
       ),
+      p.factory?.builtIn &&
+        baseProject(m).factoryProblem &&
+        h.div
+          .class("problem")
+          .children(
+            "PStack is selected. The project factory could not load. ",
+            baseProject(m).factoryProblem,
+            Button(h, {
+              label: "Refresh factory",
+              icon: "RefreshCw",
+              onClick: send(Action.cases.Refresh.make({ id: p.id })),
+            }),
+          ),
       !cloud &&
         !env &&
         p.factoryProblem &&

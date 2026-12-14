@@ -265,8 +265,25 @@ export function runPath(
   r?: Run,
 ) {
   const selected = selection(f, p);
-  const books = f.playbooks ?? [];
-  const preflight = !!f.sketchcastRunner && !!books.length && !selected.length;
+
+  const routes = f.builtIn
+    ? f.steps.find((s) => s.id === "intake")?.edges
+    : undefined;
+
+  const books =
+    routes?.map((edge) => ({
+      id: edge.to,
+      description: edge.when,
+    })) ??
+    f.playbooks ??
+    [];
+
+  const preflight = routes
+    ? !p.visits.size
+    : !!f.sketchcastRunner && !!books.length && !selected.length;
+
+  const decision =
+    f.builtIn && p.decisions.find((e) => e.stage === "intake")?.decision;
 
   const path = selected.length
     ? selected
@@ -331,6 +348,7 @@ export function runPath(
               .class("path-count")
               .children(r ? tally : String(path.length)),
         ),
+      decision && h.p.class("muted").children("Intake · " + decision.when),
       h.div.class("path-list").children(show.map((s) => row(h, f, p, s, r))),
       large &&
         visited.length < path.length &&
@@ -354,7 +372,9 @@ export function runPath(
                 h.summary(Icon(h, "ChevronRight", 13), label(book.id)),
                 h.p(book.description),
                 f.steps.flatMap((s) =>
-                  s.id.startsWith(book.id + "-") ? [row(h, f, p, s, r)] : [],
+                  (routes ? s.id === book.id : s.id.startsWith(book.id + "-"))
+                    ? [row(h, f, p, s, r)]
+                    : [],
                 ),
               ),
           ),

@@ -111,6 +111,162 @@ function until(
 }
 
 describe("factory execution", () => {
+  it("pins PStack per project, checks revisions and snapshots an approved rework loop", async () => {
+    const home = temporary();
+    const calls: string[] = [];
+    let verification = 0;
+
+    const engine = boot(home, async (run, worker) => {
+      if (worker.role !== "foreman") {
+        calls.push(run.stage);
+
+        return "Worker report for " + run.stage;
+      }
+
+      const target = new Map([
+        ["intake", "feature"],
+        ["feature", "approve"],
+        ["verify", verification === 0 ? "build" : "review"],
+        ["review", "deliver"],
+      ]).get(run.stage);
+
+      if (run.stage === "verify") verification++;
+      const step = run.factory.steps.find((s) => s.id === run.stage);
+      const index = step?.edges.findIndex((edge) => edge.to === target) ?? -1;
+
+      return JSON.stringify([index + 1]);
+    });
+
+    const demo = await until(engine, "waiting");
+    const { projects, defaults, pstack } = engine.store.state();
+    const project = projects[0];
+
+    const choice = Action.cases.ProjectWorkflow.make({
+      project: project.id,
+      choice: "pstack",
+      revision: defaults.revision,
+    });
+
+    engine.act(choice);
+    expect(() => engine.act({ ...choice, choice: null })).toThrow(/changed/);
+
+    const start = Action.cases.Start.make({
+      project: project.id,
+      revision: project.revision,
+      prompt: "Design a new capability",
+      provider: "codex",
+      model: "selected",
+      effort: "high",
+      from: "",
+      factorySelection: {
+        source: "pstack",
+        revision: pstack!.builtIn!.revision,
+      },
+    });
+
+    expect(() =>
+      engine.act({
+        ...start,
+        factorySelection: { source: "pstack", revision: "stale" },
+      }),
+    ).toThrow(/changed/);
+    expect(() => engine.act({ ...start, direct: true })).toThrow(/unavailable/);
+    expect(engine.store.state().runs).toHaveLength(1);
+    const id = engine.act(start);
+    const gate = await until(engine, "waiting", id);
+    expect(calls).toEqual(["intake", "feature", "approve"]);
+    expect(gate.factory.builtIn?.id).toBe("pstack");
+    expect(gate.factory.warning).toBe("");
+    expect(
+      gate.factory.workers.find((w) => w.id === "builder")?.body,
+    ).toContain("principle-type-system-discipline");
+    expect(
+      gate.factory.workers.find((w) => w.id === "foreman")?.body,
+    ).not.toContain("principle-type-system-discipline");
+    expect(engine.store.get(demo.id).factory).toEqual(project.factory);
+    engine.act(
+      Action.cases.Answer.make({
+        id,
+        version: gate.updated,
+        approve: true,
+        note: "Proceed",
+      }),
+    );
+    const done = await until(engine, "completed", id);
+    expect(calls).toEqual([
+      "intake",
+      "feature",
+      "approve",
+      "build",
+      "verify",
+      "build",
+      "verify",
+      "review",
+      "deliver",
+    ]);
+    expect(
+      done.entries
+        .filter((e) => e.kind === "result")
+        .every(
+          (e) => e.agent?.model === "selected" && e.agent.effort === "high",
+        ),
+    ).toBe(true);
+    engine.close();
+
+    const reopened = boot(home);
+    const saved = reopened.store.currentDefaults();
+    expect(saved.factories?.[project.id]).toBe("pstack");
+    reopened.act({ ...choice, choice: null, revision: saved.revision });
+    expect(
+      reopened.store.currentDefaults().factories?.[project.id],
+    ).toBeUndefined();
+    expect(reopened.store.get(id).factory).toEqual(gate.factory);
+    expect(reopened.store.state().projects[0].factory).toEqual(project.factory);
+  });
+
+  it("keeps a rejected PStack operation behind its human gate", async () => {
+    const calls: string[] = [];
+
+    const engine = boot(temporary(), async (run, worker) => {
+      if (worker.role === "foreman")
+        return run.stage === "intake" ? "[5]" : "[2]";
+      calls.push(run.stage);
+
+      return "Check authority";
+    });
+
+    await until(engine, "waiting");
+    const { projects, pstack } = engine.store.state();
+
+    const id = engine.act(
+      Action.cases.Start.make({
+        project: projects[0].id,
+        revision: projects[0].revision,
+        prompt: "Open a PR",
+        provider: "factory",
+        model: "",
+        from: "",
+        factorySelection: {
+          source: "pstack",
+          revision: pstack!.builtIn!.revision,
+        },
+      }),
+    );
+
+    const gate = await until(engine, "waiting", id);
+    expect(gate.stage).toBe("confirm");
+    engine.act(
+      Action.cases.Answer.make({
+        id,
+        version: gate.updated,
+        approve: false,
+        note: "Stop",
+      }),
+    );
+    expect(engine.store.get(id).status).toBe("cancelled");
+    expect(calls).toEqual(["intake", "operations", "confirm"]);
+  });
+
   it("checks drafts and refuses stale writes without changing run snapshots", async () => {
     const engine = boot(temporary());
     const run = await until(engine, "waiting");

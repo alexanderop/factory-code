@@ -31,7 +31,12 @@ import {
   Find,
   closedFind,
 } from "../features/activity/state.ts";
-import { workspaces } from "../../shared/contracts.ts";
+import {
+  preferredFactory,
+  selectFactory,
+  sourceRevision,
+} from "../../shared/factorySelection.ts";
+import { FactorySource, workspaces } from "../../shared/contracts.ts";
 import {
   Alerts,
   initialAlerts,
@@ -281,7 +286,11 @@ export const ComposerDraft = S.Struct({
   note: S.String,
   commit: S.String,
   launch: S.optionalKey(
-    S.Struct({ direct: S.Boolean, models: S.Array(ModelChoice) }),
+    S.Struct({
+      source: S.optionalKey(FactorySource),
+      direct: S.Boolean,
+      models: S.Array(ModelChoice),
+    }),
   ),
   attachments: optionalAttachments,
 });
@@ -816,6 +825,7 @@ export const Msg = UiSchema.TaggedEnum({
   },
   Filter: { project: S.String, filter: S.String },
   Edit: {},
+  CopyPStack: { global: S.Boolean },
   EditLocal: {},
   EditGlobal: {},
   OpenProposal: { proposal: Proposal },
@@ -922,10 +932,39 @@ export const send = (action: Action) => Msg.Send({ action });
 export const selected = (m: Model) =>
   m.data.runs.find((r) => r.id === m.thread);
 
-export const projectOf = (m: Model) =>
+export const baseProject = (m: Model) =>
   workspaces(m.data).find(
     (p) => p.id === (selected(m)?.project || m.project),
   ) ?? m.data.projects[0];
+
+const isSource = S.is(FactorySource);
+
+export function projectOf(m: Model) {
+  const p = baseProject(m);
+
+  if (!p || p.folder || m.thread || m.runner !== "local") return p;
+
+  if (isSource(m.workflow))
+    return selectFactory(p, m.data.defaults, m.data.pstack, m.workflow);
+
+  return p;
+}
+
+export function launchFactory(m: Model) {
+  if (m.thread || m.runner !== "local" || !isSource(m.workflow)) return {};
+
+  return {
+    factorySelection: {
+      source: m.workflow,
+      revision: sourceRevision(
+        baseProject(m),
+        m.data.defaults,
+        m.workflow,
+        m.data.pstack,
+      ),
+    },
+  };
+}
 
 export function studioTarget(m: Model) {
   const p = projectOf(m),
@@ -934,15 +973,20 @@ export function studioTarget(m: Model) {
   const global = m.section === "Global Studio";
   const factory = global ? d.factory : p.inherited ? p.localFactory : p.factory;
 
+  const id = global ? "global" : p.id;
+  const copy = m.edits.some((e) => e.id === id && e.revision === "new-pstack");
+
   return {
-    id: global ? "global" : p.id,
+    id,
     name: global ? "Global defaults" : p.name,
-    factory: factory ?? m.data.starter,
-    revision: !factory
-      ? "new"
-      : global
-        ? d.factoryRevision
-        : (p.factoryRevision ?? p.revision),
+    factory: copy ? (m.data.pstack ?? null) : (factory ?? m.data.starter),
+    revision: copy
+      ? "new-pstack"
+      : !factory
+        ? "new"
+        : global
+          ? d.factoryRevision
+          : (p.factoryRevision ?? p.revision),
   };
 }
 
@@ -1028,8 +1072,15 @@ export function currentDrafts(
     drafts[previous] =
       (!m.thread || m.draft || m.attachments.length) &&
       m.runner === "local" &&
-      models.length
-        ? { ...draft, launch: { direct: m.workflow === "direct", models } }
+      (models.length || isSource(m.workflow))
+        ? {
+            ...draft,
+            launch: {
+              direct: m.workflow === "direct",
+              models,
+              ...(isSource(m.workflow) ? { source: m.workflow } : undefined),
+            },
+          }
         : draft;
   } else delete drafts[previous];
 
@@ -1175,19 +1226,44 @@ export function draftMode(
   const p = workspaces(m.data).find((p) => p.id === project);
   const draft = pending?.launch;
   const [first, ...comparisons] = draft?.models ?? [];
+
+  const source =
+    p && !p.folder
+      ? draft
+        ? draft.source
+        : preferredFactory(p, m.data.defaults)
+      : undefined;
+
   const factory = !!p && hasProjectFactory(p);
+  const direct = draft?.direct || source === "direct";
+  const workflow = direct ? "direct" : (source ?? "factory");
 
-  if (p?.factory?.sketchcastRunner) return modeFor(m, true, undefined, project);
+  if (!direct && !source && p?.factory?.sketchcastRunner)
+    return modeFor(m, true, undefined, project);
 
-  return first && draft && (draft.direct || factory)
-    ? {
-        workflow: draft.direct ? "direct" : "factory",
-        provider: first.provider,
-        model: first.model,
-        effort: first.effort ?? "",
-        comparisons: p?.folder ? [] : comparisons,
-      }
-    : modeFor(m, factory, undefined, project);
+  if (first && (direct || source || factory))
+    return {
+      workflow,
+      provider: first.provider,
+      model: first.model,
+      effort: first.effort ?? "",
+      comparisons: p?.folder ? [] : comparisons,
+    };
+
+  if (!source) return modeFor(m, !direct && factory, undefined, project);
+
+  if (source === "direct" || (source === "pstack" && !draft)) {
+    const agent = modeFor(m, false, undefined, project);
+
+    if (
+      source === "direct" ||
+      agent.provider === "codex" ||
+      agent.provider === "claude-code"
+    )
+      return { ...agent, workflow };
+  }
+
+  return { ...modeFor(m, true, undefined, project), workflow };
 }
 
 export function modeFor(
@@ -1260,7 +1336,6 @@ export function usesDirect(m: Model) {
   return (
     !m.thread &&
     m.runner !== "github" &&
-    !(m.runner === "local" && p.factory?.sketchcastRunner) &&
     (m.workflow === "direct" ||
       (m.runner === "local" ? !hasProjectFactory(p) : !projectFactory(p)))
   );

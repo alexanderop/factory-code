@@ -783,8 +783,11 @@ export function dialog(h: H, m: Model) {
               ? "Direct agent · No factory stages or gates"
               : r?.design
                 ? "Design · " + r.design + " factory"
-                : (scope.inherited ? "Global · " : "") +
-                  (f?.name ?? "Direct thread"),
+                : (f?.builtIn
+                    ? "Built-in · "
+                    : scope.inherited
+                      ? "Global · "
+                      : "") + (f?.name ?? "Direct thread"),
           ),
           Property(
             h,
@@ -970,7 +973,11 @@ export function dialog(h: H, m: Model) {
             h,
             "Factory",
             f?.path
-              ? (scope.inherited ? "Global · " : "Project · ") + f.path
+              ? (f.builtIn
+                  ? "Built-in · "
+                  : scope.inherited
+                    ? "Global · "
+                    : "Project · ") + f.path
               : "None",
           ),
           Property(

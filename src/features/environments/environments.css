@@ -128,3 +128,17 @@
 .runner-transfer small {
   color: var(--dim);
 }
+
+.target-row .workflow-choice {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.target-row .workflow-choice select {
+  max-width: min(100%, 220px);
+}
+.workflow-choice button {
+  font-size: 11px;
+  color: var(--subtle);
+}

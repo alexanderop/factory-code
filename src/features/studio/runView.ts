@@ -53,7 +53,9 @@ function headline(run: Run, p: Progress) {
     case "ready":
       return "Ready";
     case "completed":
-      return "Workflow complete";
+      return run.factory.builtIn && run.stage === "blocked"
+        ? "Blocked · See report"
+        : "Workflow complete";
   }
 }
 

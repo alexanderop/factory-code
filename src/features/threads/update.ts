@@ -20,6 +20,7 @@ import {
   choose,
   fresh,
   draftFields,
+  launchFactory,
   selected,
   projectOf,
   usesDirect,
@@ -131,6 +132,7 @@ export const threadUpdates = {
     if (
       !r &&
       m.runner === "local" &&
+      !usesDirect(m) &&
       p.factory?.sketchcastRunner &&
       !runnerTrusted(p)
     )
@@ -175,6 +177,7 @@ export const threadUpdates = {
             project: p.id,
             revision: p.revision,
             direct: usesDirect(m),
+            ...launchFactory(m),
             prompt: m.draft,
             models: targets(m),
           }),
@@ -260,6 +263,7 @@ export const threadUpdates = {
           ...from,
           ...merge,
           direct: usesDirect(m),
+          ...launchFactory(m),
           ...effortFields(m.effort),
           provider: m.provider,
           model: m.model.trim(),

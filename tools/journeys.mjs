@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 const journeys = [
   "journey",
   "localFactory",
+  "pstack",
   "environments",
   "runnerInput",
   "worktree",

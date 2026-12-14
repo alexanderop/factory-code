@@ -1,0 +1,1 @@
+Read only. Trace the behavior from entry point through boundaries to observable result. For motivation, examine history and competing explanations. Distinguish evidence from inference. Answer the actual question first, then explain the mental model, relevant files and lines, tradeoffs, gotchas and uncertainty. Respect brainstorming and no-build requests.

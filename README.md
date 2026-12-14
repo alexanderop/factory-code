@@ -258,7 +258,7 @@ ACP agents receive portable context and file paths. They enforce their own sandb
 
 ## Choose and compare models
 
-Under **Settings → Providers → Models**, enter the model ID your Codex or Claude Code CLI accepts and an optional display name. Choose a default for the current project or select **Remember last direct chat**. Factory Code saves the catalog and project settings in the server's SQLite database. Project defaults apply to new local direct chats. Existing drafts retain their choices and factory runs retain their worker routing unless you change it.
+Under **Settings → Providers → Models**, enter the model ID your Codex or Claude Code CLI accepts and an optional display name. Choose a default for the current project or select **Remember last direct chat**. Factory Code saves the catalog and project settings in the server's SQLite database. Project model defaults apply to new local direct chats and built-in PStack drafts. Existing drafts retain their choices and factory runs retain their worker routing unless you change it.
 
 The **Choose models** arrow next to the model field lists provider defaults, custom IDs, past local models and configured workers. You can also type a model ID in the field. The picker checks for an installed CLI. Each provider decides which IDs your account can run.
 
@@ -612,9 +612,18 @@ Ask a live agent to show an interactive chart, diagram or mockup in the thread. 
 
 To try this without a provider, use **Add HTML** in an existing thread and paste a self-contained HTML page. Each preview runs in a sandboxed frame with inline CSS and JavaScript. Embed images using data URLs. External scripts and network requests are blocked by the content policy. **Source** shows the stored HTML and the expand button opens a larger view. The HTML persists across restarts. Interactive state inside the frame resets when it reloads. Changing the workspace theme updates the frame’s color scheme and CSS variables in place. Use `var(--background)`, `var(--foreground)`, `var(--card)`, `var(--border)`, `var(--accent)` and `var(--chart-1)` through `var(--chart-6)` to follow the selected palette. The agent’s standalone screenshot uses the default dark colors.
 
+## Use PStack without creating a factory
+
+1. Open a Git project and start a new **Local** thread. Choose **PStack · Built-in** in **Workflow** above the composer. Choose Codex or Claude Code, a model and a reasoning effort independently. The bundled harness uses Codex when you explicitly choose **Factory defaults**.
+2. Choose **Set as project default** to reuse this selection for new local threads in that project. The server stores your choice in SQLite. Selecting a different workflow for one draft leaves the saved choice intact. **Reset project default** removes the saved choice for future drafts. Existing runs retain their own factory snapshot.
+3. For a shared starting point, open **Settings → Global defaults** and choose **PStack · Projects without a factory** or **PStack · All projects**. Saved project choices take priority, including **Direct agent**. Fallback keeps invalid manifests visible. Plain folders, remote runners, GitHub Actions and the offline example keep their existing workflows.
+4. Open the workflow preview to inspect workers, routes and approval gates. **Customize for project** and **Copy to Global Studio** open editable drafts when the corresponding destination is empty. Review and save to install the complete copy, then choose that copy under **Workflow**. Enabling the built-in version alone writes no factory files to your repository.
+
+The [PStack blueprint](pstack/factory.yaml) works without a plugin install or network fetch. An explanation follows the investigation path. A bug goes through reproduction and root cause analysis before implementation. Larger changes use separate verification and review workers that can return a patch for rework. Each stage and routing decision may incur a separate provider call. See [playbook mapping and runtime limits](pstack/README.md).
+
 ## Follow a local factory run
 
-New local threads select the detected factory by default. Existing direct chats keep using their original workflow. If a factory is detected, **Copy request to factory draft** opens the latest text request in a separate draft for review. It leaves the original worktree and conversation in place. Requests with attachments or thread references offer a blank draft instead. If the manifest fails validation, the chat shows the error and **Refresh factory** checks the project again after a fix.
+Without a saved or global override, new local threads select the detected factory by default. Existing direct chats keep using their original workflow. If a factory is detected, **Copy request to factory draft** opens the latest text request in a separate draft for review. It leaves the original worktree and conversation in place. Requests with attachments or thread references offer a blank draft instead. If the manifest fails validation, the chat shows the error and **Refresh factory** checks the project again after a fix.
 
 Open a trusted Git project with a supported `factory/factory.yaml`. Choose **Local** and the project factory under the composer. The workflow button above the prompt opens the blueprint. Check its stages, workers and approval gates before sending a request. **Factory defaults** uses the configured harness per worker.
 
@@ -699,7 +708,7 @@ Normal agent runs get project-scoped tools. Choose **Global factory** in a desig
 Open **Settings → Global defaults**. Both global defaults start disabled.
 
 1. Choose **Create factory** to install the [starter](starter/factory.yaml) in the app’s data directory under `global/factory/`. It uses Codex, with a plan, an approval gate, implementation and review. Use **Edit in Studio** to customize it. You can also put a complete supported factory with its workers in that folder and choose **Reload**.
-2. Select **Projects without a factory** to let a project definition win, or **All projects** to override local definitions for new threads. **Project factories only** turns sharing off. An invalid project factory blocks fallback so errors remain visible. The offline example always uses its own workflow.
+2. Select **Projects without a factory** to let a project definition win, or **All projects** to override local definitions for new threads. **Project factories only** turns sharing off. An invalid project factory blocks fallback so errors remain visible. Saved project choices take priority over global modes. The offline example always uses its own workflow.
 3. Independently, edit **Global CLAUDE.md**, enable it and choose **Save defaults**. Factory Code stores the text in `global/CLAUDE.md` and the preferences in SQLite. It leaves Claude Code’s own user settings and your repositories untouched.
 
 For new live threads, including direct conversations, both CLI adapters receive the enabled global instructions followed by any root-level project `CLAUDE.md`. The prompt gives project rules priority. The files are read from disk, including uncommitted changes, and must be regular files up to 64 KiB each. Native CLI configuration can also apply. Review the sources before confirming a run. Keep secrets out of these files. Each thread stores its own plaintext snapshot in SQLite for approvals and follow-ups.

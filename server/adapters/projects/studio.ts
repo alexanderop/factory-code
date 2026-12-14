@@ -14,6 +14,16 @@ import type { Action } from "../../../shared/contracts.ts";
 
 const starterRoot = resolve(import.meta.dirname, "../../../starter");
 
+const pstackRoot = resolve(import.meta.dirname, "../../../pstack");
+
+const bundled = readFactory(pstackRoot)!;
+
+export const pstack = {
+  ...bundled,
+  builtIn: { id: "pstack" as const, revision: revision(bundled) },
+  path: "pstack/factory.yaml",
+};
+
 export const starter = {
   ...readFactory(starterRoot)!,
   path: "factory/factory.yaml",
@@ -42,11 +52,16 @@ export function validateDraft(root: string, base: string, source: string) {
     throw Error("Keep factory.yaml under 256 KiB.");
   const current = inspectTarget(root);
 
-  if (current.revision !== base)
+  if (current.revision !== (base === "new-pstack" ? "new" : base))
     throw Error(
       "The factory changed on disk. Copy your edits, then reset the draft to load the latest version.",
     );
-  const candidate = readFactory(base === "new" ? starterRoot : root, source);
+  const template = base === "new-pstack" ? pstackRoot : starterRoot;
+
+  const candidate = readFactory(
+    current.revision === "new" ? template : root,
+    source,
+  );
 
   if (!candidate) throw Error("Missing factory.yaml.");
 
@@ -67,7 +82,7 @@ export function editFactory(
   const current = validateDraft(root, draft.revision, draft.source);
 
   if (!draft.save) return;
-  const creating = draft.revision === "new";
+  const creating = draft.revision === "new" || draft.revision === "new-pstack";
 
   if (creating) mkdirSync(root, { recursive: true, mode: 0o700 });
   const path = join(root, creating ? "factory" : current.path);
@@ -75,7 +90,7 @@ export function editFactory(
 
   try {
     if (creating) {
-      cpSync(starterRoot, temp, {
+      cpSync(draft.revision === "new-pstack" ? pstackRoot : starterRoot, temp, {
         recursive: true,
         errorOnExist: true,
         force: false,
@@ -89,7 +104,7 @@ export function editFactory(
       });
     }
 
-    if (inspectTarget(root).revision !== draft.revision)
+    if (inspectTarget(root).revision !== (creating ? "new" : draft.revision))
       throw Error("File changed before save. Reload the draft.");
     renameSync(temp, path);
   } finally {

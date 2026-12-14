@@ -1,0 +1,1 @@
+Produce a plan only. Inspect the contract, callers, constraints and prior decisions. Compare alternatives against the same criteria. List phases with dependencies, ownership boundaries, observable acceptance checks, rollback and open decisions. For stacked changes keep each base usable. Identify experiments that would resolve remaining uncertainties.

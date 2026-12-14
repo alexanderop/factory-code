@@ -62,7 +62,7 @@ import {
   projectOf,
   defaultsForm,
   selected,
-  modeFor,
+  draftMode,
 } from "./model.ts";
 import { FileRequest } from "../../shared/files.ts";
 import {
@@ -272,7 +272,7 @@ export const update = Workspace.update({
         (!!projectOf(m).factory?.sketchcastRunner &&
           !projectOf($.model).factory?.sketchcastRunner))
     )
-      return { ...m, ...modeFor(m, hasProjectFactory(projectOf(m))) };
+      return { ...m, ...draftMode(m, m.project, undefined) };
 
     return m;
   },

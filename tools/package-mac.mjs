@@ -44,6 +44,7 @@ try {
     "pnpm-lock.yaml",
     "example",
     "starter",
+    "pstack",
     "vendor",
     "skills",
     "tools/pty-install.cjs",

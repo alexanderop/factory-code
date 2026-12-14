@@ -1,0 +1,1 @@
+Capture reference screenshots and measurements on the requested surface for representative states, viewport sizes, theme, scale and fonts. Stabilize time and data. Define a repeatable comparison and acceptable tolerance. Record artifacts and identify high-impact differences. Missing reference or surface is a blocker.

@@ -1,0 +1,1 @@
+Identify the skill's intended triggers, non-triggers, inputs, outputs, dependencies and safety boundaries. Inspect nearby conventions. Define representative prompts, negative cases and structural checks for directory name, SKILL.md frontmatter, referenced resources and runnable examples.

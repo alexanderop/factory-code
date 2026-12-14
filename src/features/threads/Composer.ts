@@ -124,7 +124,9 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
   const linked = remoteEnv?.projects[p.id] === r?.remote?.project;
 
   const projectRunner =
-    !cloud && !!(r ? r.factory : p.factory)?.sketchcastRunner;
+    !cloud &&
+    (r || !usesDirect(m)) &&
+    !!(r ? r.factory : p.factory)?.sketchcastRunner;
 
   const attachable =
     !projectRunner &&
@@ -175,9 +177,11 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                   : "Send a follow-up…"
               : p.folder
                 ? "Describe a task for this folder…"
-                : !cloud && !(p.inherited ? p.localFactory : p.factory)
-                  ? "Describe a task or try “Set up a local factory that runs tests before review”"
-                  : promptHint;
+                : !cloud && p.factory?.builtIn
+                  ? "Describe a task or ask a question. PStack will choose a playbook."
+                  : !cloud && !(p.inherited ? p.localFactory : p.factory)
+                    ? "Describe a task or try “Set up a local factory that runs tests before review”"
+                    : promptHint;
 
   const lockedInput = (running && !queueing) || blocked || (cloud && m.busy);
 

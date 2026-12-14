@@ -51,6 +51,10 @@ import {
   requestText,
 } from "./queue.ts";
 import { checked } from "../../domain/cards.ts";
+import {
+  selectFactory,
+  sourceRevision,
+} from "../../../shared/factorySelection.ts";
 import { chatFactory } from "../../domain/chatFactory.ts";
 import type { Store, ProjectFiles, Execution, GitHubApi } from "../../ports.ts";
 import type { cloudRunner } from "../cloud/service.ts";
@@ -158,7 +162,10 @@ export function runService(
         return "";
       }
 
-      if (action.mode !== "off" && (!d.factory || d.factory.warning))
+      if (
+        (action.mode === "all" || action.mode === "fallback") &&
+        (!d.factory || d.factory.warning)
+      )
         throw Error(
           d.problem || d.factory?.warning || "Create a global factory first.",
         );
@@ -169,7 +176,11 @@ export function runService(
             "Enter instructions before enabling global CLAUDE.md.",
         );
       writeInstructions(d, action.text);
-      store.reloadDefaults({ mode: action.mode, enabled: action.enabled });
+      store.reloadDefaults({
+        mode: action.mode,
+        enabled: action.enabled,
+        factories: d.factories ?? {},
+      });
 
       return "";
     }
@@ -487,6 +498,28 @@ export function runService(
 
         return "";
       },
+      ProjectWorkflow: (action) => {
+        const d = store.currentDefaults();
+        const p = project(action.project);
+
+        if (p.folder || d.revision !== action.revision)
+          throw Error("Project or defaults changed. Reload before saving.");
+        const factories = { ...d.factories };
+
+        if (action.choice) {
+          if (
+            action.choice !== "direct" &&
+            !localFactoryReady(
+              selectFactory(p, d, store.state().pstack, action.choice),
+            )
+          )
+            throw Error("Select an available local factory.");
+          factories[p.id] = action.choice;
+        } else delete factories[p.id];
+        store.reloadDefaults({ mode: d.mode, enabled: d.enabled, factories });
+
+        return p.id;
+      },
       CreateGlobal: saveDefaults,
       SaveDefaults: saveDefaults,
       FactoryEdit: (action) => {
@@ -769,7 +802,29 @@ export function runService(
               }
             : effective(local, defaults),
           offline = action.provider === "example",
-          p = offline ? local : current;
+          source = action.factorySelection?.source,
+          p = offline
+            ? local
+            : source
+              ? selectFactory(current, defaults, store.state().pstack, source)
+              : current;
+
+        if (
+          source &&
+          (hosted ||
+            offline ||
+            action.direct ||
+            action.design ||
+            p.folder ||
+            action.factorySelection?.revision !==
+              sourceRevision(current, defaults, source, store.state().pstack) ||
+            !p.factory)
+        ) {
+          if (!scratch) store.put(local);
+          throw Error(
+            "The selected factory is unavailable or changed. Review the workflow before launching.",
+          );
+        }
 
         if (
           current.revision !== action.revision ||
@@ -898,7 +953,9 @@ export function runService(
           ...paired,
           project: p.id,
           inherited:
-            action.design || action.direct ? false : (p.inherited ?? false),
+            action.design || action.direct || factory.builtIn
+              ? false
+              : (p.inherited ?? false),
           instructions: offline ? "" : instructions,
           instructionSource: p.instructionSource ?? "",
           provider: action.provider,

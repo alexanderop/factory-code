@@ -15,9 +15,15 @@ export const modes = {
   off: "Project factories only",
   fallback: "Projects without a factory",
   all: "All projects",
+  "pstack-fallback": "PStack · Projects without a factory",
+  "pstack-all": "PStack · All projects",
 } as const;
 
 const descriptions = {
+  "pstack-fallback":
+    "Use built-in PStack when a Git project has no factory. Saved project choices take priority.",
+  "pstack-all":
+    "Use built-in PStack for new Git threads unless a project choice is saved.",
   all: "Overrides project factories for new threads. Project files stay untouched.",
   fallback: "Each project’s own factory takes priority.",
   off: "The global factory is off. Choose where to apply it above.",
@@ -78,25 +84,25 @@ export function defaultsPanel(h: H, m: Model) {
     dirty &&
       d.factory &&
       h.p.class("muted").children("Save your defaults before opening Studio."),
-    (d.factory || d.mode !== "off") &&
-      Select(h, {
-        key: "global-mode",
-        props: {
-          label: "Apply global factory to",
-          value: m.globalMode,
-          framed: true,
-          disabled: locked,
-          options: Object.entries(modes).map(([value, label]) => ({
-            value,
-            label,
-          })),
-        },
-        onEmit: {
-          Changed: ({ value }) =>
-            Msg.Mode({ mode: Schema.decodeUnknownSync(Mode)(value) }),
-        },
-      }),
-    d.factory && h.p.class("muted").children(descriptions[m.globalMode]),
+    Select(h, {
+      key: "global-mode",
+      props: {
+        label: "Apply global factory to",
+        value: m.globalMode,
+        framed: true,
+        disabled: locked,
+        options: Object.entries(modes).map(([value, label]) => ({
+          value,
+          label,
+          disabled: !d.factory && (value === "all" || value === "fallback"),
+        })),
+      },
+      onEmit: {
+        Changed: ({ value }) =>
+          Msg.Mode({ mode: Schema.decodeUnknownSync(Mode)(value) }),
+      },
+    }),
+    h.p.class("muted").children(descriptions[m.globalMode]),
     h.div.class("apart rules-header").children(
       h.strong.class("line").children(Icon(h, "FileCode2"), "Global CLAUDE.md"),
       Switch(h, {

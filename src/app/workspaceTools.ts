@@ -227,13 +227,15 @@ export function workspaceTools(
     !editing &&
     !p.folder &&
     tool(
-      p.inherited
-        ? "Edit global factory"
-        : p.factory
-          ? "Edit factory"
-          : "Open project factory editor",
+      p.factory?.builtIn
+        ? "Open project factory editor"
+        : p.inherited
+          ? "Edit global factory"
+          : p.factory
+            ? "Edit factory"
+            : "Open project factory editor",
       "Pencil",
-      Msg.Edit(),
+      p.factory?.builtIn ? Msg.EditLocal() : Msg.Edit(),
     );
 
   const factoryTools = [

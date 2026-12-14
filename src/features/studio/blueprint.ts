@@ -16,6 +16,7 @@ import {
   type Edge,
   type Run,
   type Stage,
+  projectFactory,
   providerName,
   label,
 } from "../../../shared/contracts.ts";
@@ -41,6 +42,7 @@ export function pipeline(
   const step = f.steps.find((s) => s.id === m.detail);
   const worker = f.workers.find((w) => w.id === step?.worker);
 
+  const agent = r ?? m;
   const automated = !!f.sketchcastRunner && worker?.role === "foreman";
   const hooks = automated ? undefined : worker?.hooks;
   const local = !full && !r?.cloud;
@@ -151,8 +153,8 @@ export function pipeline(
               : Property(
                   h,
                   "Harness",
-                  r && r.provider !== "factory"
-                    ? providerName(r.provider)
+                  agent.provider !== "factory"
+                    ? providerName(agent.provider)
                     : providerName(worker.provider),
                 ),
             !automated &&
@@ -161,7 +163,9 @@ export function pipeline(
                 "Model",
                 r?.provider === "example"
                   ? "Deterministic"
-                  : r?.model || worker.model || "Default",
+                  : (agent.provider === "factory"
+                      ? worker.model
+                      : agent.model) || "Default",
               ),
             !!hooks?.length && h.h4("Hooks"),
             hooks?.flatMap((hook) => [
@@ -352,15 +356,32 @@ export function pipeline(
             ),
       full && r && runJournal(h, f, progress, r),
     ),
-    projectOf(m).factory &&
-      Button(h, {
-        label: projectOf(m).inherited
-          ? "Open Global Factory Studio"
-          : "Open Factory Studio",
-        onClick: Msg.Edit(),
-        icon: "Pencil",
-        variant: "link",
-      }),
+    f.builtIn
+      ? h.div.class("line").children(
+          !projectFactory(projectOf(m)) &&
+            Button(h, {
+              label: "Customize for project",
+              icon: "Copy",
+              variant: "link",
+              onClick: Msg.CopyPStack({ global: false }),
+            }),
+          !m.data.defaults.factory &&
+            Button(h, {
+              label: "Copy to Global Studio",
+              icon: "Copy",
+              variant: "link",
+              onClick: Msg.CopyPStack({ global: true }),
+            }),
+        )
+      : projectOf(m).factory &&
+          Button(h, {
+            label: projectOf(m).inherited
+              ? "Open Global Factory Studio"
+              : "Open Factory Studio",
+            onClick: Msg.Edit(),
+            icon: "Pencil",
+            variant: "link",
+          }),
     h.div.class("flow-bottom").children(
       Button(h, {
         label: f.path || "Direct thread",

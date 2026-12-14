@@ -1,0 +1,1 @@
+State the hypothesis and pass criteria before evaluating. Use sanitized independent fixtures, the same natural request and a baseline. Blind the judge to the variant when possible. Compare actual transcripts and artifacts against a rubric. Report samples, variability, failures and limitations. Do not promote changes or claim trials that could not run.

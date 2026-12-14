@@ -13,3 +13,7 @@ dist/
 .foundry-local/
 
 /test-results/
+
+# Local offline trigger credentials and Wrangler state
+/infra/inbox/.dev.vars*
+/infra/inbox/.wrangler/

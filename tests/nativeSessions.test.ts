@@ -272,3 +272,29 @@ it("partitions per-model session costs and omits unchanged models", () => {
   const unnamed = { ...first, model: "" };
   expect(sessionUsage([unnamed], [unnamed])).toEqual([unnamed]);
 });
+
+it("only reopens the current provider turn for a recorded continuation", () => {
+  const interrupted: Run = {
+    ...base,
+    nativeSession: { ...base.nativeSession!, request: 2, interrupted: true },
+    entries: [...base.entries, entry("chat", "running", "agent")],
+    execution: {
+      request: 2,
+      position: 3,
+      phase: "worker",
+      recoveries: 1,
+      accounts: "default",
+      point: null,
+      continuing: true,
+    },
+  };
+
+  expect(nativeSession(interrupted, true, vi.fn())?.resume).toBe(id);
+  expect(
+    nativeSession({ ...interrupted, execution: null }, true, vi.fn())?.resume,
+  ).toBeUndefined();
+  expect(
+    nativeSession({ ...interrupted, workspaceVersion: "moved" }, true, vi.fn())
+      ?.resume,
+  ).toBeUndefined();
+});

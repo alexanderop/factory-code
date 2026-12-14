@@ -13,6 +13,7 @@
     "dev": "vite build && node server/main.ts",
     "build": "vite build",
     "start": "node server/main.ts",
+    "service": "node tools/service.mjs",
     "runner": "node server/runner.ts",
     "package:mac": "vite build && node tools/package-mac.mjs",
     "desktop": "vite build && electron .",

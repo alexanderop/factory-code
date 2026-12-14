@@ -269,6 +269,7 @@ export function dailyPanel(h: H, m: Model) {
               (job.minutes ? " · Every " + job.minutes + " min" : " · Once"),
           ),
           h.p(job.prompt.slice(0, 320)),
+          h.details.children(h.summary("Automation ID"), h.code(job.id)),
           Actions(h).children(
             action("run", "Run now"),
             job.enabled ? action("pause", "Pause") : action("resume", "Resume"),

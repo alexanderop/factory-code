@@ -93,6 +93,7 @@ const Collection = S.Struct({
 });
 
 export const Daily = S.Struct({
+  inboxReceipt: S.optionalKey(S.String),
   collections: S.optionalKey(S.Array(Collection)),
   browser: S.optionalKey(S.Record(S.String, BrowserPolicy)),
   access: S.optionalKey(S.Record(S.String, Access)),

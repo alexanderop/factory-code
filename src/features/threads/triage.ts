@@ -1,3 +1,4 @@
+import { recoveryDefaults } from "../../../shared/recovery.ts";
 import { permissionSettings } from "../permissions/view.ts";
 import { SidebarChange, target } from "../../../shared/sidebar.ts";
 import { Action, type Run } from "../../../shared/contracts.ts";
@@ -146,8 +147,6 @@ export function snoozePanel(h: H, m: Model, r: Run, rows?: readonly Run[]) {
   );
 }
 
-import { recoveryDefaults } from "../../../shared/recovery.ts";
-
 export function threadSettings(h: H, m: Model) {
   const form = m.threadForm;
 
@@ -163,7 +162,7 @@ export function threadSettings(h: H, m: Model) {
   const issue = settingsIssue(settings);
 
   const toggle = (
-    key: "onMerge" | "keepPulls" | "handoffDetails",
+    key: "background" | "onMerge" | "keepPulls" | "handoffDetails",
     label: string,
   ) =>
     h.div.class("apart").children(
@@ -226,6 +225,9 @@ export function threadSettings(h: H, m: Model) {
     h.p(
       "Share saved commands, output excerpts and edited paths with future local agents, including after switching providers. These can contain private information. Off shares only the outcome and exit code.",
     ),
+    h.h4("Background execution"),
+    toggle("background", "Keep running after closing the last window on macOS"),
+    h.p("Reopen Factory Code from the Dock. Quit the app to stop its server."),
     h.h4("Restart recovery"),
     h.p(
       "After a server restart, continue eligible work in the same checkout. Continuations can change files and incur model charges. Changes to the checkout or pending decisions require review.",

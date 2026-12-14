@@ -56,6 +56,7 @@ const url =
   (process.env.FACTORY_CODE_PORT || process.env.FOUNDRY_PORT || 4547);
 
 let child,
+  background = false,
   quitting = false;
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -351,7 +352,9 @@ else
       [path.join(__dirname, "server/main.ts")],
       { cwd: __dirname, stdio: ["ignore", "pipe", "pipe", "ipc"] },
     );
-    child.on("message", (list) => {
+    delete process.env.FACTORY_CODE_INBOX_TOKEN;
+    child.on("message", ({ dirs: list, background: keepRunning }) => {
+      background = process.platform === "darwin" && keepRunning;
       dirs.clear();
 
       for (const [id, dir] of list) dirs.set(id, dir);
@@ -368,6 +371,14 @@ else
     child.stdout.on("data", (chunk) => {
       if (chunk.toString().includes("Factory Code ready")) open();
     });
+
+    function reopen() {
+      if (!quitting && background && !BrowserWindow.getAllWindows().length)
+        open();
+    }
+
+    app.on("activate", reopen);
+    app.on("second-instance", reopen);
     child.on("exit", () => {
       if (!quitting) {
         dialog.showErrorBox(
@@ -379,7 +390,9 @@ else
     });
   });
 
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", () => {
+  if (!background) app.quit();
+});
 
 app.on("before-quit", () => {
   quitting = true;

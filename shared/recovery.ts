@@ -1,4 +1,5 @@
 import { Schema as S } from "effect";
+import { Handoff, SessionState } from "./activity.ts";
 import type { Run } from "./contracts.ts";
 
 export const RecoverySettings = S.Struct({
@@ -40,8 +41,16 @@ export const Cursor = S.Struct({
   accounts: S.String,
   point: S.NullOr(S.Struct({ head: S.String, tree: S.String })),
   pid: S.optionalKey(S.Int),
+  deferred: S.optionalKey(S.Struct({ until: S.Int, checks: S.Int })),
   approval: S.optionalKey(S.Boolean),
   continuing: S.optionalKey(S.Boolean),
+  receipt: S.optionalKey(
+    S.Struct({
+      text: S.String,
+      handoff: S.optionalKey(Handoff),
+      session: S.optionalKey(SessionState),
+    }),
+  ),
 });
 
 export type Cursor = typeof Cursor.Type;
@@ -55,6 +64,18 @@ export function currentCursor(run: Run) {
     cursor.request < 0 ||
     cursor.position < cursor.request ||
     cursor.position >= run.entries.length
+  )
+    return;
+
+  const event = run.entries[cursor.position];
+
+  if (
+    (cursor.phase === "worker" && event.kind !== "running") ||
+    (cursor.phase === "routing" && event.factoryOperation !== "route") ||
+    (cursor.phase === "selected" && !event.decision) ||
+    (cursor.phase === "approved" && event.kind !== "answer") ||
+    (cursor.phase === "result" && event.kind !== "result") ||
+    (cursor.receipt && cursor.phase !== "worker" && cursor.phase !== "routing")
   )
     return;
 

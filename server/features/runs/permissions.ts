@@ -9,10 +9,7 @@ import {
 import type { Store, RequestPermission } from "../../ports.ts";
 import { append, entry } from "./events.ts";
 
-function ruleKey(
-  run: import("../../../shared/contracts.ts").Run,
-  job: Approval,
-) {
+function ruleKey(run: Run, job: Approval) {
   return createHash("sha256")
     .update(
       JSON.stringify([
@@ -113,6 +110,11 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
             );
 
           try {
+            if (stillAllowed && current.execution)
+              store.save({
+                ...current,
+                execution: { ...current.execution, approval: true },
+              });
             reply(stillAllowed ? "allow" : "deny");
             store.save(
               append(
@@ -214,17 +216,9 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
       job.reply(choice, answer);
       pending.delete(key);
 
-      const patch: {
-        -readonly [K in "toolRules" | "execution"]?: NonNullable<Run[K]>;
-      } = {};
-
-      if (rules) patch.toolRules = rules;
-
-      if (run.execution)
-        patch.execution = {
-          ...run.execution,
-          approval: [...pending.values()].some((p) => p.request.id === id),
-        };
+      // A reply may start a command immediately. Keep the durable marker
+      // until the worker returns a report, even after its prompt closes.
+      const patch = rules ? { toolRules: rules } : {};
 
       const label = {
         deny: "Denied",

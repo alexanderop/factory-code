@@ -31,7 +31,7 @@ import { promptSummary } from "../../../shared/context.ts";
 import { referencedRuns } from "./context.ts";
 import { GitRequest, Publication } from "../../../shared/git.ts";
 import { publish } from "./publication.ts";
-import type { Scope } from "effect";
+import { Effect, type Scope } from "effect";
 import {
   Action,
   runnerTrusted,
@@ -40,7 +40,12 @@ import {
   type Run,
   permitted,
 } from "../../../shared/contracts.ts";
-import { checkpoint, recover } from "./recovery.ts";
+import {
+  checkpoint,
+  recover,
+  checkpointProblem,
+  checkpointResume,
+} from "./recovery.ts";
 import { execution } from "./execution.ts";
 import { append, entry } from "./events.ts";
 import {
@@ -1027,6 +1032,36 @@ export function runService(
         if (publishing.has(run.id))
           throw Error("Wait for publication to finish.");
 
+        if (run.execution?.pid && workers.processAlive?.(run.execution.pid))
+          throw Error("The earlier provider process may still be running.");
+
+        if (target.kind === "checkpoint") {
+          if (!run.execution)
+            throw Error("The checkpoint is no longer available.");
+
+          const problem = checkpointProblem(
+            run,
+            run.execution,
+            store.state(),
+            workers,
+          );
+
+          if (problem)
+            throw Error(
+              problem + " Start a new request to review the current workspace.",
+            );
+          const { deferred: _deferred, ...saved } = run.execution;
+
+          return launch(
+            append(
+              { ...run, execution: saved },
+              entry(run.stage, "log", "Resuming saved factory checkpoint"),
+              { status: "running" },
+            ),
+            checkpointResume(run.execution),
+          );
+        }
+
         const next = append(
           run,
           entry(
@@ -1039,7 +1074,8 @@ export function runService(
           { status: "running" },
         );
 
-        return launch(next, target.kind);
+        // An explicit retry replaces a failed or invalid reply.
+        return launch({ ...next, execution: null }, target.kind);
       },
 
       Answer: (action) => {
@@ -1172,7 +1208,7 @@ export function runService(
 
   let initialized = false;
 
-  function initialize() {
+  function initialize(registered?: ReadonlySet<string>) {
     if (initialized) return;
     initialized = true;
 
@@ -1194,16 +1230,67 @@ export function runService(
       }
     }
 
-    for (const run of store.state().runs)
-      if (run.remote && run.status === "running") remote.watch(run.id);
-      else if (run.cloud && run.status === "running") cloud.resume(run);
-      else if (run.status === "running") {
+    for (const run of store.state().runs) {
+      if (run.status === "running") {
+        if (run.remote) remote.watch(run.id);
+        else if (run.cloud) cloud.resume(run);
+      } else if (!run.remote && run.queue?.items.length && !run.queue.paused)
+        store.save(pauseQueue(run));
+    }
+
+    function restart(first: boolean) {
+      const runs = store.state().runs;
+
+      let slots =
+        3 -
+        runs.filter(
+          (r) =>
+            r.status === "running" &&
+            r.execution?.recoveries &&
+            !r.execution.deferred,
+        ).length;
+
+      if (first) slots = 3;
+      let pending = false;
+      const now = Date.now();
+
+      for (const run of runs) {
+        if (
+          run.remote ||
+          run.cloud ||
+          run.status !== "running" ||
+          (!first && !run.execution?.deferred)
+        )
+          continue;
         let reason;
 
         try {
-          reason = recover(run, store.state(), workers, launch);
+          if (
+            registered
+              ? !run.paired || !registered.has(run.project)
+              : run.paired
+          )
+            reason = "The original runner checkout is no longer registered.";
+          else
+            reason = recover(
+              run,
+              store.state(),
+              workers,
+              launch,
+              (r) => store.save(r),
+              now,
+              slots > 0,
+            );
 
-          if (!reason) continue;
+          if (reason === "pending") {
+            pending = true;
+            continue;
+          }
+
+          if (!reason) {
+            slots--;
+            continue;
+          }
         } catch {
           reason = "The saved execution could not be restarted safely.";
         }
@@ -1226,8 +1313,22 @@ export function runService(
             },
           ),
         );
-      } else if (!run.remote && run.queue?.items.length && !run.queue.paused)
-        store.save(pauseQueue(run));
+      }
+
+      return pending;
+    }
+
+    if (restart(true))
+      Effect.runSync(
+        Effect.forkIn(
+          Effect.gen(function* () {
+            do {
+              yield* Effect.sleep("2 seconds");
+            } while (restart(false));
+          }),
+          scope,
+        ),
+      );
   }
 
   async function handle(

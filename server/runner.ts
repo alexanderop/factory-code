@@ -27,6 +27,7 @@ const run = Effect.gen(function* () {
   );
 
   delete process.env.FACTORY_CODE_RUNNER_TOKEN;
+  delete process.env.FACTORY_CODE_INBOX_TOKEN;
   const engine = yield* Engine;
 
   const host = runnerHost(
@@ -41,7 +42,6 @@ const run = Effect.gen(function* () {
     process.env.FACTORY_CODE_RUNNER_WORKSPACE === "1",
   );
 
-  engine.initialize();
   yield* Effect.acquireRelease(
     Effect.tryPromise(
       () =>
@@ -57,6 +57,7 @@ const run = Effect.gen(function* () {
         host.closeAllConnections();
       }),
   );
+  engine.initialize(host.registered);
   const address = host.address();
 
   if (address && !Predicate.isString(address))

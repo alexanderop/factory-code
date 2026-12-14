@@ -30,8 +30,12 @@ export function dailyService(
   const save = (patch: Partial<Daily>) =>
     store.setDaily({ ...read(), ...patch, revision: read().revision + 1 });
 
-  function put(job: Automation) {
-    save({ jobs: [job, ...read().jobs.filter((j) => j.id !== job.id)] });
+  function put(job: Automation, receipt?: string) {
+    const patch: Partial<Daily> = receipt ? { inboxReceipt: receipt } : {};
+    save({
+      ...patch,
+      jobs: [job, ...read().jobs.filter((j) => j.id !== job.id)],
+    });
   }
 
   function continuation(
@@ -60,7 +64,12 @@ export function dailyService(
     return run;
   }
 
-  function execute(job: Automation, now: number, scheduled: boolean) {
+  function execute(
+    job: Automation,
+    now: number,
+    scheduled: boolean,
+    receipt?: string,
+  ) {
     const { projects, runs } = store.state();
 
     const project = (job.thread ? workspaces(store.state()) : projects).find(
@@ -91,7 +100,7 @@ export function dailyService(
       : { ...job, history };
 
     // Claim the occurrence before starting a process. Do not replay an uncertain launch after a crash.
-    put(next);
+    put(next, receipt);
 
     let run = "",
       error = "";
@@ -378,5 +387,49 @@ export function dailyService(
     }
   }
 
-  return { manage, tick };
+  // Only the FIFO head is ever delivered. Claim it with the history row
+  // before dispatch, so a lost acknowledgement cannot start another agent.
+  function deliver(id: string, receipt: string) {
+    const settings = read();
+
+    if (settings.inboxReceipt === receipt) return true;
+    const job = settings.jobs.find((item) => item.id === id);
+
+    if (!job || !job.enabled) return false;
+    const active = job.activeRun ?? job.history.find((h) => h.run)?.run;
+
+    if (
+      active &&
+      store
+        .state()
+        .runs.some(
+          (r) => r.id === active && (busy(r) || r.status === "interrupted"),
+        )
+    )
+      return false;
+    const state = store.state();
+
+    const project = (job.thread ? workspaces(state) : state.projects).find(
+      (p) => p.id === job.project,
+    );
+
+    if (
+      !project ||
+      project.revision !== job.revision ||
+      (project.folder && !job.thread)
+    )
+      return false;
+
+    try {
+      continuation(job);
+    } catch {
+      return false;
+    }
+
+    execute(job, Date.now(), false, receipt);
+
+    return true;
+  }
+
+  return { manage, tick, deliver };
 }

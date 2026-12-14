@@ -457,6 +457,62 @@ try {
     JSON.stringify(["Approval needed", "Example thread", true]),
   );
   assert.equal(await app.evaluate(() => process.env.FC_TEST_BADGE), "2");
+
+  if (process.platform === "darwin") {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Threads", exact: true }).click();
+    await page
+      .getByRole("switch", { name: /Keep running after closing/ })
+      .click();
+    await page.getByLabel("Maximum recoveries per request").selectOption("2");
+
+    const saving = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/action") &&
+        !!r.request().postData()?.includes("ThreadSettings"),
+    );
+
+    await page.getByRole("button", { name: "Save thread settings" }).click();
+    assert((await saving).ok());
+    await page.keyboard.press("Escape");
+    await app.evaluate(async ({ BrowserWindow }) => {
+      if (BrowserWindow.getAllWindows().length !== 1)
+        throw Error("Expected one remaining window.");
+      const window = BrowserWindow.getAllWindows()[0];
+      await new Promise<void>((done) => {
+        window.once("closed", () => done());
+        window.close();
+      });
+    });
+    assert.equal(
+      await app.evaluate(
+        ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
+      ),
+      0,
+    );
+
+    const [reopened] = await Promise.all([
+      app.waitForEvent("window", { timeout: 10000 }),
+      app.evaluate(({ app }) => {
+        app.emit("activate");
+      }),
+    ]);
+
+    await reopened
+      .getByRole("button", { name: "Settings", exact: true })
+      .click();
+    await reopened
+      .getByRole("button", { name: "Threads", exact: true })
+      .click();
+    assert.equal(
+      await reopened.getByLabel("Maximum recoveries per request").inputValue(),
+      "2",
+    );
+    console.log(
+      "Closing the last window kept the host running and activation restored the saved recovery settings.",
+    );
+  }
+
   console.log(
     "Electron verified terminal splits and pane shortcuts, notification routing and badges with simulated OS delivery, folder mentions, file previews, simulated external links, native controls and YAML autocomplete.",
   );

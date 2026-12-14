@@ -1,3 +1,4 @@
+import { currentCursor } from "./recovery.ts";
 import type { Entry, Factory, Run, Stage } from "./contracts.ts";
 
 export const maxFactorySteps = 32;
@@ -33,6 +34,24 @@ export function retryTarget(run: Run) {
     turn.some((e) => e.hookStatus === "denied")
   )
     return;
+
+  const cursor = currentCursor(run);
+
+  if (
+    run.status === "interrupted" &&
+    cursor &&
+    (cursor.phase === "ready" ||
+      cursor.phase === "result" ||
+      cursor.phase === "selected" ||
+      cursor.phase === "approved" ||
+      cursor.receipt)
+  ) {
+    return {
+      kind: "checkpoint" as const,
+      label:
+        run.factory.steps.find((s) => s.id === run.stage)?.label ?? "Start",
+    };
+  }
 
   const last = turn.findLast(
     (e) =>

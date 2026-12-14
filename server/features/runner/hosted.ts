@@ -381,6 +381,7 @@ export function hostedRuns(
 
     return {
       ...exposed,
+      execution: null,
       nativeSession: null,
       ...live,
       checkpoints: [],
@@ -406,5 +407,5 @@ export function hostedRuns(
     };
   }
 
-  return { handle, scope };
+  return { handle, scope, registered: new Set(projects.values()) };
 }

@@ -22,8 +22,32 @@ const store = openStore(home, ["codex"]);
 const adapters = localAdapters(
   home,
   new Map(),
-  async (run, worker, instruction) => {
+  async (
+    run,
+    worker,
+    instruction,
+    _signal,
+    _progress,
+    _target,
+    _paths,
+    _threads,
+    control,
+  ) => {
     appendFileSync(join(home, "calls"), worker.id + "\n");
+
+    if (boundary === "permission") {
+      control?.permission?.(
+        {
+          title: "Write file",
+          details: "mkdir a",
+          reason: "change",
+          scope: "once",
+          session: false,
+        },
+        () => {},
+      );
+      process.kill(process.pid, "SIGKILL");
+    }
 
     if (boundary === "agent") process.kill(process.pid, "SIGKILL");
 
@@ -77,6 +101,25 @@ engine.initialize();
 store.subscribe(() => {
   const run = store.state().runs[0];
 
+  if (
+    boundary === run?.execution?.phase + "-receipt" &&
+    run?.execution?.receipt
+  )
+    process.kill(process.pid, "SIGKILL");
+
+  if (boundary === "approved" && run?.status === "waiting") {
+    queueMicrotask(() =>
+      engine.act(
+        Action.cases.Answer.make({
+          id: run.id,
+          version: run.updated,
+          approve: true,
+          note: "already approved",
+        }),
+      ),
+    );
+  }
+
   if (run?.execution?.phase === boundary) process.kill(process.pid, "SIGKILL");
 });
 
@@ -87,7 +130,8 @@ engine.act(
     prompt: "Fix it",
     model: "",
     provider: "codex",
-    direct: boundary === "agent" || boundary === "partial",
+    permission: boundary === "permission" ? "supervised" : "standard",
+    direct: ["agent", "partial", "permission"].includes(boundary),
     from: "",
   }),
 );

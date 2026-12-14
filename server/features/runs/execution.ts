@@ -43,15 +43,13 @@ import { explain } from "../../domain/errors.ts";
 import { withHooks } from "./hooks.ts";
 import type { Store, Execution } from "../../ports.ts";
 
-import { checkpoint, continuation, type Resume } from "./recovery.ts";
+import { checkpoint, continuation, evidence, type Resume } from "./recovery.ts";
 
 const parseSelection = Schema.decodeOption(
   Schema.fromJsonString(Schema.Array(Schema.Int)),
 );
 
-class WorkerError extends Schema.TaggedError<WorkerError>()("WorkerError", {
-  message: Schema.String,
-}) {}
+import { WorkerError, activity, dispatch } from "./workflow.ts";
 
 export function execution(
   store: Pick<Store, "get" | "save" | "state">,
@@ -90,6 +88,8 @@ export function execution(
     resuming: Resume,
   ) {
     let run = store.get(id);
+
+    if (run.status !== "running") return;
 
     if (available && !available(run))
       return yield* Effect.fail(
@@ -170,6 +170,28 @@ export function execution(
     // invocation so late callbacks cannot write into the next stage.
     let compacted = false;
     let history: Pick<Run["entries"][number], "handoff" | "session"> = {};
+
+    // Commit the provider result before parsing a decision, computing a diff
+    // or opening a gate. A crash in any of those steps reuses this receipt.
+    function record(text: string) {
+      const latest = store.get(id);
+      const cursor = latest.execution;
+
+      if (
+        !cursor ||
+        latest.status !== "running" ||
+        cursor.position !== run.execution?.position
+      )
+        return;
+
+      const receipt =
+        cursor.phase === "worker" ? { text, ...history } : { text };
+
+      store.save({
+        ...latest,
+        execution: { ...cursor, receipt, point: evidence(latest, workers) },
+      });
+    }
 
     function reportHook(
       text: string,
@@ -720,34 +742,43 @@ export function execution(
       if (routes.some((e) => e.when)) {
         const gate = factory.steps.find((s) => s.id === run.stage)?.gate;
 
-        run = append(run, {
-          ...entry(
-            run.stage,
-            "log",
-            "Evaluating routes from " + (run.stage || "start"),
-          ),
-          factoryOperation: "route",
-        });
-        run = checkpoint(run, "routing", workers);
-        store.save(run);
+        if (!run.execution?.receipt) {
+          run = append(run, {
+            ...entry(
+              run.stage,
+              "log",
+              "Evaluating routes from " + (run.stage || "start"),
+            ),
+            factoryOperation: "route",
+          });
+          run = checkpoint(run, "routing", workers);
+          store.save(run);
+        }
 
-        const choice = yield* call((signal) =>
-          invokeWorker(
-            foreman,
-            [
-              "Evaluate the outgoing conditions for " +
-                (run.stage || "start") +
-                " in order, using the request, latest stage result and any gate answer. Do not execute tasks or modify files.",
-              gate?.name
-                ? "The latest human answer is for gate " + gate.name + "."
-                : "",
-              "Return ONLY a JSON array of matching route numbers. The earliest match wins. Use [] if none match. For example, [2] means the second route.",
-              ...routes.map((e, i) => i + 1 + ". " + e.to + " when " + e.when),
-            ]
-              .filter(Boolean)
-              .join("\n"),
-            signal,
+        const choice = yield* activity(
+          run,
+          "route",
+          call((signal) =>
+            invokeWorker(
+              foreman,
+              [
+                "Evaluate the outgoing conditions for " +
+                  (run.stage || "start") +
+                  " in order, using the request, latest stage result and any gate answer. Do not execute tasks or modify files.",
+                gate?.name
+                  ? "The latest human answer is for gate " + gate.name + "."
+                  : "",
+                "Return ONLY a JSON array of matching route numbers. The earliest match wins. Use [] if none match. For example, [2] means the second route.",
+                ...routes.map(
+                  (e, i) => i + 1 + ". " + e.to + " when " + e.when,
+                ),
+              ]
+                .filter(Boolean)
+                .join("\n"),
+              signal,
+            ),
           ),
+          record,
         );
 
         run = store.get(id);
@@ -796,26 +827,36 @@ export function execution(
         return finishTurn();
       }
 
-      if (attempts >= maxFactorySteps)
+      const savedReport =
+        resuming === "continue" ? run.execution?.receipt : undefined;
+
+      if (!savedReport && attempts >= maxFactorySteps)
         return yield* Effect.fail(
           new WorkerError({
             message: "Reached 32 transitions. Check the blueprint for a loop.",
           }),
         );
-      attempts++;
       const step = factory.steps.find((s) => s.id === edge.to)!;
       const worker = factory.workers.find((w) => w.id === step.worker)!;
-      const startedEntry = entry(step.id, "running", worker.id);
-      run = append(
-        run,
-        factory.path
-          ? { ...startedEntry, factoryOperation: "worker" }
-          : startedEntry,
-        { stage: step.id },
-      );
-      run = checkpoint(run, "worker", workers, resuming === "continue");
-      store.save(run);
-      const started = Date.now();
+
+      if (!savedReport) {
+        attempts++;
+        const startedEntry = entry(step.id, "running", worker.id);
+        run = append(
+          run,
+          factory.path
+            ? { ...startedEntry, factoryOperation: "worker" }
+            : startedEntry,
+          { stage: step.id },
+        );
+        run = checkpoint(run, "worker", workers, resuming === "continue");
+        store.save(run);
+      }
+
+      const started =
+        savedReport && run.execution
+          ? run.entries[run.execution.position].time
+          : Date.now();
 
       const task = [
         factory.path &&
@@ -850,17 +891,29 @@ export function execution(
 
       history = {};
 
-      const report = yield* call((signal) =>
-        run.provider === "example"
-          ? withHooks(
-              worker,
-              hookSnapshot && (() => hookSnapshot(run)),
-              reportHook,
-              () =>
-                demo?.(run, step, signal) ??
-                Promise.reject(Error("This offline workflow is unavailable.")),
-            )
-          : invokeWorker(worker, task, signal, true),
+      if (savedReport?.session) history = { session: savedReport.session };
+
+      if (savedReport?.handoff)
+        history = { ...history, handoff: savedReport.handoff };
+
+      const report = yield* activity(
+        run,
+        "worker",
+        call((signal) =>
+          run.provider === "example"
+            ? withHooks(
+                worker,
+                hookSnapshot && (() => hookSnapshot(run)),
+                reportHook,
+                () =>
+                  demo?.(run, step, signal) ??
+                  Promise.reject(
+                    Error("This offline workflow is unavailable."),
+                  ),
+              )
+            : invokeWorker(worker, task, signal, true),
+        ),
+        record,
       );
 
       run = store.get(id);
@@ -946,10 +999,10 @@ export function execution(
 
     let stopped = false;
 
-    const work = drain(run.id, resume, setup).pipe(
+    const work = dispatch(prepared, drain(run.id, resume, setup)).pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => {
-          if (stopped) return;
+          if (stopped || Cause.hasInterruptsOnly(cause)) return;
           const latest = store.get(run.id);
 
           if (latest.status !== "running") return;

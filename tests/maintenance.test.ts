@@ -150,5 +150,11 @@ it.effect(
       yield* TestClock.adjust("1 minute");
       restarted.tick(() => false, yield* Clock.currentTimeMillis);
       expect(launched).toHaveLength(2);
+      expect(restarted.deliver("job", "delivery")).toBe(false);
+      store.save({ ...store.get(launched[1]), status: "completed" });
+      expect(restarted.deliver("job", "delivery")).toBe(true);
+      expect(make().deliver("job", "delivery")).toBe(true);
+      expect(make().deliver("missing", "new")).toBe(false);
+      expect(launched).toHaveLength(3);
     }),
 );

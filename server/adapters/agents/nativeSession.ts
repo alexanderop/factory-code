@@ -10,7 +10,7 @@ const validId = S.is(sessionId);
 
 export class MissingSession extends Error {}
 
-// Only use a local provider identifier for the immediately preceding request.
+// Only the preceding request or the same interrupted turn can own a local session.
 // A fork reuses the saved ID only to branch at the retained provider turn.
 export function nativeSession(
   run: Run,

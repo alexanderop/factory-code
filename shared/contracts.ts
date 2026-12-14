@@ -1,3 +1,4 @@
+import { Cursor } from "./recovery.ts";
 import { RewindDraft, RewindPlan } from "./rewind.ts";
 import { Daily, DailyChange } from "./daily.ts";
 import {
@@ -474,8 +475,6 @@ export const QueueChange = S.TaggedUnion({
 });
 
 export const Control = S.Struct({ token: S.String, busy: S.Boolean });
-
-import { Cursor } from "./recovery.ts";
 
 export const Run = S.Struct({
   execution: S.optionalKey(S.NullOr(Cursor)),

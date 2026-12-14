@@ -4,6 +4,7 @@ import { RecoverySettings } from "./recovery.ts";
 import { PermissionDefaults } from "./permissions.ts";
 
 export const ThreadSettings = S.Struct({
+  background: S.optionalKey(S.Boolean),
   recovery: S.optionalKey(RecoverySettings),
   permissions: S.optionalKey(PermissionDefaults),
   handoffDetails: S.optionalKey(S.Boolean),

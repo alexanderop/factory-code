@@ -269,6 +269,7 @@ export function retryPanel(h: H, m: Model, run: Run) {
 
   if (!retry) return false;
   const route = retry.kind === "route";
+  const saved = retry.kind === "checkpoint";
 
   return h.details
     .key(run.id + "-" + run.updated)
@@ -276,22 +277,30 @@ export function retryPanel(h: H, m: Model, run: Run) {
     .children(
       h.summary(
         Icon(h, "RotateCcw", 15),
-        route
-          ? "Retry routing from " + retry.label
-          : "Retry stage · " + retry.label,
+        saved
+          ? "Resume saved checkpoint · " + retry.label
+          : route
+            ? "Retry routing from " + retry.label
+            : "Retry stage · " + retry.label,
         Icon(h, "ChevronDown", 14),
       ),
       h.p(
-        route
-          ? "Ask the foreman to choose again using the saved result and any approval. The selected route will continue automatically."
-          : "Repeat this worker and continue from its result. The worktree may contain partial changes. Review them first to avoid repeating side effects.",
+        saved
+          ? "Inspect the worktree and earlier decisions before continuing. Saved results will be reused."
+          : route
+            ? "Ask the foreman to choose again using the saved result and any approval. The selected route will continue automatically."
+            : "Repeat this worker and continue from its result. The worktree may contain partial changes. Review them first to avoid repeating side effects.",
       ),
       h.p(
         "Earlier stages stay saved. This can incur additional model charges.",
       ),
       h.div.class("line").children(
         Button(h, {
-          label: route ? "Retry route" : "Retry worker",
+          label: saved
+            ? "Resume checkpoint"
+            : route
+              ? "Retry route"
+              : "Retry worker",
           icon: "RotateCcw",
           variant: "primary",
           disabled: m.busy || !m.online,

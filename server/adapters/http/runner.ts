@@ -43,7 +43,7 @@ export function runnerHost(
 
   const shells = allowTerminal ? terminals(engine.store) : undefined;
 
-  const { handle, scope } = hostedRuns(
+  const { handle, scope, registered } = hostedRuns(
     engine,
     paths,
     bedrock,
@@ -179,5 +179,5 @@ export function runnerHost(
 
   server.once("close", shutdownTerminals);
 
-  return Object.assign(server, { shutdownTerminals });
+  return Object.assign(server, { shutdownTerminals, registered });
 }

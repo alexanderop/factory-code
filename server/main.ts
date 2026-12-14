@@ -1,3 +1,4 @@
+import { triggerInbox } from "./adapters/triggerInbox.ts";
 import { awsHost } from "./adapters/aws/host.ts";
 import { terminalSockets } from "./adapters/http/terminals.ts";
 import { terminals } from "./adapters/terminal.ts";
@@ -15,6 +16,16 @@ import { engineLayer } from "./engine.ts";
 
 // Keep runner credentials out of child processes and the renderer.
 const tokens = new Map<string, string>();
+
+const inbox = process.env.FACTORY_CODE_INBOX_URL
+  ? triggerInbox(
+      process.env.FACTORY_CODE_INBOX_URL,
+      process.env.FACTORY_CODE_INBOX_TOKEN ?? "",
+      process.env.FACTORY_CODE_INBOX_JOB ?? "",
+    )
+  : undefined;
+
+delete process.env.FACTORY_CODE_INBOX_TOKEN;
 
 for (const [key, value] of Object.entries(process.env)) {
   if (key.startsWith("FACTORY_CODE_TOKEN_") && value) {
@@ -74,6 +85,8 @@ const serve = Effect.gen(function* () {
   }
 
   engine.initialize();
+
+  if (inbox) yield* Effect.forkScoped(inbox(engine.daily));
   yield* Effect.forkIn(
     Effect.try(() => engine.daily.tick((id) => shells.hasShell(id, true))).pipe(
       Effect.catch(() => Effect.void),
@@ -111,10 +124,13 @@ const serve = Effect.gen(function* () {
   if (process.send) {
     const paths = () => {
       const state = engine.store.state();
-      process.send?.([
-        ...state.projects.map((p) => [p.id, p.path]),
-        ...state.runs.map((r) => [r.id, r.cwd]),
-      ]);
+      process.send?.({
+        background: !!state.threadSettings.background,
+        dirs: [
+          ...state.projects.map((p) => [p.id, p.path]),
+          ...state.runs.map((r) => [r.id, r.cwd]),
+        ],
+      });
     };
 
     yield* Effect.acquireRelease(

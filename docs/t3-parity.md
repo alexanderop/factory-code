@@ -42,7 +42,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 
 **Mobile and media**
 
-- [ ] Add mobile clients, push notifications and a background service.
+- [ ] Add mobile clients and push notifications.
 - [ ] Support mobile touch selection.
 - [ ] Support mobile transfers, native video input, additional preview controls and provider-specific limits.
 - [ ] Add Office document, ebook and disk image previews and cross-platform HEIC conversion.
@@ -255,6 +255,8 @@ Expand device and file support, then fill in the remaining preferences and speci
 ### Automation and usage
 
 #### Automation
+
+- [x] [Recover conversations and factory runs after restart](recovery.md), keep a macOS host running in the background and optionally buffer offline triggers in a Cloudflare Durable Object.
 
 - [x] Schedule one-time and repeating local runs, pause, edit, resume or run now, open past runs and handle missed intervals after restart.
 

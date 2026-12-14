@@ -87,7 +87,7 @@ In the command palette and thread search, enter a project name, branch, PR URL, 
 
 ## Organize and continue a thread
 
-Open **Thread options** to pin a thread, assign it to a named group, settle it or reopen it. The sidebar separates pinned, active, working and settled threads. The filters and keyboard navigation follow the displayed order. A follow-up reopens a settled thread. Archived threads stay in Run history and the Archived filter. Restore one before sending a follow-up. The example and remote threads have their original follow-up restrictions.
+Open **Thread options** to pin a thread, assign it to a named group, settle it or reopen it. Click **Settled** at the bottom of the sidebar to see settled threads alongside active work. The count includes all settled threads in the current project filter. The filters and keyboard navigation follow the displayed order. A follow-up reopens a settled thread. Archived threads stay in Run history and the Archived filter. Restore one before sending a follow-up. The example and remote threads have their original follow-up restrictions.
 
 ### Work without a repository
 
@@ -218,7 +218,7 @@ Settled lists show ten entries at a time. **Show more** expands the list. The op
 
 Cmd/Ctrl-click rows to select several threads or Shift-click for a range. Right-click a selected row or choose **Organize selected** to group, move, pin, settle, snooze or archive the selection. The counts in the menu show how many threads qualify.
 
-- Click a group heading to collapse it. The selected thread remains visible. This browser remembers the setting separately for each section. Settled and Snoozed groups start collapsed.
+- Click a group heading to collapse it. The selected thread remains visible. This browser remembers the setting separately for each section. The Settled section and Snoozed groups start collapsed. The archive icon in the footer opens the Archived filter.
 - Open the heading’s **…** menu or right-click it. **New thread in group** opens a separate draft for the selected project. The new thread joins the group on launch. Members keep their positions as work proceeds.
 - Pin, settle, reopen, snooze and wake apply to eligible members under that heading. Renaming or ungrouping applies to all unarchived members. **Unpin group** in Pinned includes snoozed members and members in other projects.
 - A thread joining a fully snoozed group inherits its latest wake time, except when waiting for approval. A name belonging only to settled threads creates a separate group.

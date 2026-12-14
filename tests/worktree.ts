@@ -386,6 +386,7 @@ try {
   await page.getByRole("heading", { name: /Pinned · Quality/ }).waitFor();
   await click("Thread options");
   await click("Settle thread");
+  await click("Settled (1)");
   await page.getByRole("heading", { name: /Settled · Quality/ }).waitFor();
   await click("Filter threads");
   await click("Settled");

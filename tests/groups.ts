@@ -88,7 +88,42 @@ try {
 
   const heading = (name: RegExp) => page.getByRole("heading", { name });
   const name = page.getByRole("textbox", { name: "Group name" });
+  const settled = button("Settled (12)");
+
+  async function assertSettledAboveFooter() {
+    const bottom = await settled.boundingBox();
+    const footer = await button("Settings").boundingBox();
+    assert.ok(bottom && footer);
+    const gap = footer.y - (bottom.y + bottom.height);
+    assert.ok(
+      gap >= 0 && gap < 12,
+      `Gap between Settled and Settings is ${gap}px`,
+    );
+  }
+
   await page.goto(url);
+  await settled.waitFor();
+  assert.equal(await settled.getAttribute("aria-expanded"), "false");
+  assert.equal(await row("History entry").count(), 0);
+  await assertSettledAboveFooter();
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await row("Echo").scrollIntoViewIfNeeded();
+  await assertSettledAboveFooter();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await settled.click();
+  await row("Alpha").waitFor();
+  const above = await row("Alpha").boundingBox();
+  const expanded = await settled.boundingBox();
+  const below = await row("History entry 1 ").boundingBox();
+  assert.ok(
+    above && expanded && below && above.y < expanded.y && expanded.y < below.y,
+  );
+  await page.reload();
+  await row("History entry 2 ").waitFor();
+  assert.equal(await settled.getAttribute("aria-expanded"), "true");
+  await settled.click();
+  await row("History entry 2 ").waitFor({ state: "hidden" });
+  assert.equal(await row("History entry").count(), 0);
   await row("Alpha").click({ modifiers: ["ControlOrMeta"] });
   await row("Charlie").click({ modifiers: ["Shift"] });
   await button("Organize selected (3)").waitFor();
@@ -129,6 +164,7 @@ try {
   await page.keyboard.press("Control+z");
   await click("Group actions for Pinned · Review");
   await click("Settle group (4)");
+  await click("Settled (16)");
   await heading(/Settled · Review/).waitFor();
   await click("Undo");
   await click("Group actions for Pinned · Review");
@@ -150,7 +186,7 @@ try {
   await button("Undo").waitFor();
   await button("Undo").waitFor({ state: "hidden", timeout: 7500 });
   await page.keyboard.press("Control+z");
-  await heading(/^Settled\s*1/).waitFor();
+  await button("Settled (13)").waitFor();
   await row("Alpha").click({ modifiers: ["ControlOrMeta"] });
   await row("Bravo").click({ modifiers: ["ControlOrMeta"] });
   await click("Organize selected (2)");
@@ -193,7 +229,7 @@ try {
     .first()
     .waitFor();
   const history = heading(/Settled · History/);
-  await history.getByRole("button").click();
+  await history.getByRole("button", { expanded: true }).waitFor();
   await row("History entry 10").waitFor();
   assert.equal(await row("History entry 11").count(), 0);
   await click("Show more in Settled · History");

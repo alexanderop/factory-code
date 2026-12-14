@@ -18,6 +18,11 @@ export const SidebarLayout = S.Struct({
 
 export const defaultLayout = { working: true, projects: false };
 export const pageSize = 10;
+export const settledKey = "shelf/Settled";
+
+export function settledClosed(m: Model) {
+  return m.filter === "Threads" && (m.folded[settledKey] ?? true);
+}
 
 export interface Heading {
   readonly key: string;
@@ -53,6 +58,7 @@ export function groups(m: Model) {
   for (const part of m.filter === "Threads"
     ? sections.filter((s) => s !== "Snoozed")
     : [m.filter]) {
+    const closed = part === "Settled" && settledClosed(m);
     const buckets = new Map<string, Run[]>();
 
     const folders = part === "Active" && m.layout.projects;
@@ -90,7 +96,7 @@ export function groups(m: Model) {
       const collapsed =
         !!bucket &&
         part !== "Archived" &&
-        (m.folded[key] ?? (part === "Settled" || part === "Snoozed"));
+        (m.folded[key] ?? part === "Snoozed");
 
       const limit =
         part === "Settled" ? (m.limits[key] ?? pageSize) : rows.length;
@@ -107,12 +113,12 @@ export function groups(m: Model) {
         section: part,
         group,
         project,
-        more: collapsed ? 0 : rows.length - page.length,
+        more: closed || collapsed ? 0 : rows.length - page.length,
         name,
         title: name ? part + " · " + name : part,
         collapsed,
         rows,
-        visible: page,
+        visible: closed ? [] : page,
       });
     }
   }

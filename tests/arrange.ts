@@ -176,9 +176,9 @@ try {
   await heading(/^Pinned\s*2/).waitFor();
   await order(["Bravo", "Echo", "Alpha", "Delta", "Charlie"]);
   await drop("Bravo", "Settled");
-  await heading(/^Settled/).waitFor();
+  await click("Settled (1)");
   await drop("Bravo", "Active");
-  await heading(/^Settled/).waitFor({ state: "hidden" });
+  await button("Settled (0)").waitFor();
   await order(["Echo", "Bravo", "Alpha", "Delta", "Charlie"]);
 
   async function dragRange(
@@ -205,17 +205,17 @@ try {
   }
 
   await dragRange("Bravo", "Delta", "Settle", true);
-  assert.equal(await heading(/^Settled/).count(), 0);
+  assert.equal(await button("Settled (0)").count(), 1);
   await dragRange("Bravo", "Delta", "Settle");
-  await heading(/^Settled\s*3/).waitFor();
+  await button("Settled (3)").waitFor();
   await page.getByText("Settled · 3 threads", { exact: true }).waitFor();
   await order(["Echo", "Charlie", "Alpha", "Bravo", "Delta"]);
   await dragRange("Delta", "Alpha", "Reopen");
-  await heading(/^Settled/).waitFor({ state: "hidden" });
+  await button("Settled (0)").waitFor();
   await click("Undo");
-  await heading(/^Settled\s*3/).waitFor();
+  await button("Settled (3)").waitFor();
   await dragRange("Alpha", "Delta", "Reopen");
-  await heading(/^Settled/).waitFor({ state: "hidden" });
+  await button("Settled (0)").waitFor();
 
   await click("Snoozed (2)");
   await dragRange("Tomorrow", "Later", "Wake");
@@ -224,9 +224,9 @@ try {
   await block("Tomorrow").waitFor();
   await block("Later").hover();
   await block("Later").getByRole("button", { name: "Settle" }).click();
-  await heading(/^Settled\s*1/).waitFor();
+  await button("Settled (1)").waitFor();
   await click("Undo");
-  await heading(/^Settled/).waitFor({ state: "hidden" });
+  await button("Settled (0)").waitFor();
 
   async function create(group: string, thread: string) {
     await row(thread).click({ button: "right" });

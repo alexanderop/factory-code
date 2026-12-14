@@ -6,13 +6,74 @@ import { Button, Icon } from "../../components/controls.ts";
 import { ThreadList } from "./ThreadList.ts";
 import { Msg, set, projectOf, type Model } from "../../app/model.ts";
 import { headingView, selectedBar } from "./groupView.ts";
-import { groups } from "./organization.ts";
+import {
+  groups,
+  settledClosed,
+  settledKey,
+  type Heading,
+} from "./organization.ts";
 import { formatKey } from "../shortcuts/shortcuts.ts";
 import type { H } from "../../app/ui.ts";
+
+function threadGroup(h: H, m: Model, group: Heading, showHeading: boolean) {
+  return h.section
+    .key(group.key)
+    .attr(
+      "data-drop-group",
+      ["Active", "Pinned", "Settled"].includes(group.section)
+        ? group.key
+        : undefined,
+    )
+    .children(
+      (!!group.group || !!group.project || showHeading) &&
+        headingView(h, m, group),
+      ThreadList(h, m, group.visible, "sidebar", group),
+      group.more > 0 &&
+        Button(h, {
+          variant: "plain",
+          label: "Show more (" + group.more + " remaining)",
+          accessibleLabel: "Show more in " + group.title,
+          icon: "ChevronDown",
+          onClick: Msg.ShowMore({ key: group.key }),
+        }),
+    );
+}
+
+function settledShelf(h: H, m: Model, members: Heading[]) {
+  const count = members.reduce((total, group) => total + group.rows.length, 0);
+  const closed = settledClosed(m);
+
+  return h.section.class("shelf").children(
+    h.h4(
+      h.button
+        .class("shelf-toggle")
+        .attrs({
+          "aria-expanded": String(!closed),
+          "aria-label": "Settled (" + count + ")",
+        })
+        .on("click", Msg.Fold({ key: settledKey, collapsed: !closed }))
+        .children(
+          "Settled",
+          h.span(String(count)),
+          Icon(h, closed ? "ChevronRight" : "ChevronDown", 12),
+        ),
+    ),
+    !closed &&
+      h.div.class("scroll").children(
+        members.map((group) => threadGroup(h, m, group, false)),
+        !count && h.small.class("empty-shelf").children("No settled threads"),
+      ),
+  );
+}
 
 export function Sidebar(h: H, m: Model, width: number) {
   const p = projectOf(m);
   const lists = groups(m);
+
+  const main = lists.filter(
+    (group) => m.filter !== "Threads" || group.section !== "Settled",
+  );
+
   const drafts = visibleDrafts(m);
   const paletteKey = formatKey(m.mac, m.keys.palette);
 
@@ -136,59 +197,50 @@ export function Sidebar(h: H, m: Model, width: number) {
             onClick: Msg.ArrangeMode(),
           }),
         ),
-      h.div.class("groups scroll").children(
-        !!drafts.length && draftList(h, m, drafts),
-        lists.map((group) =>
-          h.section
-            .key(group.key)
-            .attr(
-              "data-drop-group",
-              ["Active", "Pinned", "Settled"].includes(group.section)
-                ? group.key
-                : undefined,
-            )
-            .children(
-              (lists.length !== 1 ||
+      h.div.class("groups").children(
+        h.div.class("scroll primary-threads").children(
+          !!drafts.length && draftList(h, m, drafts),
+          main.map((group) =>
+            threadGroup(
+              h,
+              m,
+              group,
+              main.length !== 1 ||
                 drafts.length > 0 ||
                 filtered ||
                 m.arranging ||
-                group.section !== "Active" ||
-                !!group.group ||
-                !!group.project) &&
-                headingView(h, m, group),
-              ThreadList(h, m, group.visible, "sidebar", group),
-              group.more > 0 &&
-                Button(h, {
-                  variant: "plain",
-                  label: "Show more (" + group.more + " remaining)",
-                  accessibleLabel: "Show more in " + group.title,
-                  icon: "ChevronDown",
-                  onClick: Msg.ShowMore({ key: group.key }),
-                }),
+                group.section !== "Active",
+            ),
+          ),
+          m.filter === "Threads" &&
+            snoozed > 0 &&
+            Button(h, {
+              icon: "Moon",
+              variant: "plain",
+              label: "Snoozed (" + snoozed + ")",
+              onClick: Msg.Filter({
+                project: m.projectFilter,
+                filter: "Snoozed",
+              }),
+            }),
+          !lists.length &&
+            !drafts.length &&
+            !(m.filter === "Threads" && snoozed) &&
+            h.div.class("empty-rail").children(
+              h.small(filtered ? "No matching threads" : "No threads yet"),
+              Button(h, {
+                label: "Start a thread",
+                onClick: Msg.New({ id: filter?.id ?? p.id }),
+                icon: "Plus",
+                variant: "plain",
+              }),
             ),
         ),
         m.filter === "Threads" &&
-          snoozed > 0 &&
-          Button(h, {
-            icon: "Moon",
-            variant: "plain",
-            label: "Snoozed (" + snoozed + ")",
-            onClick: Msg.Filter({
-              project: m.projectFilter,
-              filter: "Snoozed",
-            }),
-          }),
-        !lists.length &&
-          !drafts.length &&
-          !(m.filter === "Threads" && snoozed) &&
-          h.div.class("empty-rail").children(
-            h.small(filtered ? "No matching threads" : "No threads yet"),
-            Button(h, {
-              label: "Start a thread",
-              onClick: Msg.New({ id: filter?.id ?? p.id }),
-              icon: "Plus",
-              variant: "plain",
-            }),
+          settledShelf(
+            h,
+            m,
+            lists.filter((group) => group.section === "Settled"),
           ),
       ),
       m.filter !== "Archived" &&
@@ -201,28 +253,6 @@ export function Sidebar(h: H, m: Model, width: number) {
             ).map((name) => h.div.attr("data-drop-group", name).children(name)),
           ),
       h.div.class("side-bottom").children(
-        h.button
-          .class("archive-toggle")
-          .on(
-            "click",
-            Msg.Filter({
-              project: m.projectFilter,
-              filter: m.filter === "Archived" ? "Threads" : "Archived",
-            }),
-          )
-          .children(
-            m.filter === "Archived" ? "Active threads" : "Archived",
-            h.span(
-              String(
-                m.data.runs.filter(
-                  (r) =>
-                    !r.sideChat &&
-                    (m.filter === "Archived" ? !r.archived : r.archived),
-                ).length,
-              ),
-            ),
-            Icon(h, "ChevronRight", 13),
-          ),
         h.div.class("line").children(
           Button(h, {
             label: "Usage",
@@ -241,6 +271,16 @@ export function Sidebar(h: H, m: Model, width: number) {
             onClick: set("modal", "Run history"),
             icon: "History",
             variant: "icon",
+          }),
+          Button(h, {
+            label: m.filter === "Archived" ? "Active threads" : "Archived",
+            icon: "Archive",
+            variant: "icon",
+            selected: m.filter === "Archived",
+            onClick: Msg.Filter({
+              project: m.projectFilter,
+              filter: m.filter === "Archived" ? "Threads" : "Archived",
+            }),
           }),
           h.button
             .class("plain inbox", m.filter === "Inbox" && "highlight")

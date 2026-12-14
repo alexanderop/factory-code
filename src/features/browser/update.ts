@@ -1,3 +1,4 @@
+import { openSurface } from "../workspacePanel/state.ts";
 import { BrowserAction } from "../../../shared/browser.ts";
 import { Workspace } from "../../app/definition.ts";
 import { PreviewRequest } from "../../app/ports.ts";
@@ -17,6 +18,7 @@ const navigating = BrowserAction.isAnyOf([
 export const browserUpdates = {
   OpenInBrowser: Workspace.update("OpenInBrowser", ($, { url }) =>
     $.evolve({
+      ...openSurface($.model, "Browser"),
       modal: "",
       preview: { ...$.model.preview, open: true, loading: true },
     }).run(

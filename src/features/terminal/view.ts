@@ -380,17 +380,20 @@ export function terminalPanel(h: H, m: Model, branch: string, dock = false) {
               variant: "icon",
               onClick: Msg.Toggle({ key: "shellRight" }),
             }),
-          Button(h, {
-            label: m.shellLarge ? "Restore terminal" : "Expand terminal",
-            icon: m.shellLarge ? "ArrowDown" : "ArrowUp",
-            variant: "icon",
-            onClick: Msg.Toggle({ key: "shellLarge" }),
-          }),
+          !dock &&
+            Button(h, {
+              label: m.shellLarge ? "Restore terminal" : "Expand terminal",
+              icon: m.shellLarge ? "ArrowDown" : "ArrowUp",
+              variant: "icon",
+              onClick: Msg.Toggle({ key: "shellLarge" }),
+            }),
           Button(h, {
             label: "Hide terminal",
             icon: "X",
             variant: "icon",
-            onClick: Msg.Shortcut({ command: "terminal" }),
+            onClick: dock
+              ? Msg.Toggle({ key: "panel" })
+              : Msg.Shortcut({ command: "terminal" }),
           }),
         ),
       ),

@@ -65,14 +65,6 @@
   border-radius: calc(8px * var(--corner-scale, 1));
   padding: 10px;
 }
-.action-rail {
-  border-top: 1px solid var(--line);
-  margin-top: 5px;
-  padding-top: 5px;
-}
-.action-rail .rail-row:not(:first-child) {
-  padding-left: 15px;
-}
 .script-option {
   min-height: 30px;
 }

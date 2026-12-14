@@ -95,7 +95,13 @@ try {
   // Let the new project replace the example thread's workspace controls.
   await combo("Workflow").waitFor();
   const open = () => click("Open #7 Fix sorting");
-  await click("Pull requests");
+  await click("Toggle right panel");
+  const right = page.getByRole("region", { name: "Right panel" });
+  await right
+    .getByRole("button", { name: "Pull requests", exact: true })
+    .click();
+  await right.getByRole("button", { name: "Open #8 Refresh icons" }).waitFor();
+  await click("Open Pull requests in main view");
   await button("Open #8 Refresh icons").waitFor();
   await field("Search pull requests").fill("sorting");
   await button("Open #8 Refresh icons").waitFor({ state: "hidden" });

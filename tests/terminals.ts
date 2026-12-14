@@ -124,9 +124,11 @@ try {
     `node -e 'require("http").createServer().listen(0,"127.0.0.1",()=>console.log("server-"+123))'`,
     "server-123",
   );
+  await click("Toggle thread details");
   await page
     .getByRole("button", { name: /localhost:\d+ Terminal 1/ })
     .waitFor({ timeout: 10000 });
+  await click("Toggle thread details");
   await click("Running servers");
   await page.getByRole("button", { name: /^Stop server on port / }).click();
   await page.getByText("No listening servers").waitFor();
@@ -140,6 +142,8 @@ try {
     "panel-123",
   );
   await click("Hide terminal");
+
+  await click("Toggle thread details");
 
   const serverRow = page.getByRole("button", {
     name: /localhost:\d+ Terminal 1/,
@@ -159,6 +163,7 @@ try {
     port,
   );
   await click("Hide browser");
+  await click("Toggle thread details");
   await page
     .getByRole("button", { name: new RegExp("^Stop .* on port " + port + "$") })
     .click();

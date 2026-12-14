@@ -1,0 +1,78 @@
+import { Workspace } from "../../app/definition.ts";
+import { SaveTerminal } from "../../app/ports.ts";
+import { arrange, layoutOf } from "../terminal/layout.ts";
+import { savedLayout } from "../terminal/update.ts";
+import {
+  panelOf,
+  openSurface,
+  changePanel,
+  removeTab,
+  reorder,
+} from "./state.ts";
+
+export const panelUpdates = {
+  Details: Workspace.update("Details", ($, { open }) =>
+    $.evolve({ detailsOpen: open }),
+  ),
+  OpenSurface: Workspace.update("OpenSurface", ($, { tab, add }) => {
+    const m = $.model;
+    const next = openSurface(m, tab);
+
+    if (!add || next === m || !panelOf(m).tabs.includes(tab)) return next;
+
+    if (
+      tab === "Browser" &&
+      !m.preview.recording &&
+      (!m.preview.info.agent || m.preview.info.taken)
+    )
+      return {
+        ...next,
+        preview: {
+          ...next.preview,
+          creating: true,
+          address: "",
+          drawer: "",
+          picking: false,
+        },
+      };
+
+    if (tab === "Terminal") {
+      const layout = arrange(layoutOf(m), "New");
+
+      return $.evolve({
+        ...next,
+        terminals: { ...m.terminals, [m.thread]: layout },
+        shellFocus: m.shellFocus + 1,
+      }).run(
+        SaveTerminal.make({ id: m.thread, layout: savedLayout(next, layout) }),
+      );
+    }
+
+    return next;
+  }),
+  CloseSurface: Workspace.update("CloseSurface", ($, { tab }) =>
+    changePanel($.model, removeTab(panelOf($.model), tab)),
+  ),
+  MoveSurface: Workspace.update("MoveSurface", ($, { tab, to }) =>
+    changePanel($.model, reorder(panelOf($.model), tab, to)),
+  ),
+  MaximizePanel: Workspace.update("MaximizePanel", ($) => {
+    const panel = panelOf($.model);
+
+    const m = $.model;
+
+    const maximized =
+      panel.maximized || (panel.active === "Browser" && m.preview.large);
+
+    return changePanel(
+      { ...m, preview: { ...m.preview, large: false } },
+      { ...panel, maximized: !maximized },
+    );
+  }),
+  PanelWidth: Workspace.update("PanelWidth", ($, { width }) =>
+    changePanel($.model, {
+      ...panelOf($.model),
+      width: Math.min(10000, Math.max(0, width)),
+    }),
+  ),
+};

@@ -1,3 +1,12 @@
+import { panelUpdates } from "../features/workspacePanel/update.ts";
+import {
+  currentSurface,
+  visibleIssue,
+  openSurface,
+  togglePanel,
+  syncSurface,
+  toDrawer,
+} from "../features/workspacePanel/state.ts";
 import { pathQuery, ProjectIntent } from "../../shared/projectPicker.ts";
 import { threadMode } from "../features/permissions/state.ts";
 import {
@@ -76,7 +85,6 @@ import {
   choose,
   fresh,
   projectOf,
-  workspacePanelOpen,
   defaultsForm,
   selected,
   draftMode,
@@ -96,6 +104,7 @@ import { environmentUpdates } from "../features/environments/update.ts";
 
 export const update = Workspace.update({
   ...appearanceUpdates,
+  ...panelUpdates,
   MarkdownRaw: ($, { scope }) => $.evolve({ markdownRaw: scope }),
   FilePreview: ($, { scope }) =>
     $.evolve({ filePreview: scope, reviewSelection: null }),
@@ -289,7 +298,7 @@ export const update = Workspace.update({
       m.section === "Activity" &&
       !m.draft &&
       !m.modal &&
-      !m.sideId &&
+      !currentSurface(m) &&
       m.diffs.automatic
     ) {
       m.section = "Changes";
@@ -504,12 +513,12 @@ export const update = Workspace.update({
       case "openPath":
         return { ...next, reviewSelection: null };
       case "section":
-        return {
+        return syncSurface({
           ...next,
           activityFind: closedFind,
           ...resetReview,
           detail: "",
-        };
+        });
       case "modal": {
         const modal = {
           ...next,
@@ -570,13 +579,8 @@ export const update = Workspace.update({
           $.model.activityFind.open &&
           $.model.section === "Activity"
         ? $.evolve({ activityFind: closedFind })
-        : !$.model.modal &&
-            $.model.issue.open &&
-            !$.model.preview.open &&
-            !$.model.sideId &&
-            $.model.section === "Activity" &&
-            selected($.model)?.issueLinks?.items.length
-          ? $.evolve({ issue: closedIssue })
+        : !$.model.modal && visibleIssue($.model)
+          ? syncSurface({ ...$.model, issue: closedIssue })
           : $.model.modal === "Context"
             ? $.evolve({
                 modal: $.model.context.returnModal,
@@ -845,23 +849,22 @@ export const update = Workspace.update({
           .filter(Boolean)
           .join(" ") + " ",
     }),
-  Toggle: ($, { key }) =>
-    key === "shellLarge"
-      ? $.evolve({
-          shellLarge: !$.model.shellLarge,
-          shellFocus: $.model.shellFocus + 1,
-        })
-      : key === "panel" &&
-          ($.model.preview.open ||
-            ($.model.issue.open && selected($.model)?.issueLinks?.items.length))
-        ? $.evolve({
-            panel: true,
-            issue: closedIssue,
-            preview: { ...$.model.preview, open: false, recording: false },
-          })
-        : key === "panel"
-          ? $.evolve({ panel: !workspacePanelOpen($.model) })
-          : { ...$.model, [key]: !$.model[key] },
+  Toggle: ($, { key }) => {
+    const m = $.model;
+
+    if (key === "shellLarge")
+      return $.evolve({
+        shellLarge: !m.shellLarge,
+        shellFocus: m.shellFocus + 1,
+      });
+
+    if (key === "panel") return togglePanel(m);
+
+    if (key === "shellRight")
+      return m.shellRight ? toDrawer(m) : openSurface(m, "Terminal");
+
+    return { ...m, [key]: !m[key] };
+  },
   Mode: ($, { mode }) => $.evolve({ globalMode: mode }),
   ToggleInstructions: ($) =>
     $.evolve({ globalEnabled: !$.model.globalEnabled }),
@@ -972,5 +975,5 @@ export const update = Workspace.update({
   Viewport: ($, { key, matches }) =>
     key === "narrow"
       ? $.evolve({ narrow: matches, side: matches ? false : $.model.side })
-      : $.evolve({ compact: matches, panel: matches ? false : $.model.panel }),
+      : syncSurface({ ...$.model, compact: matches, overlayOpen: false }),
 });

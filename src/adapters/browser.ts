@@ -1,3 +1,4 @@
+import { readPanels, panelEvents } from "./workspacePanel.ts";
 import { outbox, outboxKey } from "./connected.ts";
 import {
   formulaSelection,
@@ -214,6 +215,7 @@ export function browserModel(): Model {
     ...sidebarPreferences(),
     sidebarNow: Date.now(),
     terminals: terminalLayouts(),
+    panels: readPanels(),
     viewport: window.innerWidth,
     desktop: !!window.factoryCodeDesktop,
     mac:
@@ -286,6 +288,7 @@ export function browserEvents(state: BrowserState) {
       const disposeUploads = uploadEvents(emit);
       const disposePullLinks = pullLinks(emit);
       const disposeSidebar = sidebarEvents(emit);
+      const disposePanels = panelEvents(emit);
       const disposeTerminals = terminalEvents(emit);
       const disposeDiff = diffEvents(emit);
       const disposeContext = contextEvents(emit);
@@ -654,6 +657,7 @@ export function browserEvents(state: BrowserState) {
         promptEvents.delete(document);
         disposeContext();
         disposeSidebar();
+        disposePanels();
         disposeTerminals();
         disposeDiff();
         disposePullLinks();

@@ -1,0 +1,305 @@
+.surface-panel {
+  background: var(--bg);
+  border-left: 1px solid var(--edge);
+  width: min(var(--panel-width), 68%);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: none;
+  container-type: inline-size;
+}
+.surface-panel.maximized {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: 5;
+}
+.panel-edge {
+  position: absolute;
+  inset: 0 auto 0 -4px;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 6;
+  touch-action: none;
+}
+.panel-edge:is(:hover, :focus-visible, :active) {
+  background: linear-gradient(
+    to right,
+    transparent 2px,
+    var(--blue) 2px 4px,
+    transparent 4px
+  );
+}
+.surface-bar,
+.surface-strip,
+.surface-tab,
+.surface-tab > button,
+.surface-actions,
+.surface-choice {
+  display: flex;
+  align-items: center;
+}
+.surface-bar {
+  padding: 6px 10px;
+  min-height: 44px;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.surface-strip {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 2px;
+}
+.surface-actions {
+  margin-left: auto;
+  gap: 3px;
+}
+.surface-tab {
+  border-radius: calc(8px * var(--corner-scale, 1));
+  color: var(--dim);
+  padding-right: 4px;
+  flex: none;
+}
+.surface-tab:is(:hover, :focus-within),
+.surface-choice:is(:hover:enabled, :focus-visible) {
+  background: var(--hover);
+  color: var(--text);
+}
+.surface-tab.current {
+  background: var(--raised);
+  color: var(--text);
+}
+.surface-tab > [role="tab"] {
+  font-size: 12.5px;
+  font-weight: 500;
+  gap: 7px;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  white-space: nowrap;
+}
+.surface-bar .surface-tab > .icon-only {
+  height: 22px;
+  width: 22px;
+  color: var(--quiet);
+}
+.surface-tab > .icon-only .ic {
+  width: 13px;
+  height: 13px;
+}
+.surface-tab .ic,
+.surface-actions,
+.add-surface {
+  flex: none;
+}
+.approval-pending {
+  position: relative;
+}
+.gate-badge,
+.approval-pending::after {
+  width: 7px;
+  height: 7px;
+  background: var(--orange);
+  border-radius: 50%;
+}
+.approval-pending::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+.surface-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+.surface-content.empty {
+  overflow: auto;
+  padding: 16px;
+}
+.surface-launcher {
+  margin: auto;
+  width: min(100%, 324px);
+}
+.surface-launcher h3 {
+  font-weight: 500;
+  font-size: 14px;
+  text-align: center;
+  margin: 0 0 12px;
+  color: var(--text);
+}
+.surface-choice {
+  width: 100%;
+  border-radius: calc(7px * var(--corner-scale, 1));
+  gap: 12px;
+  padding: 7px 10px;
+  justify-content: flex-start;
+  font-size: 14px;
+}
+.surface-choice:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.surface-choice kbd {
+  margin-left: auto;
+  font: 12px/21px var(--mono);
+  min-width: 21px;
+  border-radius: calc(4px * var(--corner-scale, 1));
+  color: var(--dim);
+  background: var(--raised);
+  border: 0;
+  text-align: center;
+  padding: 0;
+}
+.add-surface {
+  anchor-name: --add-surface;
+}
+.surface-menu {
+  margin: 0;
+  position: fixed;
+  inset: 98px 12px auto auto;
+  width: 230px;
+  max-height: calc(100dvh - 110px);
+  overflow: auto;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: calc(13px * var(--corner-scale, 1));
+  padding: 5px;
+  box-shadow: 0 12px 40px #0004;
+}
+.surface-menu .surface-choice {
+  font-size: 13px;
+  padding-block: 6px;
+}
+@supports (top: anchor(bottom)) {
+  .surface-menu {
+    position-anchor: --add-surface;
+    inset: auto;
+    top: calc(anchor(bottom) + 6px);
+    left: clamp(8px, anchor(left), calc(100vw - 245px));
+  }
+}
+.surface-content
+  > :is(.thread-browser, .side-chat, .terminal-dock, .right-panel) {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  box-shadow: none;
+}
+.surface-content > .right-panel {
+  padding: 0;
+  background: var(--card);
+}
+.surface-content > .terminal-dock {
+  overflow: hidden;
+}
+.surface-content > .side-chat {
+  z-index: auto;
+}
+.surface-content .diff .stream,
+.surface-content .pr-content {
+  padding-inline: 15px;
+}
+.surface-content
+  :is(.pr-header, .diff-header, .git-tabs, .diff-tools, .file-view > .line) {
+  flex-wrap: wrap;
+}
+.surface-form {
+  padding: 18px;
+  overflow-wrap: anywhere;
+  color: var(--subtle);
+  font-size: 13px;
+}
+.surface-form h3 {
+  font-size: 15px;
+  color: var(--text);
+  margin-bottom: 14px;
+}
+.surface-form :is(h4, p) {
+  margin-block: 12px;
+}
+.surface-form .side-card {
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.workspace-menu .workspace-host .workspace-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-menu .workspace-section {
+  padding: 6px;
+}
+.workspace-menu .rail-row {
+  min-height: 34px;
+  min-width: 0;
+}
+.workspace-menu .line {
+  gap: 3px;
+}
+.workspace-menu .plain.rail-row {
+  gap: 11px;
+  justify-content: flex-start;
+}
+.workspace-menu .rail-row > .truncate:last-child {
+  color: inherit;
+  margin-left: 0;
+}
+.workspace-menu .project-launch {
+  anchor-name: --project-actions;
+}
+.workspace-menu .action-picker {
+  inset: 158px 16px auto auto;
+  width: min(254px, 88vw);
+  max-height: calc(100dvh - 175px);
+}
+.workspace-menu .details-more {
+  display: flex;
+  gap: 3px;
+}
+.workspace-menu .details-more:empty {
+  display: none;
+}
+@supports (top: anchor(bottom)) {
+  .workspace-menu .action-picker {
+    position-anchor: --project-actions;
+    top: calc(anchor(bottom) + 4px);
+  }
+}
+@container (max-width:620px) {
+  .surface-content .file-browser:not(.file-only) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(138px, 28%) minmax(0, 1fr);
+  }
+  .surface-content .file-index {
+    border-bottom: 1px solid var(--line);
+    border-right: none;
+  }
+}
+@media (max-width: 1060px) {
+  .surface-panel {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 5;
+    width: min(540px, 100%);
+    box-shadow: -12px 0 45px #0004;
+  }
+}
+@media (max-width: 680px) {
+  .surface-panel {
+    width: 100%;
+  }
+}
+.workspace-menu .rail-row > .ic:only-child {
+  margin-left: 0;
+  color: var(--dim);
+}

@@ -96,6 +96,7 @@ try {
     join(cwd, "guide.tar.gz"),
     Buffer.from(await (await compress(await tarFixture())).arrayBuffer()),
   );
+  await click("Toggle thread details");
   await click("Browse files");
   await click("Open notes.zip");
   await button("Browse docs").waitFor();

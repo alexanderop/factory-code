@@ -114,7 +114,7 @@ export function browserPanel(h: H, m: Model) {
   ];
 
   return h.section
-    .class("thread-browser", p.large && "expanded-browser")
+    .class("thread-browser")
     .attr("aria-label", "Thread browser")
     .children(
       h.div.class("preview-head").children(
@@ -157,11 +157,6 @@ export function browserPanel(h: H, m: Model) {
             "Plus",
             edit({ creating: true, address: "", drawer: "", picking: false }),
             locked || p.recording,
-          ),
-          icon(
-            p.large ? "Restore browser" : "Expand browser",
-            p.large ? "Minimize2" : "Maximize2",
-            edit({ large: !p.large }),
           ),
           icon("Hide browser", "X", Msg.Shortcut({ command: "browser" })),
         ),

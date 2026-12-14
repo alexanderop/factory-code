@@ -5,7 +5,7 @@ import { Subscription } from "@effect/ui";
 import { HtmlSubscription } from "@effect/ui/html";
 import type { Stream } from "effect";
 import { Workspace } from "./definition.ts";
-import { type Model, Msg, selected, workspacePanelOpen } from "./model.ts";
+import { type Model, Msg, selected } from "./model.ts";
 import { update } from "./update.ts";
 import { view } from "./view.ts";
 
@@ -44,6 +44,9 @@ export interface WorkspaceInputs {
   readonly folderSearch?: (
     model: Model,
   ) => Subscription.Subscription<Msg> | undefined;
+  readonly panelSync?: (
+    model: Model,
+  ) => Subscription.Subscription<Msg> | undefined;
   readonly draftSync?: (model: Model) => Subscription.Subscription<Msg>;
   readonly alerts?: (model: Model) => Subscription.Subscription<Msg>;
   readonly snapshots: Stream.Stream<Msg>;
@@ -61,11 +64,7 @@ function serverDiscovery(model: Model) {
     run.cloud ||
     run.missing ||
     !model.online ||
-    !workspacePanelOpen(model) ||
-    model.preview.open ||
-    model.section === "Files" ||
-    model.section === "Pull requests" ||
-    model.section.endsWith("Studio")
+    !model.detailsOpen
   )
     return;
 
@@ -102,6 +101,7 @@ export function workspace(initial: Model, inputs: WorkspaceInputs) {
     subscriptions: ({ model }) => [
       Subscription.make("workspace", inputs.snapshots),
       inputs.alerts?.(model),
+      inputs.panelSync?.(model),
       serverDiscovery(model),
       model.copiedText
         ? Subscription.direct<string, Msg>(

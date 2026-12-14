@@ -1,21 +1,21 @@
+import { syncSurface } from "../workspacePanel/state.ts";
 import { Workspace } from "../../app/definition.ts";
 import { selected } from "../../app/model.ts";
 import { closedIssue } from "./state.ts";
 
 export const issueUpdates = {
   ShowIssue: Workspace.update("ShowIssue", ($, { url }) => {
-    if (!url) return $.evolve({ issue: closedIssue });
+    if (!url) return syncSurface({ ...$.model, issue: closedIssue });
     const m = $.model;
     const run = selected(m);
 
     if (!run?.issueLinks?.items.some((i) => i.url === url)) return m;
 
-    return $.evolve({
+    return syncSurface({
+      ...m,
       modal: "",
       query: "",
       section: "Activity",
-      sideId: "",
-      preview: { ...m.preview, open: false, recording: false },
       issue:
         m.issue.open && m.issue.result?.url === url
           ? m.issue
@@ -43,7 +43,8 @@ export const issueUpdates = {
         item.url +
         " using the tracker MCP and refresh this thread’s issue details with factory_code link_issue. Include the description, acceptance criteria and relevant comments. Do not edit the ticket or code.";
 
-      return $.evolve({
+      return syncSurface({
+        ...m,
         draft: [m.draft, request].filter(Boolean).join("\n\n"),
         recall: -1,
         draftEpoch: m.draftEpoch + 1,

@@ -55,18 +55,102 @@ try {
   });
   const [output] = await ready;
   await page.goto(output.toString().trim().split(" ").at(-1));
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  const right = page.getByRole("region", { name: "Right panel" });
+  await tab("Factory").waitFor();
+  await button("Close Factory tab").click();
+  await right.getByRole("heading", { name: "Open a surface" }).waitFor();
+  assert(
+    await right
+      .getByRole("button", { name: "Pull requests", exact: true })
+      .isDisabled(),
+  );
+  await page.keyboard.press("f");
+  await tab("Files").waitFor();
+  await button("Add surface").click();
+  await button("Diff").click();
+  await right.getByRole("tabpanel", { name: "Diff" }).waitFor();
+  await button("Add surface").click();
+  await page.keyboard.press("w");
+  await tab("Factory").waitFor();
+  await tab("Diff").click();
+  await tab("Diff").press("Shift+ArrowLeft");
+  assert.deepEqual(await right.getByRole("tab").allTextContents(), [
+    "Diff",
+    "Files",
+    "Factory",
+  ]);
+  await right.getByTitle("Needs approval").waitFor();
+  await button("Maximize right panel").click();
+  await button("Restore right panel").click();
+  const edge = page.getByRole("separator", { name: "Resize right panel" });
+  const before = Number(await edge.getAttribute("aria-valuenow"));
+  await edge.press("ArrowLeft");
+  await page.waitForFunction(
+    (value) =>
+      document
+        .querySelector('[aria-label="Resize right panel"]')
+        ?.getAttribute("aria-valuenow") === String(value),
+    before + 32,
+  );
+  await button("Hide right panel").click();
+  await right.waitFor({ state: "hidden" });
+  await button("Toggle right panel").click();
+  await right.getByRole("tabpanel", { name: "Diff" }).waitFor();
+  await page.reload();
+  await right.getByRole("tabpanel", { name: "Diff" }).waitFor();
+  assert.equal(Number(await edge.getAttribute("aria-valuenow")), before + 32);
+  assert.deepEqual(await right.getByRole("tab").allTextContents(), [
+    "Diff",
+    "Files",
+    "Factory",
+  ]);
+  await button("Add surface").click();
+  await button("Files").click();
+  assert.equal(await right.getByRole("tab").count(), 3);
+  await right.getByRole("textbox", { name: "Find file" }).fill("src");
+  await right.getByRole("textbox", { name: "Find file" }).press("d");
+  await right.getByRole("tabpanel", { name: "Files" }).waitFor();
+  await button("Add surface").click();
+  await button("Linked items").click();
+
+  const link = right.getByRole("textbox", {
+    name: "Issue or pull request link",
+  });
+
+  await link.fill("acme/widgets#14");
+  await tab("Files").click();
+  await tab("Linked items").click();
+  assert.equal(await link.inputValue(), "acme/widgets#14");
+  await link.fill("https://store.atlassian.net/browse/PAY-482");
+  await button("Link issue").click();
+  await button("View issue PAY-482").click();
+  await button("Close issue details").click();
+  assert.equal(await link.inputValue(), "");
+  await button("Close Linked items tab").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await right.waitFor({ state: "hidden" });
+  await button("Toggle right panel").click();
+  await tab("Factory").click();
+  assert(await right.evaluate((node) => node.scrollWidth <= node.clientWidth));
+  await button("Hide right panel").click();
+  await page.setViewportSize({ width: 1480, height: 940 });
+  await tab("Factory").waitFor();
   await button("Approve & continue").click();
   await page.getByText("Run completed", { exact: true }).waitFor();
   const worktrees = join(home, "worktrees");
   const cwd = join(worktrees, readdirSync(worktrees)[0]);
   const original = git(cwd, "branch", "--show-current").trim();
   const panel = page.getByRole("region", { name: "Workspace tools" });
+  const details = () => button("Toggle thread details").click();
+  await details();
   await panel.getByTitle("Connected").waitFor();
   await panel.getByRole("button", { name: "Choose editor" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Open in Zed" })
     .click();
+  await details();
   await panel.getByRole("button", { name: "Open in Zed" }).waitFor();
   assert.equal(
     await page.evaluate(() => sessionStorage.getItem("opened")),
@@ -77,11 +161,13 @@ try {
     }),
   );
   await page.reload();
+  await details();
   await panel.getByRole("button", { name: "Open in Zed" }).waitFor();
   await panel.getByText("No running servers").waitFor();
   await panel.getByRole("button", { name: original, exact: true }).click();
   await page.getByText(/Commit or stash local changes/).waitFor();
   await page.keyboard.press("Escape");
+  await details();
   await button("Commit").click();
   const dialog = page.getByRole("dialog");
   await button("Stage src/todos.mjs").click();
@@ -95,6 +181,7 @@ try {
   await dialog.getByText(/· Quick commit/).waitFor();
   assert.equal(git(cwd, "status", "--porcelain"), "");
   await page.keyboard.press("Escape");
+  await details();
   await panel.getByRole("button", { name: original, exact: true }).click();
 
   const search = dialog.getByRole("textbox", {
@@ -103,6 +190,7 @@ try {
 
   await search.fill("topic/fast");
   await button("Create and switch to topic/fast").click();
+  await details();
   await panel
     .getByRole("button", { name: "topic/fast", exact: true })
     .waitFor();
@@ -125,18 +213,42 @@ try {
     "origin",
     "https://github.com/example/widgets.git",
   );
+  await details();
   await button("Commit").click();
   await button("Open pull request").click();
   await dialog.getByRole("textbox", { name: "Target branch" }).waitFor();
   await button("Cancel").click();
+  await details();
   await panel.getByRole("button", { name: "topic/fast", exact: true }).click();
   await search.fill(original);
   await dialog
     .getByRole("button", { name: new RegExp("^" + original) })
     .click();
+  await details();
   await panel.getByRole("button", { name: original, exact: true }).waitFor();
   assert.equal(git(cwd, "branch", "--show-current").trim(), original);
-  console.log("Workspace panel branch, commit, push and PR controls passed.");
+  await button("New action").click();
+  await dialog.getByLabel("Action name", { exact: true }).fill("Quick check");
+  await dialog.getByLabel("Command", { exact: true }).fill("echo workspace-ok");
+  await button("Save action").click();
+  await dialog.getByRole("button", { name: "Edit Quick check" }).waitFor();
+  await button("Close").click();
+  await details();
+  await button("Run Quick check").click();
+  await page.getByText("Quick check · Exit 0", { exact: true }).waitFor();
+  await button("Close action output").click();
+  await button("Add surface").click();
+  await button("Terminal").click();
+  await right.locator(".shell-screen[data-connected=true]").waitFor();
+  await tab("Diff").click();
+  await tab("Terminal").click();
+  await right.locator(".shell-screen[data-connected=true]").waitFor();
+  await button("Move terminal to bottom").click();
+  await page.getByRole("region", { name: "Worktree terminal" }).waitFor();
+  assert.equal(await tab("Terminal").count(), 0);
+  console.log(
+    "Workspace tabs, project actions, terminal docking, branch, commit, push and PR controls passed.",
+  );
 } catch (error) {
   await captureFailure(browser);
   console.error((await page.locator("body").innerText()).slice(-900));

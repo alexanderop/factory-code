@@ -108,6 +108,7 @@ try {
   assert(editors);
 
   if (editors.length) {
+    await page.getByRole("button", { name: "Toggle thread details" }).click();
     await page
       .getByRole("button", { name: "Open in " + editors[0], exact: true })
       .waitFor();
@@ -128,7 +129,7 @@ try {
           .getByRole("button", { name: "Open in " + editor, exact: true })
           .waitFor();
       await page.keyboard.press("Escape");
-    }
+    } else await page.keyboard.press("Escape");
   }
 
   const mod = process.platform === "darwin" ? "Meta" : "Control";
@@ -183,7 +184,7 @@ try {
   await page
     .getByRole("button", { name: "Hide terminal", exact: true })
     .click();
-  await page.getByRole("button", { name: "Toggle browser" }).click();
+  await page.keyboard.press(mod + "+Alt+r");
   const bar = page.getByRole("textbox", { name: "Browser address" });
   const popped = app.waitForEvent("window");
   await page.getByRole("button", { name: "Float browser" }).click();

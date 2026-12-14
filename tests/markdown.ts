@@ -295,6 +295,7 @@ try {
   await click("Preview Markdown");
   await click("Open note");
   await field("Edit note.txt").waitFor();
+  await click("Toggle thread details");
   await click("Browse files");
   await page.getByLabel("Attach files", { exact: true }).setInputFiles({
     name: "draft.md",

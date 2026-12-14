@@ -63,6 +63,7 @@ try {
   const cwd = join(worktrees, readdirSync(worktrees)[0]);
   writeFileSync(join(cwd, "guide.pdf"), manual());
   writeFileSync(join(cwd, "broken.pdf"), "%PDF-invalid");
+  await click("Toggle thread details");
   await click("Browse files");
   const request = page.waitForRequest((r) => r.url().endsWith("/api/document"));
   await click("Open guide.pdf");

@@ -1,4 +1,9 @@
-import { closedIssue } from "../issues/state.ts";
+import {
+  togglePanel,
+  toggleSurface,
+  syncSurface,
+  toDrawer,
+} from "../workspacePanel/state.ts";
 import { emptyPicker, enterPicker } from "../projects/state.ts";
 import { savedLayout } from "../terminal/update.ts";
 import { targets, optionsFor, setEffort, metadata } from "../models/catalog.ts";
@@ -14,7 +19,6 @@ import {
   choose,
   fresh,
   projectOf,
-  workspacePanelOpen,
   selected,
   defaultsForm,
   type Model,
@@ -136,38 +140,18 @@ export function execute(m: Model, command: string): Model {
     case "sidebar":
       return { ...base, side: !m.side };
     case "browser":
-      return {
-        ...base,
-        preview: {
-          ...m.preview,
-          open: !m.preview.open,
-          recording: false,
-          large: false,
-          picking: false,
-          loading: false,
-          error: "",
-        },
-      };
+      return toggleSurface(base, "Browser");
     case "panel":
-      return {
-        ...base,
-        issue: closedIssue,
-        section: "Activity",
-        preview: { ...m.preview, open: false, recording: false },
-        panel:
-          !m.preview.open &&
-          !(m.issue.open && selected(m)?.issueLinks?.items.length) &&
-          m.section === "Activity"
-            ? !workspacePanelOpen(m)
-            : true,
-      };
+      return togglePanel(base);
     case "files":
-      return {
+      return syncSurface({
         ...base,
         ...resetReview,
         section: m.section === "Files" ? "Activity" : "Files",
-      };
+      });
     case "terminal":
+      if (m.shellRight) return toDrawer(base);
+
       return {
         ...base,
         shell: !m.shell,
@@ -181,11 +165,11 @@ export function execute(m: Model, command: string): Model {
       if (id === "changes" && r?.cloud) return m;
       const target = id === "changes" ? "Changes" : "Blueprint";
 
-      return {
+      return syncSurface({
         ...base,
         ...resetReview,
         section: m.section === target ? "Activity" : target,
-      };
+      });
     }
 
     case "preview": {

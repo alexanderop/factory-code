@@ -170,6 +170,7 @@ try {
   await click("Close side chat");
   await page.reload();
   await see("Reply number 1");
+  await click("Thread options");
   await click("Side chats");
   await page.getByRole("dialog").getByText("Inspect detail").click();
   await panel.getByText("Reply number 2").waitFor();
@@ -192,6 +193,7 @@ try {
   await click("Delete side chat");
   await click("Delete conversation");
   await panel.waitFor({ state: "hidden" });
+  await click("Thread options");
   await click("Side chats");
   assert.doesNotMatch(await page.getByRole("dialog").innerText(), /One more/);
   await page
@@ -201,6 +203,7 @@ try {
   await see("Reply number 2");
   await panel.waitFor({ state: "hidden" });
   await click("Back to Parent task");
+  await click("Thread options");
   await click("Side chats");
   await page
     .getByRole("dialog")
@@ -211,6 +214,7 @@ try {
   await click("Back to Parent task");
   await page.setViewportSize({ width: 393, height: 852 });
   await button("Show sidebar").waitFor();
+  await click("Thread options");
   await click("Side chats");
   await page.getByRole("dialog").getByText("Inspect detail").click();
   await button("Back to Parent task").waitFor();
@@ -225,9 +229,14 @@ try {
   await page.getByRole("switch", { name, checked: true }).waitFor();
   await click("Close");
   await page.reload();
+  await click("Thread options");
   await click("Side chats");
-  await click("New side chat");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "New side chat" })
+    .click();
   await button("Back to Parent task").waitFor();
+  await click("Toggle thread details");
   await click("Browse files");
   await click("Open note.txt");
   await field("Edit note.txt").click();
@@ -236,6 +245,7 @@ try {
   await see("Unsaved");
   await click("Activity");
   await click("Back to Parent task");
+  await click("Thread options");
   await click("Side chats");
   await page
     .getByRole("dialog")
@@ -245,6 +255,7 @@ try {
   await click("Delete side chat");
   assert.equal(await button("Delete conversation").isEnabled(), false);
   await click("Cancel");
+  await click("Toggle thread details");
   await click("Browse files");
   await click("Open note.txt");
   await click("Save file");
@@ -255,6 +266,7 @@ try {
   );
   await click("Activity");
   await click("Back to Parent task");
+  await click("Thread options");
   await click("Side chats");
   await page.getByRole("dialog").getByText("Inspect detail").click();
   await button("Back to Parent task").waitFor();
@@ -275,7 +287,8 @@ try {
     .locator(".sidebar")
     .getByText("Parent task", { exact: true })
     .click();
-  await click("Manage subagents");
+  await click("Thread options");
+  await click("Subagents");
   await jobs.getByText("Independent review", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(

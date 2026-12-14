@@ -29,33 +29,78 @@ const icons: Record<Script["icon"], IconName> = {
   debug: "Terminal",
 };
 
-export function projectRows(h: H, m: Model) {
+export function projectActions(h: H, m: Model, project: string) {
   const run = selected(m);
+  const items = m.data.scripts?.[project]?.items ?? [];
+  const first = items[0];
+  const pending = !m.online || m.busy || m.actionEditor.pending;
 
-  if (!run || !available(run)) return false;
-  const settings = m.data.scripts?.[run.project];
+  const live = m.runningShells.some(
+    (s) => s.id === m.thread && s.action?.exit === null,
+  );
 
-  if (!settings?.items.length) return false;
+  const create = Msg.OpenActions({ project, create: true });
+  const manage = Msg.OpenActions({ project });
 
-  return h.div.class("action-rail").children(
-    settings.items.map((script) =>
-      h.button
-        .class("rail-row")
-        .attr("title", script.command)
-        .attr("aria-label", "Run " + script.name)
-        .disabled(!m.online || m.busy || m.actionEditor.pending)
-        .on(
-          "click",
-          Msg.ScriptRequest({ request: launchRequest(m, run, script) }),
-        )
-        .children(
-          Icon(h, icons[script.icon], 15),
-          h.span.class("truncate").children(script.name),
-          script.shortcut
-            ? h.kbd(formatKey(m.mac, script.shortcut))
-            : Icon(h, "Play", 14),
-        ),
-    ),
+  function launch(script: Script) {
+    return h.button
+      .class("rail-row")
+      .attrs({ title: script.command, "aria-label": "Run " + script.name })
+      .disabled(pending || !available(run))
+      .on(
+        "click",
+        run
+          ? Msg.ScriptRequest({ request: launchRequest(m, run, script) })
+          : manage,
+      )
+      .children(
+        Icon(h, icons[script.icon]),
+        h.span.class("truncate").children(script.name),
+        script.shortcut && h.kbd(formatKey(m.mac, script.shortcut)),
+      );
+  }
+
+  return h.div.class("line project-launch", live && "scripts-live").children(
+    first
+      ? launch(first)
+      : Button(h, {
+          label: "New action",
+          icon: "Play",
+          variant: "plain",
+          className: "rail-row",
+          onClick: create,
+          disabled: pending,
+        }),
+    h.button
+      .class("icon-only")
+      .attrs({
+        type: "button",
+        popovertarget: "action-menu",
+        "aria-label": "Project actions",
+        title: "Project actions",
+      })
+      .children(Icon(h, "ChevronDown", 15)),
+    h.div
+      .class("workspace-menu action-picker")
+      .attrs({ id: "action-menu", popover: "auto" })
+      .children(
+        items.map(launch),
+        Button(h, {
+          label: "New action",
+          icon: "Plus",
+          variant: "plain",
+          className: "rail-row",
+          onClick: create,
+          disabled: pending || items.length >= 50,
+        }),
+        Button(h, {
+          label: "Manage actions",
+          icon: "Settings2",
+          variant: "plain",
+          className: "rail-row",
+          onClick: manage,
+        }),
+      ),
   );
 }
 

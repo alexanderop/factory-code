@@ -178,7 +178,7 @@ try {
   await page.keyboard.press(mac ? "Meta+Shift+]" : "Control+Alt+]");
   await page.getByRole("button", { name: "Shell 2", pressed: true }).waitFor();
   await click("Toggle terminal");
-  await click("Toggle browser");
+  await page.keyboard.press("Control+Alt+r");
   await goto(url);
   await page.getByText(/workspace cannot preview itself/).waitFor();
   await goto("file:///etc/hosts");
@@ -296,19 +296,19 @@ try {
   signal("revoke-go");
   await see("Agent browser access verified");
   await page.getByRole("button", { name: /Fix duplicate todos/ }).click();
-  await click("Toggle browser");
+  await page.keyboard.press("Control+Alt+r");
   await see("Open a page");
   await goto(site);
   await canvas.waitFor();
   await click("Browser console");
   await page.getByText(/Playground ready fresh/).waitFor();
   await page.getByRole("button", { name: /Try this browser/ }).click();
-  await click("Toggle browser");
   await canvas.waitFor();
   await click("Reload page");
   await click("Browser console");
   await page.getByText(/Playground ready return/).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
+  await click("Toggle right panel");
   await button("Reset browser").waitFor();
   assert(
     await page

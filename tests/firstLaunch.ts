@@ -60,11 +60,11 @@ try {
 
   await page.goto(url);
   await empty();
-  const tools = page.getByRole("region", { name: "Workspace tools" });
+  const tools = page.getByRole("region", { name: "Right panel" });
   assert.equal(await tools.count(), 0);
-  await button("Toggle workspace panel").click();
+  await button("Toggle right panel").click();
   await tools.waitFor();
-  await button("Toggle workspace panel").click();
+  await button("Toggle right panel").click();
   await tools.waitFor({ state: "hidden" });
   await button("Usage").click();
   await dialog

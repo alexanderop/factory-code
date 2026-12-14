@@ -260,6 +260,7 @@ try {
   );
   await shot("blueprint");
   await click("Review approval");
+  await click("Toggle thread details");
   await page
     .getByRole("button", { name: /^Changes/ })
     .first()

@@ -1,0 +1,181 @@
+import { closedIssue } from "../issues/state.ts";
+import { canAsk } from "../../../shared/sideChats.ts";
+import { localThread } from "../../../shared/linkedPulls.ts";
+import {
+  projectOf,
+  selected,
+  usesDirect,
+  type Model,
+} from "../../app/model.ts";
+import { canOpenTerminal } from "../terminal/layout.ts";
+import type { Panel, Surface } from "./schema.ts";
+
+export function panelKey(m: Model) {
+  return JSON.stringify([
+    m.data.database,
+    m.thread,
+    m.thread ? "" : m.project,
+    m.thread ? "" : m.workflow,
+  ]);
+}
+
+export function availability(m: Model): Record<Surface, boolean> {
+  const r = selected(m);
+  const p = projectOf(m);
+  const workspace = !!r && !r.cloud && (!r.remote || !!r.paired?.workspace);
+  const ask = !!r && canAsk(r);
+
+  return {
+    Browser: workspace,
+    Terminal: canOpenTerminal(m),
+    Files: workspace && !r.missing,
+    Diff: !!r && !r.cloud && !r.missing && !r.folder,
+    "Pull requests":
+      !!p?.githubRepo && !p.folder && !r?.missing && !r?.remote && !r?.cloud,
+    "Linked items": !!r && localThread(r),
+    "Side chat": ask,
+    Subagents: ask && !r.design,
+    Factory: !!(r?.factory ?? p?.factory)?.path && !usesDirect(m),
+  };
+}
+
+export function panelOf(m: Model): Panel {
+  const enabled = availability(m);
+  const saved = m.panels[panelKey(m)];
+
+  const tabs: Surface[] = saved
+    ? saved.tabs.filter((t) => enabled[t])
+    : enabled.Factory
+      ? ["Factory"]
+      : [];
+
+  return {
+    tabs,
+    active:
+      saved?.active && tabs.includes(saved.active)
+        ? saved.active
+        : (tabs.at(-1) ?? null),
+    open: m.compact ? m.overlayOpen : (saved?.open ?? enabled.Factory),
+    maximized: saved?.maximized ?? false,
+    width: saved?.width ?? 0,
+  };
+}
+
+export function visibleIssue(m: Model) {
+  if (!m.issue.open || m.section !== "Activity") return;
+  const r = selected(m);
+
+  if (!r || r.cloud || r.remote) return;
+  const items = r.issueLinks?.items;
+
+  return items?.find((i) => i.url === m.issue.url) ?? items?.[0];
+}
+
+export function currentSurface(m: Model) {
+  if (visibleIssue(m)) return null;
+  const panel = panelOf(m);
+
+  return m.section === "Activity" && panel.open ? panel.active : null;
+}
+
+export function activate(panel: Panel, tab: Surface): Panel {
+  return {
+    ...panel,
+    open: true,
+    active: tab,
+    tabs: panel.tabs.includes(tab) ? panel.tabs : [...panel.tabs, tab],
+  };
+}
+
+export function removeTab(panel: Panel, tab: Surface): Panel {
+  const index = panel.tabs.indexOf(tab);
+  const tabs = panel.tabs.filter((t) => t !== tab);
+
+  return {
+    ...panel,
+    tabs,
+    active:
+      panel.active === tab
+        ? (tabs[index] ?? tabs.at(-1) ?? null)
+        : panel.active,
+  };
+}
+
+export function reorder(panel: Panel, tab: Surface, to: Surface): Panel {
+  if (!panel.tabs.includes(tab) || !panel.tabs.includes(to)) return panel;
+  const tabs = panel.tabs.filter((t) => t !== tab);
+  tabs.splice(panel.tabs.indexOf(to), 0, tab);
+
+  return { ...panel, tabs };
+}
+
+// Reconnect views on selection. Closing a view never kills its underlying process.
+export function syncSurface(m: Model): Model {
+  const active = currentSurface(m);
+  const dock = active === "Terminal";
+  const browser = active === "Browser";
+
+  return {
+    ...m,
+    shell: dock || (!m.shellRight && m.shell),
+    shellRight: dock,
+    shellLarge: dock || m.shellRight ? false : m.shellLarge,
+    preview:
+      browser === m.preview.open
+        ? m.preview
+        : {
+            ...m.preview,
+            open: browser,
+            loading: false,
+            large: false,
+            recording: false,
+            picking: false,
+          },
+  };
+}
+
+export function changePanel(m: Model, panel: Panel): Model {
+  const key = panelKey(m);
+  const previous = m.panels[key];
+
+  const next = m.compact
+    ? { ...panel, open: previous?.open ?? availability(m).Factory }
+    : panel;
+
+  const panels = { ...m.panels, [key]: next };
+
+  return syncSurface({
+    ...m,
+    panels,
+    issue: closedIssue,
+    overlayOpen: m.compact && panel.open,
+    section: "Activity",
+    reviewSelection: null,
+  });
+}
+
+export function openSurface(m: Model, tab: Surface): Model {
+  if (!availability(m)[tab]) return m;
+
+  return changePanel(m, activate(panelOf(m), tab));
+}
+
+export function togglePanel(m: Model): Model {
+  const panel = panelOf(m);
+
+  return changePanel(m, {
+    ...panel,
+    open: m.section !== "Activity" || !!visibleIssue(m) || !panel.open,
+  });
+}
+
+export function toggleSurface(m: Model, tab: Surface): Model {
+  return currentSurface(m) === tab ? togglePanel(m) : openSurface(m, tab);
+}
+
+export function toDrawer(m: Model): Model {
+  const panel = removeTab(panelOf(m), "Terminal");
+  const next = changePanel(m, { ...panel, open: !!panel.active });
+
+  return { ...next, shell: true, shellRight: false, shellLarge: false };
+}

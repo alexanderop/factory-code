@@ -76,13 +76,15 @@ try {
   await button("Approve & continue").waitFor();
   await appearance("dark", "graphite");
 
-  const tools = page.getByRole("region", { name: "Workspace tools" });
-  await tools.getByRole("button", { name: "Changes (2)" }).waitFor();
+  const tools = page.getByRole("region", { name: "Right panel" });
   await tools.getByRole("button", { name: "Open Factory Studio" }).waitFor();
-  await click("Toggle factory panel");
+  await click("Toggle right panel");
   await tools.waitFor({ state: "hidden" });
+  await click("Toggle thread details");
   await button("Browse files").waitFor();
-  await click("Toggle factory panel");
+  await button("Changes (2)").waitFor();
+  await escape();
+  await click("Toggle right panel");
 
   const files = page.getByText("2 changed files", { exact: true });
   const testFile = page.getByText("src/todos.test.mjs", { exact: true });
@@ -92,7 +94,7 @@ try {
   await testFile.waitFor();
 
   await page.setViewportSize({ width: 390, height: 810 });
-  await button("Workspace tools").waitFor();
+  await button("Toggle thread details").waitFor();
   await page.waitForFunction(() => {
     const approval = document.querySelector('[aria-label="Approval required"]');
     const feed = approval?.closest(".feed");
@@ -104,7 +106,7 @@ try {
         feed.getBoundingClientRect().bottom
     );
   });
-  await click("Workspace tools");
+  await click("Toggle thread details");
   await click("Workers");
   await page.getByRole("dialog", { name: "Workers" }).waitFor();
   await escape();

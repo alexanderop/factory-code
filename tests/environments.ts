@@ -158,6 +158,7 @@ try {
   await page.goto(restarted.url);
   await click("Approve & continue");
   await page.getByText("Work done on remote", { exact: true }).nth(3).waitFor();
+  await click("Toggle thread details");
   await click("Browse files");
   await click("Open where.txt");
   await page.getByText("remote", { exact: true }).last().waitFor();

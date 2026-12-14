@@ -41,15 +41,19 @@ export function togglePull(h: H, m: Model, p: PullRef, named = false) {
   });
 }
 
-export function linkedItems(h: H, m: Model) {
+export function linkedItems(
+  h: H,
+  m: Model,
+  field: "query" | "panelLink" = "query",
+) {
   const run = selected(m);
 
   if (!run || !localThread(run))
     return h.p("Choose an unarchived local thread.");
   const linked = linkedPulls(run);
   const repo = projectOf(m)?.githubRepo;
-  const candidate = parsePull(m.query, repo);
-  const issue = parseIssue(m.query);
+  const candidate = parsePull(m[field], repo);
+  const issue = parseIssue(m[field]);
   const issues = run.issueLinks?.items ?? [];
   const already = issues.some((i) => i.url === issue?.url);
   const disabled = m.busy || !m.online;
@@ -65,9 +69,9 @@ export function linkedItems(h: H, m: Model) {
     h.div.class("line").children(
       TextInput(
         h,
-        "query",
+        field,
         "Issue or pull request link",
-        m.query,
+        m[field],
         repo
           ? "Issue URL, PR URL or #123 for a PR"
           : "Issue URL, PR URL or owner/repo#123",
@@ -80,7 +84,7 @@ export function linkedItems(h: H, m: Model) {
           onClick: issueChange(run.id, issue.url, "link"),
         }),
     ),
-    !!m.query.trim() &&
+    !!m[field].trim() &&
       (issue
         ? h.small(issue.tracker + " · " + issueLabel(issue))
         : candidate

@@ -1,3 +1,4 @@
+import { currentSurface, openSurface } from "../workspacePanel/state.ts";
 import { modelOptions } from "../../../shared/models.ts";
 import { Action, type Run } from "../../../shared/contracts.ts";
 import { canAsk, sideCommand } from "../../../shared/sideChats.ts";
@@ -14,7 +15,7 @@ export function panelChat(m: Model) {
 }
 
 export function visiblePanel(m: Model) {
-  return !m.preview.open && m.section === "Activity" && !selected(m)?.archived
+  return currentSurface(m) === "Side chat" && !selected(m)?.archived
     ? panelChat(m)
     : undefined;
 }
@@ -24,12 +25,7 @@ function show(m: Model, id: string, main: boolean) {
 
   if (main || m.narrow || m.layout.sideMain) return choose(base, id);
 
-  return {
-    ...base,
-    section: "Activity",
-    sideId: id,
-    preview: { ...m.preview, open: false },
-  };
+  return openSurface({ ...base, sideId: id }, "Side chat");
 }
 
 export function opened(

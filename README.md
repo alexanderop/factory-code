@@ -20,7 +20,7 @@ Use Node 24.12+ (tested with Node 26), Git and pnpm. Run `pnpm install --frozen-
 
 Factory Code opens with an empty workspace. Choose **Add project** to open a local folder, create a repository or clone a Git URL. Press Cmd/Ctrl + N to search for a folder. You can also write a message with **No project** selected to start in a scratch folder and turn it into a project later.
 
-In a new thread, click the project name above the message box to switch projects. Use the controls below the message to choose the environment and workflow. The right panel opens automatically for factory workflows. Use the panel button to show or hide it.
+In a new thread, click the project name above the message box to switch projects. Use the controls below the message to choose the environment and workflow. On wide screens the right panel opens automatically for new factory workflows.
 
 Older installs hide the automatically created example and its demo runs. Files and worktrees stay on disk. If you started a real thread in that repository, it remains in your project list. You can also add the folder again yourself.
 
@@ -28,7 +28,15 @@ Older installs hide the automatically created example and its demo runs. Files a
 
 ## Navigate the workspace
 
-The right panel shows the computer name, connection status, files, project actions, current branch, Git controls and running servers. Pull requests are available in the sidebar footer or in the workspace tools when the sidebar is hidden. Factory runs also show their stages, approval state and a link to Factory Studio. Use the panel button at the top right to make more room for the conversation. On a phone, tap the folder icon in the header to open **Workspace tools**.
+Use the three controls at the top right of a local thread.
+
+- **Thread details** shows the machine, connection, editor, project actions, branch, Git controls and running servers. The folder opens the full file browser.
+- **Terminal** toggles the bottom drawer. Use **Move terminal to right** to dock it alongside the conversation or **Move terminal to bottom** to bring it back.
+- **Right panel** opens the thread’s tabs. In an empty panel choose a tool, or click **+** to add one. While the launcher is visible, use **B** for Browser, **T** for Terminal, **F** for Files, **D** for Diff, **P** for Pull requests, **L** for Linked items, **S** for Side chat, **A** for Subagents and **W** for Factory. Unavailable tools are dimmed. Typing in an editor or message box keeps working.
+
+Drag tabs to reorder them. With a tab focused, use Left and Right to switch or Shift with either arrow to reorder. Drag the divider to resize the panel, double-click to reset its width, or maximize it. The device remembers open tabs, their order, the selected tab, width, visibility and maximized state per thread. On narrow screens the panel starts closed and opens over the conversation.
+
+Factory workflows start with **Factory** selected on wide screens. An orange dot signals a pending approval while you work in another tab. The **Files**, **Diff** and **Pull requests** tabs can also open in the main view. Browser pages and terminal groups have their own tabs inside the panel. Closing a workspace tab leaves running processes intact.
 
 In the desktop app, **Open in VS Code** opens the selected thread’s checkout. Use **Choose editor** to pick another detected editor. The app remembers the last successful choice on this device. On macOS, Factory Code checks Applications and your personal Applications folder for VS Code, VS Code Insiders, Cursor, Zed, Windsurf, WebStorm, IntelliJ IDEA, Sublime Text and Xcode. On Linux it checks standard executable locations. The shortcut appears when an editor is available.
 
@@ -64,7 +72,7 @@ Use **Settings → Keyboard shortcuts** or Cmd/Ctrl + / to change a binding or r
 | Undo a recent sidebar change outside text editors | Cmd/Ctrl + Z |
 | Snooze or wake the current thread | Cmd/Ctrl + Alt + S |
 | Previous or next visible draft or thread | Cmd/Ctrl + Shift + [ or ] |
-| Toggle sidebar or workspace panel | Cmd/Ctrl + B or Cmd/Ctrl + Alt + B |
+| Toggle sidebar or right panel | Cmd/Ctrl + B or Cmd/Ctrl + Alt + B |
 | Browse workspace files | Cmd/Ctrl + Alt + P |
 | Save the focused file | Cmd/Ctrl + S |
 | Choose models | Cmd/Ctrl + Shift + M |
@@ -107,7 +115,7 @@ Each scratch thread keeps its own folder across follow-ups and restarts. Open **
 
 ### Ask a side question
 
-In a local thread, choose **Side chats** or enter `/side How does the parser handle a blank line?` in the composer. `/btw` works too. To start from an agent reply, select a passage and choose **Ask in side chat**. The passage becomes an editable quote. You can keep writing in the parent while you wait for an answer.
+In a local thread, choose **Thread options → Side chats** or enter `/side How does the parser handle a blank line?` in the composer. `/btw` works too. To start from an agent reply, select a passage and choose **Ask in side chat**. The passage becomes an editable quote. You can keep writing in the parent while you wait for an answer.
 
 - A new chat receives the conversation text through the latest completed reply or approval answer. Each send uses a separate CLI request. The parent and its side chats **share the current folder** and can work concurrently. File edits by either agent are visible to both and may appear in both turn diffs. Read-only design permissions carry over.
 - **Add to chat** appends a reference to the parent draft. Review and send the draft to let the agent read the side conversation’s own messages for that turn. Inherited history, tool output and attachments stay out of the reference.
@@ -506,7 +514,7 @@ Choose **Thread options → Subagents** to delegate a task to Codex or Claude. S
 - **Browse files** lists tracked and non-ignored files in the worktree. Navigate folders or search by path. Create and move files with workspace-relative paths. Edit UTF-8 files up to 4 MiB or open media, PDF, archive and SQLite files up to 64 MiB. **Open external file** uses a read-only system picker without sharing the file with the agent. **Mention in chat** appends the relative path to a follow-up. **Save file** checks the original revision before writing. Copy your edits before discarding a conflicting draft. Unsaved file edits stay in memory until reload.
 - Use **Hide file list** to expand a file. On wide screens, close the thread browser and choose **Show chat beside files** to keep the conversation and composer open while reviewing a file. Send a comment or follow-up without losing your unsaved edits. The editor becomes read-only while the agent runs.
 - In **Settings → Threads**, choose **Use T3 Full access default** and save to opt in for new local threads. This permits actions outside the workspace without routine approval. Existing threads and project overrides retain their permissions.
-- **Servers** in the workspace panel refreshes while the panel is open. It includes local listeners in live agent, terminal and project action process trees sharing this checkout, even with the terminal drawer hidden. Select a port to preview it. Stop sends SIGTERM to the verified process, which can close multiple ports. Detached processes outside those trees, unrelated programs and remote runners are excluded. Discovery requires `ps` and `lsof`.
+- **Servers** refreshes while **Thread details** is open. It includes local listeners in live agent, terminal and project action process trees sharing this checkout, even with the terminal drawer hidden. Select a port to preview it. Stop sends SIGTERM to the verified process, which can close multiple ports. Detached processes outside those trees, unrelated programs and remote runners are excluded. Discovery requires `ps` and `lsof`.
 - **Move terminal to right** docks terminal tabs on wide screens. **Running servers** uses `ps` and `lsof` to list loopback and wildcard TCP listeners belonging to the active local shell. Select a port to preview it or stop the owning process with SIGTERM.
 - Set `FACTORY_CODE_RUNNER_TERMINAL=1` on a trusted runner before pairing to enable remote shells. Anyone with the runner token can then run arbitrary commands as the runner user on that host. Keep it private. Terminals use the same authenticated runner connection and need WebSocket upgrades through any proxy.
 - **Toggle terminal** opens an interactive shell with the server user's permissions. Only use trusted checkouts. Shell commands can modify files outside the worktree and run independently of factory approvals. Shells start in the thread folder on the selected host. The workspace server keeps up to 24 shells alive across all threads. Server shutdown ends them.
@@ -583,7 +591,7 @@ In an unsettled local agent thread, open **Thread options → Linked items**. Ch
 
 ### Project actions
 
-Open **Settings → Projects** or the play button in a local project. Choose **New action** to save a shell command, or **Import t3.json** to review the repository's `scripts` array. Read every command and trigger before approving. **Actions run with the server user's shell permissions**, including in newly checked out pull requests. A trusted command such as `pnpm test` can execute code supplied by the checkout.
+Open **Thread details** in a local project. Choose **New action** to save your first command. The first action in the list becomes the one-click command. Use the adjacent arrow to run another action, create one or choose **Manage actions** to reorder, edit or delete commands. **Settings → Projects** opens the same manager. Choose **Import t3.json** to review the repository's `scripts` array. Read every command and trigger before approving. **Actions run with the server user's shell permissions**, including in newly checked out pull requests. A trusted command such as `pnpm test` can execute code supplied by the checkout.
 
 Factory Code stores up to 50 actions per project in its local database. It reads a regular `t3.json` in the project root up to 512 KiB. Editing the file has no effect until you approve another import. Matching names replace the saved definitions and retain their local shortcuts. Other actions stay in place. The importer ignores unrelated project settings.
 
@@ -633,7 +641,7 @@ The panel requires a connection. It uses GitHub's available patch data and shows
 
 ## Preview a running app
 
-Run `pnpm exec playwright install chromium` once if Chromium is missing. In a local thread, choose the globe or **Toggle browser**. Enter an HTTP or HTTPS address, or select a local URL found in the thread’s recent terminal output. These links come from printed text and can point to servers that have stopped. Open another tab with **+**. Use **Expand browser** for more room.
+Run `pnpm exec playwright install chromium` once if Chromium is missing. In a local thread, choose **Right panel → Browser** or **Toggle browser** in the command palette. Enter an HTTP or HTTPS address, or select a local URL found in the thread’s recent terminal output. These links come from printed text and can point to servers that have stopped. Open another tab with **+**. Use **Maximize right panel** for more room.
 
 The web and Electron apps show frames from a separate Chromium session on the host. Click to focus the page, type, paste or scroll, and use Escape to return focus to the workspace. Try the phone and tablet presets, rotate the viewport, change the color scheme, search the page, read the console or inspect the accessibility tree. **Pick element to comment** adds the page URL, element details and your comment to a local agent draft. Check the content for sensitive data before sending.
 

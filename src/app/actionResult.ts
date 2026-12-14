@@ -1,3 +1,7 @@
+import {
+  currentSurface,
+  syncSurface,
+} from "../features/workspacePanel/state.ts";
 import { afterSteer } from "../features/threads/steering.ts";
 import { defaultPreview, besideFiles } from "../features/viewer/state.ts";
 import { FileRequest } from "../../shared/files.ts";
@@ -126,11 +130,15 @@ export function actionResult(
     if (current.afterSend === null) {
       const next = choose({ ...base, filter: "Threads" }, id);
 
-      if (id !== current.thread || !besideFiles(current)) return next;
+      if (
+        id !== current.thread ||
+        (!besideFiles(current) && currentSurface(current) !== "Files")
+      )
+        return next;
 
       return {
         ...next,
-        section: "Files",
+        section: current.section,
         openPath: current.openPath,
         folder: current.folder,
         fileFilter: current.fileFilter,
@@ -388,6 +396,7 @@ export function actionResult(
         filePreview: current.fileJump ? "" : preview,
         section:
           read &&
+          currentSurface(current) !== "Files" &&
           (current.section === "Changes" || current.section === "Activity")
             ? "Files"
             : current.section,
@@ -448,12 +457,19 @@ export function actionResult(
         ? { ...ready, modal: "Linked items", query: "" }
         : ready,
     ChangeIssue: ({ id: thread }) =>
-      thread === ready.thread && ready.modal === "Linked items"
-        ? { ...ready, query: "" }
+      thread === ready.thread
+        ? syncSurface({
+            ...ready,
+            query: ready.modal === "Linked items" ? "" : ready.query,
+            panelLink:
+              currentSurface(ready) === "Linked items" ? "" : ready.panelLink,
+          })
         : ready,
     LinkPull: ({ id: thread }) =>
-      thread === ready.thread && ready.modal === "Linked items"
-        ? { ...ready, query: "" }
+      thread === ready.thread &&
+      (ready.modal === "Linked items" ||
+        currentSurface(ready) === "Linked items")
+        ? { ...ready, query: "", panelLink: "" }
         : ready,
     Sidebar: (a) => {
       const base = { ...ready, modal: "", heading: "", marked: [], anchor: "" };

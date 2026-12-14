@@ -91,6 +91,7 @@ export function TextInput(
   h: H,
   key:
     | "path"
+    | "panelLink"
     | "query"
     | "repoName"
     | "repoUrl"

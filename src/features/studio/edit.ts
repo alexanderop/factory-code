@@ -32,6 +32,5 @@ export function edit(m: Model, scope?: "project" | "global"): Model {
     editStage: m.detail || selected(m)?.stage || f.steps[0]?.id || "",
     detail: "",
     error: "",
-    panel: !m.compact && m.panel,
   };
 }

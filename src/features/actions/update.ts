@@ -1,3 +1,4 @@
+import { openSurface } from "../workspacePanel/state.ts";
 import {
   emptyScripts,
   issue,
@@ -15,7 +16,7 @@ import { emptyEditor, mergeScripts, available } from "./state.ts";
 export function actionPreview(m: Model, url: string) {
   return {
     model: {
-      ...m,
+      ...openSurface(m, "Browser"),
       shellLarge: false,
       preview: { ...m.preview, open: true, loading: true, error: "" },
     },
@@ -60,13 +61,13 @@ function openShell(m: Model, slot: Slot) {
 }
 
 export const projectUpdates = {
-  OpenActions: Workspace.update("OpenActions", ($, { project }) => {
+  OpenActions: Workspace.update("OpenActions", ($, { project, create }) => {
     const m = $.model;
 
     if (m.actionEditor.pending) return m;
 
     return $.evolve({
-      modal: "Project actions",
+      modal: create ? "Edit action" : "Project actions",
       error: "",
       query: "",
       actionEditor: {

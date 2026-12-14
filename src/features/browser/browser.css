@@ -9,12 +9,6 @@
   font-size: 12px;
   overflow: auto;
 }
-.thread-browser.expanded-browser {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  z-index: 4;
-}
 .preview-bar,
 .preview-tabs,
 .preview-tab {
@@ -143,14 +137,6 @@
   max-height: 24vh;
   font: 12px/1.6 var(--mono);
   user-select: text;
-}
-@media (max-width: 1120px) {
-  .body:has(.thread-browser) > .center {
-    display: none;
-  }
-  .thread-browser {
-    width: 100%;
-  }
 }
 .preview-preferences {
   display: grid;

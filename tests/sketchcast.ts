@@ -184,10 +184,10 @@ try {
 
   const showPanel = async () => {
     if (
-      (await button("Toggle factory panel").getAttribute("aria-pressed")) ===
+      (await button("Toggle right panel").getAttribute("aria-pressed")) ===
       "false"
     )
-      await click("Toggle factory panel");
+      await click("Toggle right panel");
     await pathPanel.waitFor();
   };
 

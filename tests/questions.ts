@@ -223,6 +223,7 @@ try {
   await field("Custom answer").fill("Unsaved side answer");
   await click("Close side chat");
   assert.equal(await field("Custom answer").count(), 0);
+  await click("Thread options");
   await click("Side chats");
   await page
     .getByRole("dialog")

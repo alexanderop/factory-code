@@ -780,12 +780,6 @@ time {
   border-radius: calc(17px * var(--corner-scale, 1));
   overflow: hidden;
 }
-.workspace-shortcuts {
-  gap: 3px;
-  padding-right: 6px;
-  margin-right: 3px;
-  border-right: 1px solid var(--line);
-}
 .workspace-menu {
   position: fixed;
   inset: 52px 10px auto auto;
@@ -1395,22 +1389,6 @@ h2 {
 @media (max-width: 1150px) {
   .stream {
     padding-inline: 24px;
-  }
-  .right-panel {
-    width: 256px;
-  }
-}
-@media (max-width: 1060px) {
-  .right-panel {
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    width: min(330px, 90%);
-    z-index: 3;
-    background: var(--bg);
-    padding-left: 10px;
-    box-shadow: -15px 0 55px #0008;
   }
 }
 @media (max-width: 860px) {

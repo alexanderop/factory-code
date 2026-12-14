@@ -103,7 +103,7 @@ const mount = Mount.makeStream(
     ),
 );
 
-export function fileBrowser(h: H, m: Model, r: Run) {
+export function fileBrowser(h: H, m: Model, r: Run, panel = false) {
   const { id } = r;
   const docs = m.documents.filter((d) => d.id === id);
   const doc = docs.find((d) => d.path === m.openPath);
@@ -161,7 +161,8 @@ export function fileBrowser(h: H, m: Model, r: Run) {
       disabled: pending || locked || !!dirty,
       onClick: set("modal", "Move file"),
     }),
-    !m.compact &&
+    !panel &&
+      !m.compact &&
       !m.preview.open &&
       Button(h, {
         label: m.fileSplit

@@ -190,7 +190,7 @@ try {
     .click();
 
   const marker = join(home, "pr-setup");
-  await click("Project actions");
+  await click("Toggle thread details");
   await click("New action");
   await field("Action name").fill("Record PR directory");
   await field("Command").fill('pwd -P > "$FACTORY_CODE_HOME/pr-setup"');

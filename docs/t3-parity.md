@@ -176,6 +176,9 @@ Expand device and file support, then fill in the remaining preferences and speci
 
 ### Workspace
 
+- [x] Separate thread details, the terminal drawer and the right panel. Open tools from a keyboard launcher or the **+** menu, reorder and close tabs, resize or maximize the panel and restore each thread’s layout. Browser pages and terminal groups use nested tabs.
+- [x] Run the first project action from thread details and open its menu to add or manage commands.
+
 #### Projects, files and diffs
 
 - [x] Show the workspace computer and connection status. Open the selected checkout in an installed desktop editor and remember the choice.
@@ -209,7 +212,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 - [x] Follow directory changes with OSC 7 and native process metadata, resolve terminal links from that directory and open external files through a picker.
 
 - [x] Attach to opted-in paired runners, dock terminal tabs on the right, and inspect, preview and stop listening servers in the active local shell.
-- [x] Discover, preview and stop listening servers across the checkout’s live terminal, project action and local agent process trees from the workspace panel.
+- [x] Discover, preview and stop listening servers across the checkout’s live terminal, project action and local agent process trees from thread details.
 - [x] Use local terminal groups with up to four panes each, horizontal and vertical splits, rotation, detaching, resizing and per-thread layouts.
 - [x] Discover shells across tabs, reconnect with up to 5,000 lines and 8 MiB of output, restart or kill shells and use fish startup flags.
 - [x] Navigate by keyboard, open web and wrapped workspace links at precise locations and insert selected text into drafts.
@@ -222,7 +225,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 - [ ] Native Jira and Linear connections, issue browsing and tracker writes. Jira and Linear details currently come from agent snapshots.
 
 - [x] Publish committed history to a new private or public GitHub repository or connect an existing origin. Pull a remote branch with a clean worktree and a fast-forward check.
-- [x] Search, create and switch local branches in a clean, idle checkout. Open staging, commit, push and PR actions directly from the workspace panel.
+- [x] Search, create and switch local branches in a clean, idle checkout. Open staging, commit, push and PR actions directly from thread details.
 - [x] Stage, unstage, commit, inspect history, push and create draft or open GitHub PRs.
 - [x] Start GitHub Actions factory requests and track their status.
 

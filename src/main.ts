@@ -1,3 +1,4 @@
+import { panelSync } from "./adapters/workspacePanel.ts";
 import { connectedLayer, outboxLayer } from "./adapters/connected.ts";
 import { projectLayer } from "./adapters/projectActions.ts";
 import { serverLayer } from "./features/terminal/servers.ts";
@@ -65,6 +66,7 @@ const app = workspace(browserModel(), {
   folderSearch,
   browserEvents,
   alerts: alertSubscription,
+  panelSync,
   draftSync,
 }).pipe(
   Component.provide(

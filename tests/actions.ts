@@ -242,7 +242,9 @@ try {
   });
   await click("Thread options");
   await click("Reopen thread");
+  await click("Toggle thread details");
   await click("Project actions");
+  await click("Manage actions");
   await inDialog("Delete Watch").click();
   await click("Delete action");
   await inDialog("Edit Prepare").click();
@@ -263,7 +265,9 @@ try {
     .first()
     .waitFor();
   assert.equal(read("directories").split("\n").length, 1);
+  await click("Toggle thread details");
   await click("Project actions");
+  await click("Manage actions");
   await dialog
     .getByRole("button", { name: /Prepare · Shell .*Exit 7/ })
     .click();

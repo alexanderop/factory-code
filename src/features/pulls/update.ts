@@ -1,3 +1,4 @@
+import { currentSurface } from "../workspacePanel/state.ts";
 import { PullAction, PullReply } from "../../../shared/pulls.ts";
 import { resetReview } from "../git/state.ts";
 import { Workspace } from "../../app/definition.ts";
@@ -84,8 +85,10 @@ export const pullUpdates = {
     ($, { action, repo, query, project: chosen, prompt }) => {
       const m = $.model;
 
+      const inPanel = currentSurface(m) === "Pull requests";
+
       const active =
-        m.section === "Pull requests" && m.pulls.project
+        (inPanel || m.section === "Pull requests") && m.pulls.project
           ? m.pulls.project
           : projectOf(m).id;
 
@@ -119,7 +122,7 @@ export const pullUpdates = {
         repo: repo || prior.repo,
         prompt:
           prompt ??
-          (listing || fresh || m.section !== "Pull requests"
+          (listing || fresh || (!inPanel && m.section !== "Pull requests")
             ? ""
             : prior.prompt),
         notice: "",
@@ -136,7 +139,7 @@ export const pullUpdates = {
 
       if (listing && action.page === 1) {
         return $.evolve({
-          section: "Pull requests",
+          section: inPanel ? "Activity" : "Pull requests",
           ...resetReview,
           modal: "",
           pulls: {
@@ -151,7 +154,7 @@ export const pullUpdates = {
       }
 
       return $.evolve({
-        section: "Pull requests",
+        section: inPanel ? "Activity" : "Pull requests",
         incoming: "",
         ...resetReview,
         modal: "",

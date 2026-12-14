@@ -1,3 +1,4 @@
+import { currentSurface } from "../workspacePanel/state.ts";
 import { canChooseModels } from "../models/catalog.ts";
 import { canOpenTerminal } from "../terminal/layout.ts";
 import { canChooseMode } from "../permissions/state.ts";
@@ -25,7 +26,7 @@ export const shortcuts = [
   ["search", "Search threads", "mod+f"],
   ["findThread", "Find in thread", "mod+shift+f"],
   ["sidebar", "Toggle sidebar", "mod+b"],
-  ["panel", "Toggle factory panel", "mod+alt+b"],
+  ["panel", "Toggle right panel", "mod+alt+b"],
   ["files", "Browse files", "mod+alt+p"],
   ["browser", "Toggle browser", "mod+alt+r"],
   ["terminal", "Toggle terminal", "mod+`"],
@@ -97,7 +98,10 @@ export function visibleRuns(m: Model) {
 }
 
 export function currentPull(m: Model) {
-  if (m.section === "Pull requests" && m.pulls.item)
+  if (
+    (m.section === "Pull requests" || currentSurface(m) === "Pull requests") &&
+    m.pulls.item
+  )
     return { repo: m.pulls.repo, number: m.pulls.item.number };
   const run = m.data.runs.find((r) => r.id === m.thread);
 
@@ -168,10 +172,7 @@ export function availableCommands(m: Model) {
 
     if (id === "changes") return !!r && !r.folder;
 
-    if (id === "panel")
-      return r
-        ? !r.cloud && (!r.remote || !!r.factory.path)
-        : m.runner === "local";
+    if (id === "panel") return r ? !r.cloud : m.runner === "local";
 
     if (id === "blueprint") return !!(r?.factory ?? p?.factory)?.path;
 

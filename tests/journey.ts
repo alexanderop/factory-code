@@ -291,6 +291,7 @@ try {
   await click("Workers");
   await see("Review the patch without editing files.");
   await page.keyboard.press("Escape");
+  await click("Toggle thread details");
   await page.getByRole("button", { name: /^Changes/ }).click();
   await see("src/todos.test.mjs");
   await click("Collapse src/todos.mjs");
@@ -300,6 +301,7 @@ try {
     "true",
   );
   await click("Expand src/todos.mjs");
+  await click("Toggle thread details");
   await click("Blueprint");
   await click("View YAML");
   await page.getByText(/schemaVersion:/).waitFor();
@@ -418,6 +420,7 @@ try {
   await message.fill("second request");
   await message.press("Enter");
   await page.getByText("history present", { exact: true }).nth(1).waitFor();
+  await click("Toggle thread details");
   await page.getByRole("button", { name: /^Changes/ }).click();
   await see("proof.md");
   await page
@@ -469,6 +472,7 @@ try {
   await see("Claude widget");
   await chooseProvider(page, "codex");
   await customModel(page, "test-model");
+  await click("Toggle thread details");
   await click("Browse files");
   await click("Open proof.md");
   await click("Mention in chat");

@@ -182,6 +182,7 @@ try {
   await drag.click({ button: "right" });
   await click("Move to project");
   await click("Cancel");
+  await click("Toggle thread details");
   await click("Browse files");
   await click("Open note.txt");
   await page.getByRole("textbox", { name: "Edit note.txt" }).click();

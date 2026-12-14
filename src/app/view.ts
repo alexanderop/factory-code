@@ -1,17 +1,17 @@
 import { issueButton, issuePanel } from "../features/issues/view.ts";
+import { panelOf, visibleIssue } from "../features/workspacePanel/state.ts";
+import { workspacePanel } from "../features/workspacePanel/view.ts";
 import { workspaceStyle } from "../features/appearance/runtime.ts";
 import { factoryLink } from "../features/studio/runView.ts";
 import { directFactoryNotice } from "../features/threads/factoryDraft.ts";
 import { workspaceTools } from "./workspaceTools.ts";
 import { transferPanel } from "../features/environments/view.ts";
-import { canAsk, children } from "../../shared/sideChats.ts";
-import { sidePanel } from "../features/sideChats/view.ts";
-import { visiblePanel } from "../features/sideChats/update.ts";
+
 import { scratchId } from "../../shared/contracts.ts";
 import { banners } from "../features/notifications/view.ts";
 import { undoNotice } from "../features/threads/groupView.ts";
 import { pullPanel } from "../features/pulls/view.ts";
-import { browserPanel } from "../features/browser/view.ts";
+
 import { besideFiles } from "../features/viewer/state.ts";
 import { fileBrowser } from "../features/files/view.ts";
 import { canOpenTerminal } from "../features/terminal/layout.ts";
@@ -31,8 +31,6 @@ import {
   selected,
   projectOf,
   studioTarget,
-  usesDirect,
-  workspacePanelOpen,
   type Model,
 } from "./model.ts";
 import { studio } from "../features/studio/view.ts";
@@ -60,50 +58,24 @@ export function view(h: H, m: Model) {
     (m.section === "Studio" || m.section === "Global Studio") &&
     !!target.factory;
 
-  const local = r ? !r.remote && !r.cloud : m.runner === "local";
-  const canShowPanel = local || (!!r?.remote && !!f?.path);
-
-  const browser =
-    r && !r.cloud && (!r.remote || r.paired?.workspace) && m.preview.open;
-
-  const aside = visiblePanel(m);
-  const splitFiles = besideFiles(m);
-
-  const shell = !!r && m.shell && canOpenTerminal(m);
-
-  const dock =
-    shell && m.shellRight && !m.compact && !aside && !browser && !m.shellLarge;
+  const panel = panelOf(m);
 
   const panelAvailable =
-    canShowPanel &&
-    !dock &&
-    !aside &&
-    !editing &&
-    !full &&
-    m.section !== "Pull requests" &&
-    m.section !== "Files";
+    !editing && !full && (r ? !r.cloud : m.runner === "local");
 
   const issues =
     r && !r.remote && !r.cloud && m.section === "Activity"
       ? r.issueLinks?.items
       : undefined;
 
-  const issue =
-    m.issue.open && !aside && !browser
-      ? (issues?.find((i) => i.url === m.issue.url) ?? issues?.[0])
-      : undefined;
+  const issue = visibleIssue(m);
 
-  const show = panelAvailable && !browser && !issue && workspacePanelOpen(m);
+  const show =
+    panelAvailable && m.section === "Activity" && !issue && panel.open;
 
+  const splitFiles = besideFiles(m);
+  const shell = !!r && m.shell && canOpenTerminal(m);
   const files = r ? diffFiles(r) : [];
-
-  const tools = workspaceTools(
-    h,
-    m,
-    files,
-    show ? "panel" : m.narrow ? "menu" : "header",
-  );
-
   const width = sidebarWidth(m);
 
   return h.div
@@ -205,53 +177,6 @@ export function view(h: H, m: Model) {
                     icon: "Settings2",
                     variant: "plain",
                   }),
-                !show && tools,
-                r &&
-                  canAsk(r) &&
-                  !r.design &&
-                  m.data.runs.some(
-                    (c) => c.delegation?.parent === r.id && !c.archived,
-                  ) &&
-                  Button(h, {
-                    label: "Manage subagents",
-                    variant: "icon",
-                    icon: "Users",
-                    selected: m.data.runs.some(
-                      (c) =>
-                        c.delegation?.parent === r.id && c.status === "running",
-                    ),
-                    onClick: set("modal", "Subagents"),
-                  }),
-                r &&
-                  canAsk(r) &&
-                  Button(h, {
-                    label: "Side chats",
-                    variant: "icon",
-                    icon: "MessageSquare",
-                    selected: !!aside,
-                    onClick: children(m.data.runs, r.id).length
-                      ? set("modal", "Side chats")
-                      : Msg.NewSide({ quote: "" }),
-                    disabled: m.busy || !m.online,
-                  }),
-                r &&
-                  !r.cloud &&
-                  (!r.remote || r.paired?.workspace) &&
-                  Button(h, {
-                    label: "Toggle browser",
-                    onClick: Msg.Shortcut({ command: "browser" }),
-                    icon: "Globe",
-                    selected: m.preview.open,
-                    variant: "icon",
-                  }),
-                canOpenTerminal(m) &&
-                  Button(h, {
-                    label: "Toggle terminal",
-                    onClick: Msg.Shortcut({ command: "terminal" }),
-                    icon: "Terminal",
-                    selected: m.shell,
-                    variant: "icon",
-                  }),
                 issues?.length && r ? issueButton(h, r, !!issue) : false,
                 r &&
                   Button(h, {
@@ -260,15 +185,27 @@ export function view(h: H, m: Model) {
                     icon: "MoreHorizontal",
                     variant: "icon",
                   }),
+                workspaceTools(h, m, files),
+                canOpenTerminal(m) &&
+                  Button(h, {
+                    label: "Toggle terminal",
+                    onClick: Msg.Shortcut({ command: "terminal" }),
+                    icon: "PanelBottom",
+                    selected: m.shell && !m.shellRight,
+                    variant: "icon",
+                  }),
                 panelAvailable &&
                   Button(h, {
-                    label: f?.path
-                      ? "Toggle factory panel"
-                      : "Toggle workspace panel",
+                    label: "Toggle right panel",
                     onClick: Msg.Toggle({ key: "panel" }),
                     icon: "PanelRight",
                     selected: show,
                     variant: "icon",
+                    className:
+                      r?.status === "waiting" &&
+                      (!show || panel.active !== "Factory")
+                        ? "approval-pending"
+                        : "",
                   }),
               ),
           ),
@@ -277,6 +214,15 @@ export function view(h: H, m: Model) {
               .class(
                 "center",
                 !r && m.section === "Activity" && "draft-stage scroll",
+              )
+              .attr(
+                "inert",
+                show &&
+                  (panel.maximized ||
+                    m.narrow ||
+                    (panel.active === "Browser" && m.preview.large))
+                  ? ""
+                  : undefined,
               )
               .children(
                 !m.modal && transferPanel(h, m),
@@ -299,7 +245,8 @@ export function view(h: H, m: Model) {
                   !r.cloud &&
                   m.section === "Activity" &&
                   (r.factory.path
-                    ? !show && factoryLink(h, r.factory, r)
+                    ? (!show || panel.active !== "Factory") &&
+                      factoryLink(h, r.factory, r)
                     : directFactoryNotice(h, m, r, p)),
                 editing
                   ? studio(h, m, target)
@@ -337,24 +284,9 @@ export function view(h: H, m: Model) {
                 !r && m.section === "Activity" && DraftActions(h, m),
                 r &&
                   shell &&
-                  !dock &&
+                  (!show || !m.shellRight) &&
                   terminalPanel(h, m, r.remote?.name || r.branch || p.name),
               ),
-            dock &&
-              r &&
-              h.aside
-                .class("terminal-dock")
-                .attr("aria-label", "Terminal tabs")
-                .children(
-                  terminalPanel(
-                    h,
-                    m,
-                    r.remote?.name || r.branch || p.name,
-                    true,
-                  ),
-                ),
-            aside && r && sidePanel(h, m, r, aside),
-            browser && browserPanel(h, m),
             issue &&
               r &&
               issuePanel(
@@ -362,23 +294,9 @@ export function view(h: H, m: Model) {
                 m,
                 r,
                 issue,
-                m.issue.pinned &&
-                  !m.compact &&
-                  !dock &&
-                  m.viewport - width >= 820,
+                m.issue.pinned && !m.compact && m.viewport - width >= 820,
               ),
-            show &&
-              h.section
-                .class("right-panel scroll")
-                .attr("aria-label", "Workspace tools")
-                .children(
-                  h.div
-                    .class("side-card")
-                    .children(
-                      tools,
-                      f?.path && !usesDirect(m) && pipeline(h, m, f, r),
-                    ),
-                ),
+            show && workspacePanel(h, m, panel, files),
           ),
         ),
       !m.modal && banners(h, m),

@@ -1,3 +1,4 @@
+import { openSurface } from "../workspacePanel/state.ts";
 import { levels } from "../../../shared/models.ts";
 import { workspaces } from "../../../shared/contracts.ts";
 import {
@@ -143,16 +144,22 @@ export function openLink(m: Model, link: string): Model {
     if (incoming.thread && !run)
       throw Error("This thread is not available in this workspace.");
 
-    if (run && !incoming.prompt)
+    if (run && !incoming.prompt) {
+      const next = choose(m, run.id);
+
       return {
-        ...choose(m, run.id),
+        ...next,
         ...(m.desktop && link.endsWith("?float=1")
-          ? { preview: { ...m.preview, open: true, large: true } }
+          ? {
+              ...openSurface(next, "Browser"),
+              preview: { ...next.preview, open: true, large: true },
+            }
           : undefined),
         incoming: "",
         filter: run.archived ? "Archived" : "Threads",
         projectFilter: "",
       };
+    }
 
     if (
       run &&

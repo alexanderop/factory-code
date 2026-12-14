@@ -160,6 +160,7 @@ export async function viewers(page: Page) {
   await click("Edit source");
   await editor.press("ControlOrMeta+z");
   await button("Reload file").waitFor();
+  await click("Toggle thread details");
   await click("Browse files");
   await click("Report lines");
   await button("Comment on selection").waitFor();

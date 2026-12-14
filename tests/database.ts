@@ -78,6 +78,7 @@ try {
   const wal = Buffer.from(bytes);
   wal[18] = wal[19] = 2;
   writeFileSync(join(cwd, "sales.sqlite3"), wal);
+  await click("Toggle thread details");
   await click("Browse files");
 
   const worker = page.waitForResponse((r) =>

@@ -3,6 +3,8 @@ import {
   IssueResult,
   closedIssue,
 } from "../features/issues/state.ts";
+import { Panels, Surface } from "../features/workspacePanel/schema.ts";
+import { syncSurface } from "../features/workspacePanel/state.ts";
 import { emptyPicker } from "../features/projects/state.ts";
 import { FolderListing, ProjectIntent } from "../../shared/projectPicker.ts";
 import { Outbox, Report, Connected, Pending } from "../../shared/connected.ts";
@@ -143,6 +145,7 @@ const fields = [
   "modelLabel",
   "modelId",
   "linkProject",
+  "panelLink",
   "linkText",
   "incoming",
   "queueText",
@@ -216,6 +219,7 @@ const values = {
   modelLabel: "",
   modelId: "",
   linkProject: "",
+  panelLink: "",
   linkText: "",
   incoming: "",
   queueText: "",
@@ -474,7 +478,9 @@ export const Model = S.Struct({
   narrow: S.Boolean,
   compact: S.Boolean,
   side: S.Boolean,
-  panel: S.NullOr(S.Boolean),
+  panels: Panels,
+  overlayOpen: S.Boolean,
+  detailsOpen: S.Boolean,
   shell: S.Boolean,
   runningShells: RunningShells,
   diffs: DiffPreferences,
@@ -638,7 +644,9 @@ export const initial: Model = {
   narrow: false,
   compact: false,
   side: true,
-  panel: null,
+  panels: {},
+  overlayOpen: false,
+  detailsOpen: false,
   shell: false,
   runningShells: [],
   diffs: defaultDiffs,
@@ -673,7 +681,13 @@ export const Msg = UiSchema.TaggedEnum({
   PickProject: { id: S.String },
   PinProject: { id: S.String },
   ReviewProject: { intent: ProjectIntent },
-  OpenActions: { project: S.String },
+  OpenActions: { project: S.String, create: S.optionalKey(S.Boolean) },
+  Details: { open: S.Boolean },
+  OpenSurface: { tab: Surface, add: S.optionalKey(S.Boolean) },
+  CloseSurface: { tab: Surface },
+  MoveSurface: { tab: Surface, to: Surface },
+  MaximizePanel: {},
+  PanelWidth: { width: S.Int },
   EditScript: { form: Script, remove: S.Boolean },
   ScriptRequest: { request: ProjectRequest },
   ScriptResult: {
@@ -1167,8 +1181,10 @@ export function choose(
       ? (pending?.launch?.models[0] ?? run)
       : run;
 
-  return {
+  return syncSurface({
     ...m,
+    overlayOpen: false,
+    detailsOpen: false,
     sidebarQuery: "",
     sidebarIndex: 0,
     runner: "local",
@@ -1180,7 +1196,15 @@ export function choose(
     issue: m.issue.pinned
       ? { ...closedIssue, open: true, pinned: true }
       : closedIssue,
-    sideId: "",
+    sideId: id === m.thread ? m.sideId : "",
+    panelLink: id === m.thread ? m.panelLink : "",
+    delegateMode: run?.folder ? "shared" : "isolated",
+    delegateAgent:
+      run?.provider === "claude-code" || !m.data.providers.includes("codex")
+        ? "claude-code"
+        : "codex",
+    delegateTask: "",
+    delegateModel: "",
     sideSeed: "",
     opened: m.opened + 1,
     recentThreads:
@@ -1239,7 +1263,7 @@ export function choose(
     codeIndex: "",
     html: "",
     recording: "",
-    project: run?.project ?? m.project,
+    project: run?.project ?? newProject,
     modal: "",
     drafts,
     removedFile: null,
@@ -1258,7 +1282,7 @@ export function choose(
     error: "",
     section: "Activity",
     side: m.narrow ? false : m.side,
-  };
+  });
 }
 
 export function dropScratchHistory(m: Model, id: string): Model {
@@ -1415,12 +1439,6 @@ export const githubAvailable = (p: ReturnType<typeof projectOf>) =>
 
 export function environmentOf(m: Model) {
   return m.data.environments.find((e) => e.id === m.runner);
-}
-
-export function workspacePanelOpen(m: Model) {
-  const factory = selected(m)?.factory ?? projectOf(m)?.factory;
-
-  return m.panel ?? (!!factory?.path && !usesDirect(m));
 }
 
 export function usesDirect(m: Model) {

@@ -106,6 +106,7 @@ try {
   await field.waitFor();
   assert.equal(await button("Changes").count(), 0);
   symlinkSync(join(home, "last-args"), join(cwd, "outside.txt"));
+  await click("Toggle thread details");
   await click("Browse files");
   await click("Open note.txt");
   assert.equal(await button("Open outside.txt").count(), 0);
@@ -154,6 +155,7 @@ try {
   await click("Thread options");
   await click("Initialize Git");
   await click("Connect Git");
+  await click("Toggle thread details");
   await button("Changes").waitFor();
   assert.equal(git(cwd, "ls-files"), "");
   assert.equal(git(cwd, "branch", "--show-current").trim(), "main");

@@ -1,3 +1,4 @@
+import { commitForm } from "./quick.ts";
 import { occupant } from "../../../shared/forks.ts";
 import { promptSummary } from "../../../shared/context.ts";
 import { Action, type Run } from "../../../shared/contracts.ts";
@@ -6,7 +7,7 @@ import { pullLink } from "./publish.ts";
 import { GitRequest } from "../../../shared/git.ts";
 import { Msg, type Model, send, set } from "../../app/model.ts";
 import { active, type H } from "../../app/ui.ts";
-import { Button, Icon, inputStyle } from "../../components/controls.ts";
+import { Button, Icon } from "../../components/controls.ts";
 import { Patch } from "../../components/Patch.ts";
 import { patchSearch } from "./search.ts";
 import { Select } from "../../components/Select.ts";
@@ -239,33 +240,7 @@ export function Changes(
             }),
           ),
       ),
-      staged &&
-        files.length > 0 &&
-        !locked &&
-        h.div.class("git-message").children(
-          h.textarea
-            .class(inputStyle)
-            .attrs({
-              "aria-label": "Commit message",
-              rows: "2",
-              placeholder: "Describe the staged changes…",
-            })
-            .value(m.commitMessage)
-            .disabled(busy)
-            .on("input", (e) => set("commitMessage", e.value)),
-          Button(h, {
-            label: "Commit staged changes",
-            icon: "Check",
-            variant: "primary",
-            disabled: busy || !m.commitMessage.trim(),
-            onClick: command(
-              GitRequest.cases.Commit.make({
-                message: m.commitMessage,
-                revision,
-              }),
-            ),
-          }),
-        ),
+      staged && files.length > 0 && !locked && commitForm(h, m, git),
       patches(),
     ];
   }

@@ -108,7 +108,7 @@ interface NavigationProps<M> {
 export function NavigationItem<M>(h: Html.H<M>, props: NavigationProps<M>) {
   return h.button
     .class(
-      "nav-item tw:flex tw:w-full tw:min-w-0 tw:items-center tw:gap-[12px] tw:rounded-[10px] tw:border tw:border-solid tw:p-[12px] tw:text-left tw:whitespace-normal",
+      "nav-item tw:flex tw:w-full tw:min-w-0 tw:items-center tw:gap-[12px] tw:rounded-panel tw:border tw:border-solid tw:p-[12px] tw:text-left tw:whitespace-normal",
       props.current === undefined && "tw:mb-[16px] tw:border-edge",
       props.current === false && "tw:mt-[5px] tw:border-transparent",
       props.current

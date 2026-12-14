@@ -64,7 +64,7 @@
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--edge);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
   background: var(--side);
 }
 .viewer-body.md-document {

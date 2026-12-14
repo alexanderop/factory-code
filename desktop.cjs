@@ -12,6 +12,45 @@ const { isString } = require("effect/Predicate");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 
+// Only launch known applications from installation directories. The renderer
+// supplies a display name and a workspace ID, never a command or a path.
+function installedEditors() {
+  const editors = new Map();
+
+  const apps = [
+    ["VS Code", "Visual Studio Code", "code"],
+    ["Cursor", "Cursor", "cursor"],
+    ["Zed", "Zed", "zed"],
+    ["VS Code Insiders", "Visual Studio Code - Insiders", "code-insiders"],
+    ["Windsurf", "Windsurf", "windsurf"],
+    ["WebStorm", "WebStorm", "webstorm"],
+    ["IntelliJ IDEA", "IntelliJ IDEA", "idea"],
+    ["Sublime Text", "Sublime Text", "subl"],
+    ["Xcode", "Xcode", "xed"],
+  ];
+
+  for (const [label, bundle, executable] of apps) {
+    const paths = [];
+
+    if (process.platform === "darwin") {
+      for (const dir of [
+        "/Applications",
+        path.join(app.getPath("home"), "Applications"),
+      ])
+        paths.push(path.join(dir, bundle + ".app"));
+    }
+
+    if (process.platform === "linux")
+      for (const dir of ["/usr/bin", "/usr/local/bin", "/snap/bin"])
+        paths.push(path.join(dir, executable));
+    const location = paths.find((file) => require("node:fs").existsSync(file));
+
+    if (location) editors.set(label, location);
+  }
+
+  return editors;
+}
+
 const url =
   "http://127.0.0.1:" +
   (process.env.FACTORY_CODE_PORT || process.env.FOUNDRY_PORT || 4547);
@@ -54,6 +93,14 @@ else
       ["failed", "Thread failed"],
       ["test", "Factory Code"],
     ]);
+
+    ipcMain.handle("factory-code:themes", (event) => {
+      trusted(event);
+
+      return require("./theme-discovery.cjs").installed(
+        require("node:os").homedir(),
+      );
+    });
 
     ipcMain.handle("factory-code:alerts-supported", (event) => {
       trusted(event);
@@ -157,14 +204,44 @@ else
 
       return result.filePaths[0] ?? "";
     });
-    ipcMain.handle("factory-code:open", async (event, id, terminal) => {
+    ipcMain.handle("factory-code:editors", (event) => {
+      trusted(event);
+
+      return Array.from(installedEditors().keys());
+    });
+    ipcMain.handle("factory-code:open", async (event, id, terminal, editor) => {
       trusted(event);
       const dir = dirs.get(id);
 
       if (!dir || !require("node:fs").statSync(dir).isDirectory())
         throw Error("Directory unavailable");
 
-      if (terminal && process.platform === "darwin") {
+      if (editor !== undefined) {
+        const location = installedEditors().get(editor);
+
+        if (!location)
+          throw Error("Editor unavailable. Check your installed applications.");
+        const mac = process.platform === "darwin";
+        await new Promise((resolve, reject) => {
+          const child = spawn(
+            mac ? "/usr/bin/open" : location,
+            mac ? ["-a", location, dir] : [dir],
+            { stdio: "ignore", detached: !mac },
+          );
+
+          child.once("error", reject);
+
+          if (mac)
+            child.once("exit", (code) =>
+              code === 0 ? resolve() : reject(Error("Cannot open editor.")),
+            );
+          else
+            child.once("spawn", () => {
+              child.unref();
+              resolve();
+            });
+        });
+      } else if (terminal && process.platform === "darwin") {
         await require("node:util").promisify(
           require("node:child_process").execFile,
         )("/usr/bin/open", ["-a", "Terminal", dir]);

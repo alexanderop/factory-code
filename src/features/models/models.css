@@ -9,7 +9,7 @@
 }
 .model-row {
   padding: 4px 7px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
   margin: 3px 0;
 }
 .model-copy {
@@ -44,7 +44,7 @@
 .target-chip {
   max-width: 100%;
   border: 1px solid var(--edge);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   padding: 5px 8px;
   font-size: 12px;
   background: var(--raised);
@@ -88,7 +88,7 @@
   align-items: center;
   gap: 4px;
   color: var(--subtle);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   font-size: 12px;
   padding: 3px 4px 3px 7px;
   white-space: nowrap;
@@ -114,7 +114,7 @@
 .effort-bars span {
   width: 3px;
   background: var(--outline);
-  border-radius: 1px;
+  border-radius: calc(1px * var(--corner-scale, 1));
 }
 .effort-bars span:nth-child(1) {
   height: 4px;
@@ -139,7 +139,7 @@
   padding: 0 8px;
   font-size: 14px;
   font-weight: 450;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   color: var(--subtle);
 }
 .model-trigger:hover,
@@ -179,7 +179,7 @@
     0 6px 30px #0003,
     0 1px 5px #0002;
   overflow: hidden;
-  border-radius: 13px;
+  border-radius: calc(13px * var(--corner-scale, 1));
   font-size: 14px;
 }
 .model-columns {
@@ -208,7 +208,7 @@
   flex: none;
   width: 35px;
   height: 36px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   color: var(--dim);
 }
 .model-providers button:first-child {
@@ -228,7 +228,7 @@
   right: 0;
   width: 3px;
   height: 20px;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corner-scale, 1));
   background: var(--text);
 }
 .model-providers button:hover,
@@ -280,7 +280,7 @@
   padding: 0 4px;
   gap: 2px;
   min-height: 34px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
 }
 .model-picker .model-row.picked,
 .effort-option[aria-checked="true"] {
@@ -330,7 +330,7 @@
   width: 100%;
   padding: 0 8px;
   font-size: 13px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   height: 32px;
   gap: 8px;
   margin-bottom: 2px;
@@ -438,7 +438,7 @@
 .model-fast {
   flex: none;
   padding: 4px 7px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   font-size: 12px;
   gap: 4px;
 }

@@ -17,6 +17,12 @@ export type TurnCheckpoint = typeof TurnCheckpoint.Type;
 
 export const GitRequest = S.TaggedUnion({
   Status: {},
+  Branches: {},
+  SwitchBranch: {
+    name: S.String,
+    target: S.NullOr(S.String),
+    revision: S.String,
+  },
   InspectCommit: { sha: S.String },
   InspectTurn: { index: S.Int, tool: S.optionalKey(S.String) },
   Stage: { path: S.String, revision: S.String },
@@ -27,6 +33,9 @@ export const GitRequest = S.TaggedUnion({
 export type GitRequest = typeof GitRequest.Type;
 
 export const GitReview = S.Struct({
+  branches: S.optionalKey(
+    S.Array(S.Struct({ name: S.String, sha: S.String, occupied: S.Boolean })),
+  ),
   branch: S.String,
   destination: S.String,
   source: S.String,

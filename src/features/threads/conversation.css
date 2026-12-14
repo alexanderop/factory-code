@@ -66,7 +66,7 @@
   font-size: 14px;
   font-weight: 400;
   gap: 10px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
 }
 .thread-options .dialog-body .ic {
   color: var(--dim);
@@ -112,7 +112,7 @@
     left: max(12px, calc(50% - 176px));
     width: 352px;
     max-height: calc(100dvh - 60px);
-    border-radius: 13px;
+    border-radius: calc(13px * var(--corner-scale, 1));
     background: var(--raised);
     box-shadow:
       0 12px 48px #0003,
@@ -137,7 +137,8 @@
   .dialog.thread-options {
     align-self: end;
     width: 100%;
-    border-radius: 18px 18px 0 0;
+    border-radius: calc(18px * var(--corner-scale, 1))
+      calc(18px * var(--corner-scale, 1)) 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
   .thread-options .dialog-body > div > .plain,

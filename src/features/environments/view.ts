@@ -15,6 +15,7 @@ import {
   type Model,
   Msg,
   projectOf,
+  baseProject,
   environmentOf,
   githubAvailable,
   usesDirect,
@@ -23,6 +24,7 @@ import {
 } from "../../app/model.ts";
 import {
   Action,
+  type FactoryPreference,
   localFactoryReady,
   permitted,
   projectFactory,
@@ -74,6 +76,75 @@ export function transferPanel(h: H, m: Model) {
   );
 }
 
+function localWorkflow(h: H, m: Model) {
+  const p = baseProject(m);
+  const d = m.data.defaults;
+  const local = projectFactory(p);
+  const saved = d.factories?.[p.id];
+
+  const choice: FactoryPreference = usesDirect(m)
+    ? "direct"
+    : m.workflow === "pstack"
+      ? "pstack"
+      : projectOf(m).inherited
+        ? "global"
+        : "project";
+
+  const automatic = p.inherited ? "global" : "project";
+  const options = [];
+
+  if (local || p.factoryProblem || choice === "project") {
+    const ready = localFactoryReady({ ...p, factory: local ?? null });
+    options.push({
+      value: automatic === "project" ? "factory" : "project",
+      label:
+        (local?.name ?? "Factory") + (ready ? " factory" : " · unavailable"),
+      disabled: !ready,
+    });
+  }
+
+  if (d.factory || choice === "global")
+    options.push({
+      value: automatic === "global" ? "factory" : "global",
+      label: (d.factory?.name ?? "Unavailable") + " · Global",
+      disabled: !localFactoryReady({ ...p, factory: d.factory }),
+    });
+  options.push(
+    { value: "pstack", label: "PStack · Built-in", disabled: !m.data.pstack },
+    { value: "direct", label: "Direct agent" },
+  );
+  const pinned = saved === choice;
+
+  return h.div.class("line", "workflow-choice").children(
+    Select(h, {
+      key: "workflow",
+      props: {
+        label: "Workflow",
+        value: choice === automatic ? "factory" : choice,
+        disabled: m.busy,
+        options,
+      },
+      onEmit: { Changed: ({ value }) => Msg.Workflow({ value }) },
+    }),
+    Button(h, {
+      label: pinned ? "Reset project default" : "Set as project default",
+      icon: pinned ? "RotateCcw" : "Pin",
+      variant: "plain",
+      disabled:
+        m.busy ||
+        !m.online ||
+        (!pinned && choice !== "direct" && !localFactoryReady(projectOf(m))),
+      onClick: send(
+        Action.cases.ProjectWorkflow.make({
+          project: p.id,
+          choice: pinned ? null : choice,
+          revision: d.revision,
+        }),
+      ),
+    }),
+  );
+}
+
 export function runPicker(h: H, m: Model) {
   const p = projectOf(m),
     env = environmentOf(m);
@@ -82,11 +153,9 @@ export function runPicker(h: H, m: Model) {
     github = m.runner === "github",
     direct = usesDirect(m);
 
-  const f = local ? p.factory : projectFactory(p);
+  const f = projectFactory(p);
 
-  const unavailable = local
-    ? !localFactoryReady(p)
-    : !env?.capabilities[p.id]?.factoryReady;
+  const unavailable = !env?.capabilities[p.id]?.factoryReady;
 
   const name = local
     ? "Local"
@@ -109,29 +178,31 @@ export function runPicker(h: H, m: Model) {
       ? h.span
           .class("line")
           .children(Icon(h, "Workflow", 14), "Published factory")
-      : Select(h, {
-          key: "workflow",
-          props: {
-            label: "Workflow",
-            value: direct ? "direct" : "factory",
-            disabled: m.busy || (local && !!p.factory?.sketchcastRunner),
-            options: [
-              ...(f || (local && p.factoryProblem)
-                ? [
-                    {
-                      value: "factory",
-                      label:
-                        (f?.name ?? "Factory") +
-                        (unavailable ? " · unavailable" : " factory"),
-                      disabled: unavailable,
-                    },
-                  ]
-                : []),
-              { value: "direct", label: "Direct agent" },
-            ],
-          },
-          onEmit: { Changed: ({ value }) => Msg.Workflow({ value }) },
-        }),
+      : local
+        ? localWorkflow(h, m)
+        : Select(h, {
+            key: "workflow",
+            props: {
+              label: "Workflow",
+              value: direct ? "direct" : "factory",
+              disabled: m.busy,
+              options: [
+                ...(f
+                  ? [
+                      {
+                        value: "factory",
+                        label:
+                          (f?.name ?? "Factory") +
+                          (unavailable ? " · unavailable" : " factory"),
+                        disabled: unavailable,
+                      },
+                    ]
+                  : []),
+                { value: "direct", label: "Direct agent" },
+              ],
+            },
+            onEmit: { Changed: ({ value }) => Msg.Workflow({ value }) },
+          }),
     h.span.class("tool-spacer"),
     Button(h, {
       label: github ? (p.actionsRepo ?? p.name) : p.branch,

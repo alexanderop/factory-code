@@ -201,6 +201,9 @@ export const Factory = S.Struct({
   sketchcastRunner: S.optionalKey(S.String),
   environments: S.optionalKey(EnvironmentPolicy),
   dispatch: S.optionalKey(Dispatch),
+  builtIn: S.optionalKey(
+    S.Struct({ id: S.Literal("pstack"), revision: S.String }),
+  ),
   name: S.String,
   path: S.String,
   source: S.String,
@@ -212,8 +215,37 @@ export const Factory = S.Struct({
 
 export type Factory = typeof Factory.Type;
 
-export const Mode = S.Literals(["off", "fallback", "all"]);
-export const Preferences = S.Struct({ mode: Mode, enabled: S.Boolean });
+export const Mode = S.Literals([
+  "off",
+  "fallback",
+  "all",
+  "pstack-fallback",
+  "pstack-all",
+]);
+
+export const FactorySource = S.Literals(["project", "global", "pstack"]);
+
+export type FactorySource = typeof FactorySource.Type;
+
+const factorySelection = S.optionalKey(
+  S.Struct({
+    source: FactorySource,
+    revision: S.String,
+  }),
+);
+
+export const FactoryPreference = S.Literals([
+  ...FactorySource.literals,
+  "direct",
+]);
+
+export type FactoryPreference = typeof FactoryPreference.Type;
+
+export const Preferences = S.Struct({
+  mode: Mode,
+  enabled: S.Boolean,
+  factories: S.optionalKey(S.Record(S.String, FactoryPreference)),
+});
 
 export type Preferences = typeof Preferences.Type;
 
@@ -556,6 +588,7 @@ export const Run = S.Struct({
 export type Run = typeof Run.Type;
 
 export const State = S.Struct({
+  machine: S.optionalKey(S.String),
   daily: S.optionalKey(Daily),
   approvals: S.optionalKey(S.Array(Approval)),
   scripts: S.optionalKey(Catalog),
@@ -565,6 +598,7 @@ export const State = S.Struct({
   models: ModelSettings,
   environments: S.Array(Environment),
   starter: S.NullOr(Factory),
+  pstack: S.optionalKey(Factory),
   defaults: Defaults,
   projects: S.Array(Project),
   runs: S.Array(Run),
@@ -636,6 +670,7 @@ export const Action = S.TaggedUnion({
   },
   Models: { revision: S.Int, change: ModelChange },
   StartModels: {
+    factorySelection,
     permission: S.optionalKey(PermissionMode),
     draftGroup: S.optionalKey(S.String),
     project: S.String,
@@ -692,7 +727,17 @@ export const Action = S.TaggedUnion({
   RefreshCloud: { id: S.String },
   AttachHtml: { id: S.String, card: HtmlCard },
   CreateGlobal: { revision: S.String },
-  SaveDefaults: { ...Preferences.fields, text: S.String, revision: S.String },
+  ProjectWorkflow: {
+    project: S.String,
+    choice: S.NullOr(FactoryPreference),
+    revision: S.String,
+  },
+  SaveDefaults: {
+    mode: Mode,
+    enabled: S.Boolean,
+    text: S.String,
+    revision: S.String,
+  },
   ReloadDefaults: {},
   FactoryEdit: {
     id: S.String,
@@ -720,6 +765,7 @@ export const Action = S.TaggedUnion({
   Refresh: { id: S.String, trustRunner: S.optionalKey(S.String) },
   Remove: { id: S.String },
   Start: {
+    factorySelection,
     draftShell: S.optionalKey(S.Boolean),
     permission: S.optionalKey(PermissionMode),
     remoteVersion: S.optionalKey(S.Number),

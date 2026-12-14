@@ -1,3 +1,4 @@
+import { mediaKind } from "../../../shared/media.ts";
 import { Component, Mount } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Schema as S, Stream, Queue } from "effect";
@@ -39,11 +40,7 @@ const display = Mount.make(
           (u) => Effect.sync(() => URL.revokeObjectURL(u)),
         );
 
-        const el = /\.(mp4|webm|mov|ogv)$/i.test(name)
-          ? document.createElement("video")
-          : /\.(mp3|wav|ogg|flac|m4a)$/i.test(name)
-            ? document.createElement("audio")
-            : document.createElement("img");
+        const el = document.createElement(mediaKind(name) ?? "img");
 
         if (el instanceof HTMLImageElement) el.alt = name;
         else el.controls = true;

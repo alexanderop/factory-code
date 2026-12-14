@@ -74,6 +74,7 @@ export function readDefaults(home: string, prefs: Preferences): Defaults {
     textProblem,
     revision: digest([
       prefs.mode,
+      JSON.stringify(prefs.factories ?? {}),
       prefs.enabled,
       text,
       textProblem,

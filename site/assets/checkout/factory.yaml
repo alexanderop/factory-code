@@ -1,0 +1,39 @@
+schemaVersion: "0.2.0"
+name: Checkout team
+repositories: [{owner: local, name: northstar}]
+hooks:
+  - format: factory-code
+    repository: { owner: local, name: northstar }
+    path: factory/protected
+    strict: true
+workerDefaults:
+  harness: { type: codex, model: "" }
+blueprint:
+  worker: foreman
+  start: { to: investigate }
+  stages:
+    investigate:
+      worker: reviewer
+      prompt: Investigate the request and document current behavior.
+      outputs: Current behavior and expected outcome.
+      to: implement
+    implement:
+      worker: developer
+      prompt: Implement the change and add tests.
+      inputs: Current behavior and expected outcome.
+      outputs: A focused patch and test.
+      to: review
+    review:
+      worker: reviewer
+      prompt: Check the patch and explain the risks before verification.
+      gates:
+        release:
+          prompt: Run the checkout tests?
+          outputs: Approve to run tests or reject to stop.
+      to:
+        - {stage: verify, when: The reviewer approved testing}
+        - {stage: end, when: No verification is needed}
+    verify:
+      worker: developer
+      prompt: Run the checkout tests and report the actual result.
+      to: end

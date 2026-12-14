@@ -55,7 +55,7 @@
 .pr-views > .line {
   gap: 0;
   background: var(--blue-bg);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
 }
 .pr-views .icon-only {
   width: 22px;
@@ -94,7 +94,7 @@
   display: inline-block;
   font-size: 12px;
   padding: 3px 9px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   background: var(--blue-bg);
   color: var(--dim);
 }
@@ -133,7 +133,7 @@
 .pr-card {
   border: 1px solid var(--edge);
   padding: 16px 18px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   background: var(--card);
   margin-top: 10px;
 }
@@ -205,7 +205,7 @@
   margin-top: 12px;
   flex-wrap: wrap;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   padding: 8px 12px;
   color: var(--subtle);
 }

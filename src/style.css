@@ -35,7 +35,12 @@
   --color-subtle: var(--subtle);
   --color-teal: var(--teal);
   --color-teal-bg: var(--teal-bg);
-  --radius-control: 7px;
+  --radius-control: calc(7px * var(--corner-scale, 1));
+  --radius-panel: calc(10px * var(--corner-scale, 1));
+  --radius-card: calc(15px * var(--corner-scale, 1));
+  --radius-label: calc(4px * var(--corner-scale, 1));
+  --radius-patch: calc(8px * var(--corner-scale, 1));
+  --color-running: var(--running);
 }
 
 @layer base {
@@ -108,7 +113,7 @@
   button:focus-visible,
   select:focus-visible,
   input:focus-visible {
-    outline: 2px solid var(--blue);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
   button:focus:not(:focus-visible) {
@@ -191,8 +196,10 @@
 .danger {
   color: var(--red);
 }
-.waiting,
 .running {
+  color: var(--running);
+}
+.waiting {
   color: var(--orange);
 }
 @layer components {
@@ -251,7 +258,7 @@
 .topbar > .right > .icon-only {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
 }
 .topbar > .right {
   gap: 3px;
@@ -276,7 +283,7 @@
   padding: 0 4px;
   gap: 4px;
   color: var(--dim);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
 }
 .rail-search:is(:hover, :focus-within),
 .rail-result:is(:hover, [aria-selected="true"]),
@@ -307,7 +314,7 @@
   padding: 8px 10px;
   gap: 9px;
   text-align: left;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
 }
 .rail-result > .truncate {
   flex: 1;
@@ -353,7 +360,7 @@
   height: var(--toggle-height);
   gap: 8px;
   color: var(--dim);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   font-size: 12px;
   font-weight: 500;
 }
@@ -375,7 +382,7 @@
   padding: 8px 10px;
   font-size: 14px;
   line-height: 20px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
 }
 .groups .thread-meta {
   height: 20px;
@@ -411,7 +418,7 @@
   font-size: 12px;
   color: var(--dim);
   background: var(--card);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
 }
 .filter-option {
   display: flex;
@@ -499,7 +506,7 @@
   padding: 3px 8px;
   background: var(--hover);
   border: 1px solid var(--edge);
-  border-radius: 20px;
+  border-radius: calc(20px * var(--corner-scale, 1));
   font-size: 11px;
   white-space: nowrap;
   font-weight: 500;
@@ -549,10 +556,10 @@
 }
 .bubble {
   color: var(--text);
-  background: var(--line);
+  background: var(--message);
   padding: 10px 12px;
   max-width: 80%;
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale, 1));
   white-space: pre-wrap;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -596,7 +603,7 @@ time {
 .report-text {
   background: var(--card);
   padding: 12px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
 }
 .patch-link {
   position: relative;
@@ -604,7 +611,7 @@ time {
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
   margin-top: 18px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   padding: 11px 13px;
   gap: 9px;
   background: var(--side);
@@ -665,7 +672,7 @@ time {
   color: var(--green);
 }
 .approval .btn {
-  border-radius: 24px;
+  border-radius: calc(24px * var(--corner-scale, 1));
   padding: 6px 15px;
 }
 .approval .btn:not(.primary) {
@@ -682,9 +689,9 @@ time {
   padding-block: 10px 12px;
 }
 .composer {
-  background: var(--card);
+  background: var(--composer);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: calc(18px * var(--corner-scale, 1));
   padding: 15px 15px 11px;
 }
 .composer:focus-within {
@@ -770,7 +777,7 @@ time {
 .workspace-menu {
   color: var(--text);
   border: 1px solid var(--edge);
-  border-radius: 17px;
+  border-radius: calc(17px * var(--corner-scale, 1));
   overflow: hidden;
 }
 .workspace-shortcuts {
@@ -814,7 +821,7 @@ time {
   justify-content: flex-start;
   padding: 7px 8px;
   color: var(--subtle);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
 }
 .workspace-menu .rail-row {
   min-height: 42px;
@@ -881,7 +888,7 @@ time {
   background: none;
   box-shadow: none;
   border: 0;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   gap: 10px;
 }
 .right-panel .node:hover,
@@ -948,7 +955,7 @@ time {
   background: var(--raised);
   margin: 5px 13px 13px;
   width: calc(100% - 26px);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   padding: 8px 0;
   color: var(--subtle);
   font-size: 12.5px;
@@ -996,7 +1003,7 @@ time {
   gap: 7px;
   background: var(--raised);
   border: 1px solid var(--edge);
-  border-radius: 20px;
+  border-radius: calc(20px * var(--corner-scale, 1));
   color: var(--dim);
   padding: 4px 12px;
   font-size: 11px;
@@ -1033,7 +1040,7 @@ time {
   padding: 11px 13px;
   background: var(--raised);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   box-shadow: 0 3px 8px #0002;
   gap: 11px;
   text-align: left;
@@ -1096,7 +1103,7 @@ time {
 }
 .gate-node {
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   font-size: 12px;
 }
 .flow-bottom {
@@ -1143,7 +1150,7 @@ h4 {
   gap: 5px;
   color: var(--dim);
   background: var(--card);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale, 1));
   padding: 6px 8px;
   margin: 4px 0;
 }
@@ -1308,14 +1315,14 @@ h2 {
 }
 .choices .plain {
   padding: 5px 10px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
 }
 .choices .plain.selected {
   background: var(--line);
 }
 .error,
 .problem {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   color: var(--red) !important;
   padding: 12px;
   margin: 9px;
@@ -1343,7 +1350,7 @@ h2 {
   z-index: 11;
   background: var(--card);
   border: 1px solid var(--edge);
-  border-radius: 15px;
+  border-radius: calc(15px * var(--corner-scale, 1));
   box-shadow: 0 20px 80px #0006;
   width: min(470px, 93vw);
   max-height: 85dvh;
@@ -1375,7 +1382,7 @@ h2 {
   margin-top: 12px;
   padding: 13px;
   background: var(--raised);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
 }
 .worker {
   padding-bottom: 14px;
@@ -1515,7 +1522,7 @@ h2 {
 }
 .branched .step-wrap {
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: calc(11px * var(--corner-scale, 1));
   padding: 8px;
   margin: 9px auto;
   background: var(--field);
@@ -1669,7 +1676,7 @@ h2 {
 .file-prompt {
   background: var(--card);
   border: 1px solid var(--edge);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
   font-size: 14px;
   line-height: 1.55;
   color: var(--text);
@@ -1695,7 +1702,7 @@ h2 {
   border-block: 1px solid var(--line);
 }
 .switch {
-  border-radius: 30px;
+  border-radius: calc(30px * var(--corner-scale, 1));
   width: 34px;
   height: 20px;
   justify-content: start;
@@ -1810,7 +1817,7 @@ h2 {
   .topbar .right {
     background: var(--card);
     padding: 3px;
-    border-radius: 24px;
+    border-radius: calc(24px * var(--corner-scale, 1));
     border: 1px solid var(--line);
     max-width: 58%;
     overflow-x: auto;
@@ -1923,7 +1930,7 @@ kbd {
 .keycap {
   padding: 3px 6px;
   border: 1px solid var(--edge);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale, 1));
   background: var(--hover);
 }
 .keycap:hover,
@@ -1949,7 +1956,7 @@ kbd {
   text-align: left;
   justify-content: start;
   padding: 9px 10px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   gap: 12px;
   font-size: 13px;
 }
@@ -1968,7 +1975,7 @@ kbd {
 .html-preview {
   margin: 0 0 20px;
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   overflow: hidden;
   background: var(--card);
   display: flex;
@@ -2088,7 +2095,7 @@ button.git-row:hover {
   padding: 7px;
   color: var(--dim);
   font-size: 12px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
 }
 .file-path:hover,
 .file-path.highlight {
@@ -2205,7 +2212,8 @@ button.patch-number:focus-visible {
   padding: 6px 12px 10px;
   margin: 0 5px -5px;
   border: 1px solid var(--line);
-  border-radius: 13px 13px 0 0;
+  border-radius: calc(13px * var(--corner-scale, 1))
+    calc(13px * var(--corner-scale, 1)) 0 0;
   background: var(--field);
   font-size: 12px;
 }
@@ -2238,7 +2246,7 @@ button.patch-number:focus-visible {
   text-align: left;
   padding: 7px;
   line-height: 1.45;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
 }
 .queue-prompt:hover {
   background: var(--hover);
@@ -2302,7 +2310,7 @@ button.patch-number:focus-visible {
 }
 .linked-prompt {
   background: var(--side);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   padding: 12px;
   max-height: 30vh;
   user-select: text;
@@ -2353,7 +2361,7 @@ button.patch-number:focus-visible {
   gap: 4px;
   color: var(--blue);
   background: var(--blue-bg);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   text-decoration: none;
   font-size: 12px;
 }
@@ -2391,7 +2399,7 @@ button.patch-number:focus-visible {
 .groups .drop-group {
   background: var(--blue-bg);
   box-shadow: inset 0 0 0 1px var(--blue);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
 }
 .group-picker {
   flex-wrap: wrap;
@@ -2413,7 +2421,7 @@ button.patch-number:focus-visible {
   border: 1px solid var(--line);
   padding: 10px 12px;
   font-size: 13px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale, 1));
   box-shadow: 0 6px 25px #0005;
 }
 .sidebar-undo small {
@@ -2469,7 +2477,7 @@ button.patch-number:focus-visible {
   height: 24px;
   opacity: 0;
   pointer-events: none;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   color: var(--subtle);
   touch-action: none;
 }
@@ -2498,7 +2506,7 @@ button.patch-number:focus-visible {
   position: absolute;
   z-index: 3;
   height: 2px;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--corner-scale, 1));
   background: var(--blue);
   left: 3px;
   right: 3px;
@@ -2526,7 +2534,7 @@ button.patch-number:focus-visible {
   flex: 1;
   border: 1px dashed var(--blue);
   color: var(--subtle);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   text-align: center;
   font-size: 12px;
 }
@@ -2576,7 +2584,7 @@ button.patch-number:focus-visible {
   content: "";
   position: absolute;
   inset: 3px 3px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   background: var(--blue);
   opacity: 0;
   transition: opacity 120ms;
@@ -2612,7 +2620,7 @@ button.patch-number:focus-visible {
   max-height: none;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale, 1));
   background: var(--bg);
 }
 .route-page {
@@ -2630,10 +2638,10 @@ button.patch-number:focus-visible {
   padding: 3px;
   gap: 2px;
   background: var(--line);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
 }
 .segments button {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   height: 25px;
   padding: 0 10px;
   color: var(--dim);
@@ -2703,7 +2711,7 @@ button.patch-number:focus-visible {
   height: 33px;
   padding: 0 9px;
   gap: 9px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   color: var(--dim);
   font-size: 14px;
 }
@@ -2844,4 +2852,57 @@ button.patch-number:focus-visible {
     gap: 4px;
     font-size: 13px;
   }
+}
+.workspace-host .workspace-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: 1.25;
+}
+.workspace-host .plain {
+  position: relative;
+}
+.workspace-status {
+  position: absolute;
+  left: 19px;
+  top: calc(50% + 2px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+.workspace-status.connected {
+  background: var(--green);
+}
+.editor-launch .rail-row {
+  flex: 1;
+  min-width: 0;
+}
+.editor-launch .rail-row > .truncate {
+  color: inherit;
+  margin-left: 0;
+}
+.workspace-servers .apart,
+.workspace-servers .server-empty {
+  padding-left: 8px;
+  color: var(--quiet);
+}
+.workspace-servers .rail-row {
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+}
+.workspace-servers .rail-row .server-info {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  margin-left: 0;
+  color: var(--text);
+  text-align: left;
+}
+.workspace-servers .rail-row .ic {
+  margin-top: 2px;
+}
+.workspace-servers .server-info small {
+  color: var(--quiet);
 }

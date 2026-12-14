@@ -24,7 +24,7 @@ import {
   type State,
 } from "../../shared/contracts.ts";
 import { effective, readDefaults } from "./projects/defaults.ts";
-import { starter } from "./projects/studio.ts";
+import { starter, pstack } from "./projects/studio.ts";
 
 // Keep existing worktrees at their original absolute paths.
 export function defaultHome(userHome: string) {
@@ -224,6 +224,7 @@ export function openStore(home: string, providers: readonly string[]) {
   function state(): State {
     return (cached ??= {
       starter,
+      pstack,
       scratch,
       scripts,
       models,
@@ -406,6 +407,12 @@ export function openStore(home: string, providers: readonly string[]) {
     db.prepare("DELETE FROM projects WHERE id=?").run(id);
 
     projects = undefined;
+
+    if (prefs.factories?.[id]) {
+      const factories = { ...prefs.factories };
+      delete factories[id];
+      reloadDefaults({ ...prefs, factories });
+    }
 
     if (threadSettings.permissions?.projects[id]) {
       const overrides = { ...threadSettings.permissions.projects };

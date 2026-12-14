@@ -514,7 +514,7 @@ export function studio(
   p: Pick<Project, "id" | "factory" | "name" | "revision">,
 ) {
   const f = p.factory!;
-  const creating = p.revision === "new";
+  const creating = p.revision === "new" || p.revision === "new-pstack";
   const changed = m.edits.find((d) => d.id === p.id);
 
   const draft =
@@ -713,6 +713,10 @@ export function studio(
                           p.name +
                           " for new runs. Your current thread keeps its snapshot.",
                   ),
+                  p.revision === "new-pstack" &&
+                    h.p(
+                      "Saving also copies the PStack stage prompts, worker skills and license. The built-in factory stays unchanged.",
+                    ),
                   creating &&
                     h.p(
                       "Also creates " +

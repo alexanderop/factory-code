@@ -157,7 +157,7 @@ export function actionResult(
       current.draftSlot,
     );
 
-    return current.thread
+    return current.thread || next.workflow !== current.workflow
       ? next
       : {
           ...next,
@@ -396,6 +396,20 @@ export function actionResult(
     },
     Git: ({ request }) => {
       if (id !== current.thread || !git) return idle;
+
+      if (GitRequest.guards.SwitchBranch(request))
+        return {
+          ...ready,
+          modal: current.modal === "Switch branch" ? "" : current.modal,
+          git,
+          gitTab: "Working tree",
+          diffTool: "",
+          diffIndex: 0,
+          reviewSelection: null,
+          paths: [],
+          openPath: "",
+          fileReload: current.fileReload + 1,
+        };
       const committed = GitRequest.guards.Commit(request);
 
       const inspect = GitRequest.guards.InspectTurn(request);
@@ -471,6 +485,7 @@ export function actionResult(
     Stop: () => closed,
     RetryFactory: () => closed,
     Answer: () => closed,
+    ProjectWorkflow: () => ready,
     SaveDefaults: () => closed,
     Remove: (removed) =>
       fresh(

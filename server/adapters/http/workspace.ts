@@ -23,12 +23,19 @@ import type { RunnerTransfers } from "../../../shared/uploads.ts";
 import { discover } from "../agents/discovery.ts";
 import { DiscoveryRequest, type Discovery } from "../../../shared/models.ts";
 import { WorkspaceDocument } from "../../../shared/documents.ts";
-import { pdfResource, workspaceDocument, remoteDocument } from "./documents.ts";
+import {
+  externalMediaFrame,
+  pdfResource,
+  workspaceDocument,
+  remoteDocument,
+} from "./documents.ts";
 import { reconcilePulls } from "../../features/runs/linkedPulls.ts";
 import { pullRequest } from "../pulls.ts";
 import { PullRequest, type PullReply } from "../../../shared/pulls.ts";
 import { lookupContext } from "../context.ts";
 import { ContextRequest, type ContextResult } from "../../../shared/context.ts";
+import { hostname } from "node:os";
+import { execFileSync } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { resolve, extname } from "node:path";
@@ -65,6 +72,24 @@ const types = new Map(
   }),
 );
 
+function hostName() {
+  if (process.platform === "darwin") {
+    try {
+      return (
+        execFileSync("/usr/sbin/scutil", ["--get", "ComputerName"], {
+          encoding: "utf8",
+          timeout: 1000,
+          stdio: ["ignore", "pipe", "ignore"],
+        }).trim() || hostname()
+      );
+    } catch {
+      /* A computer name is optional on macOS. */
+    }
+  }
+
+  return hostname();
+}
+
 export function listener(
   engine: Pick<
     RunService,
@@ -88,6 +113,7 @@ export function listener(
   tokens: ReadonlyMap<string, string> = new Map(),
 ) {
   const { store } = engine;
+  const machine = hostName();
   const previews = tunnels(engine.runnerPreview);
 
   const disconnectActions = engine.actions.connect({
@@ -163,6 +189,14 @@ export function listener(
       const url = req.url ?? "/";
 
       try {
+        if (
+          req.method === "GET" &&
+          url.startsWith("/api/external-media?") &&
+          req.headers["sec-fetch-dest"] === "iframe" &&
+          req.headers["sec-fetch-site"] === "same-origin"
+        )
+          return externalMediaFrame(url, res);
+
         if (req.method === "GET" && pdfResource(url, res)) return;
 
         if (url === "/api/uploads" || url.startsWith("/api/uploads/"))
@@ -205,6 +239,7 @@ export function listener(
               "data: " +
                 JSON.stringify({
                   ...store.state(),
+                  machine,
                   steering: engine.steering.snapshot(),
                   approvals: engine.permissions.snapshot(),
                 }) +

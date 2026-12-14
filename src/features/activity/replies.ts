@@ -31,7 +31,10 @@ export function liveReply(h: H, m: Model, frame: ReplyPreview) {
             ),
           frame.commentary
             ? h.p.class("activity-progress").children(frame.text)
-            : markdown(h, m, frame.text, { scope: frame.id + "-preview" }),
+            : markdown(h, m, frame.text, {
+                scope: frame.id + "-preview",
+                streaming: true,
+              }),
         ),
     );
 }

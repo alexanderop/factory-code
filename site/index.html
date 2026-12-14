@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080a0e">
+  <title>Factory Code — Your software lifecycle as code</title>
+  <meta name="description" content="Define your software development lifecycle once in factory.yaml. See Codex or Claude Code follow the steps, pause for review and run tests on your machine.">
+  <link rel="canonical" href="https://alexanderop.github.io/factory-code/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Factory Code — Define your workflow once.">
+  <meta property="og:description" content="One factory.yaml guides every change. Watch a bug fix and a feature follow the same review and testing rules.">
+  <meta property="og:url" content="https://alexanderop.github.io/factory-code/">
+  <meta property="og:image" content="https://alexanderop.github.io/factory-code/assets/lifecycle.jpg">
+  <meta property="og:image:alt" content="Factory Code. Define it once. Run it on every request.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script defer src="page.js?v=4"></script>
+</head>
+<body id="top">
+  <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7"/></symbol>
+    <symbol id="flow" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v4a3.5 3.5 0 0 0 3.5 3.5h4"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="diff" viewBox="0 0 24 24"><path d="M3 8h8M7 4v8m6 4h8"/></symbol>
+    <symbol id="screen" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></symbol>
+    <symbol id="browser" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20m-16-2.5h1"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/mark.svg" width="32" height="32" alt="">Factory Code</a>
+      <nav aria-label="Main">
+        <a href="#workflow">Workflow</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/alexanderop/factory-code#readme">Docs <svg><use href="#out"/></svg></a>
+        <a class="github" href="https://github.com/alexanderop/factory-code">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.55v-2.14c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.56-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.46.12-3.05 0 0 .96-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05a4.49 4.49 0 0 1 1.18 3.1c0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.15c0 .31.21.66.79.55A11.5 11.5 0 0 0 12 .7Z"/></svg>
+          GitHub
+        </a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="hero wrap" aria-labelledby="headline">
+      <img class="chip" src="assets/chip.webp" width="1600" height="1200" fetchpriority="high" alt="">
+      <div class="intro">
+        <p class="label">Software lifecycle as code</p>
+        <h1 id="headline">Define it once.<br><em>Run it again.</em></h1>
+        <p class="lead">Define how your team builds software in one <code>factory.yaml</code>. Give Codex or Claude Code a bug or a feature. Factory Code follows the steps, asks for approval and runs the tests you specified.</p>
+        <div class="actions">
+          <a class="button primary" href="#try">Try it now <span aria-hidden="true">→</span></a>
+          <a class="button movie" href="assets/lifecycle.mp4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg>Watch demo <small>1:44</small></a>
+        </div>
+      </div>
+    </section>
+    <section class="wrap" id="workflow" aria-label="Workspace tour">
+      <div class="frame">
+        <div class="toolbar">
+          <div class="choices" role="group" aria-label="Explore the workspace">
+            <button type="button" aria-pressed="true" data-view="gate"><svg><use href="#flow"/></svg>Factory workflow</button>
+            <button type="button" aria-pressed="false" data-view="answer"><svg><use href="#code"/></svg>Direct coding</button>
+            <button type="button" aria-pressed="false" data-view="patch"><svg><use href="#diff"/></svg>Code review</button>
+          </div>
+          <a id="zoom" href="assets/gate.webp" aria-label="Open full-size screenshot" title="Open full-size screenshot"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></a>
+        </div>
+        <a class="shot" href="assets/gate.webp" aria-label="View full-size workspace preview">
+          <img src="assets/gate.webp" width="2000" height="1250" alt="The checkout repair workflow pauses at Review for permission to run tests.">
+        </a>
+      </div>
+      <div class="caption" aria-live="polite">
+        <p id="gate">The cart has three items but charges for one. The agent fixes the total and waits for your approval to run tests.</p>
+        <p id="answer" hidden>Ask for a keyboard shortcut in a fresh worktree. The agent changes one file and shows exactly what changed. No factory required.</p>
+        <p id="patch" hidden>Inspect the one-line fix and three regression tests in the diff while the review stage waits for your decision.</p>
+        <a href="https://github.com/alexanderop/factory-code#supported-scope">Development preview <svg><use href="#out"/></svg></a>
+      </div>
+    </section>
+    <section class="wrap split" aria-labelledby="factory">
+      <div>
+        <p class="label">Open Factory Spec</p>
+        <h2 id="factory">A workflow that lives in your repo.</h2>
+        <p>A software factory turns your team’s process into steps a computer can run. Choose who investigates, who implements and when a person has to approve. Commit the file alongside your code so the next request follows the same rules.</p>
+        <a class="link" href="https://github.com/warpdotdev/open-factory-spec">Explore Warp’s Open Factory Spec <svg><use href="#out"/></svg></a>
+      </div>
+      <ol>
+        <li><h3>Open a project</h3><p>Start a coding thread in a folder or an isolated Git worktree. If the repo has a factory, Factory Code detects it.</p></li>
+        <li><h3>Follow the run</h3><p>See which agent is working, read its output and check the next stage. Build your own workflow in <a href="https://github.com/alexanderop/factory-code#create-or-edit-a-factory">Factory Studio</a> or adapt the <a href="https://github.com/alexanderop/factory-code/tree/main/starter">starter files</a>.</p></li>
+        <li><h3>Review before continuing</h3><p>At an approval gate, open the diff, leave a note and decide whether the next stage should run.</p></li>
+      </ol>
+    </section>
+    <section class="wrap split" id="install" aria-labelledby="start">
+      <div>
+        <p class="label">Installation</p>
+        <h2 id="start">Run it locally.</h2>
+        <p>Install from source with <a href="https://git-scm.com/downloads">Git</a>, <a href="https://nodejs.org/en/download">Node.js 24.12+</a> and <a href="https://pnpm.io/installation">pnpm&nbsp;12</a>. Try the built-in example offline or sign in with the <a href="https://developers.openai.com/codex/cli/">Codex</a> or <a href="https://code.claude.com/docs/en/quickstart">Claude Code</a> CLI to work on your own project.</p>
+        <a class="link" href="https://github.com/alexanderop/factory-code#run-locally">Full setup guide <svg><use href="#out"/></svg></a>
+      </div>
+      <div class="terminal">
+        <div class="toolbar">
+          <div class="choices" role="group" aria-label="Choose launch mode">
+            <button type="button" data-mode="desktop" aria-pressed="true"><svg><use href="#screen"/></svg>Desktop</button>
+            <button type="button" data-mode="dev" aria-pressed="false"><svg><use href="#browser"/></svg>Browser</button>
+          </div>
+          <button type="button" id="copy" aria-label="Copy commands"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></svg><span aria-live="polite">Copy</span></button>
+        </div>
+        <pre><code id="commands"><span>git clone https://github.com/<wbr>alexanderop/<wbr>factory-code.git</span>
+<span>cd factory-code</span>
+<span>pnpm install --frozen-lockfile</span>
+<span id="launch">pnpm desktop</span></code></pre>
+        <div class="hint" aria-live="polite">
+          <p id="desktop">Opens the desktop app. On macOS you can also <a href="https://github.com/alexanderop/factory-code#macos-distribution">build a disk image</a>.</p>
+          <p id="dev" hidden>Keep the terminal running and open <a href="http://127.0.0.1:4547/">127.0.0.1:4547</a> in your browser.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap bar">
+    <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="24" height="24">Factory Code</a>
+    <nav aria-label="Resources">
+      <a href="https://github.com/alexanderop/factory-code#readme">Documentation</a>
+      <a href="https://github.com/alexanderop/factory-code/issues">Issues</a>
+      <a href="https://github.com/alexanderop/factory-code">GitHub <svg><use href="#out"/></svg></a>
+    </nav>
+  </footer>
+  <dialog id="film" aria-labelledby="movie-title">
+    <div class="movie-bar"><h2 id="movie-title">Factory Code <span>Development preview</span></h2><button aria-label="Close demo" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button></div>
+    <video controls playsinline preload="none" poster="assets/lifecycle.jpg" aria-label="Define it once">
+      <source src="assets/lifecycle.mp4" type="video/mp4">
+      <track kind="captions" label="English" srclang="en" src="assets/lifecycle.vtt">
+    </video>
+    <div class="film-tools">
+      <a class="button primary" href="#try">Try both requests →</a>
+      <select aria-label="Jump to chapter" id="chapters">
+        <option value="0">0:00 · Define it once</option>
+        <option value="14.7">0:15 · Build the workflow</option>
+        <option value="36.5">0:37 · Fix checkout totals</option>
+        <option value="64.6">1:05 · Add gift wrap</option>
+        <option value="79.9">1:20 · Review a workflow change</option>
+        <option value="95.5">1:36 · Try both requests</option>
+      </select>
+      <select aria-label="Jump to chapter" id="long-chapters" hidden>
+        <option value="0">0:00 · The missing captions</option>
+        <option value="17">0:17 · What is a software factory?</option>
+        <option value="27.7">0:28 · Meet Sketchcast</option>
+        <option value="49.7">0:50 · Bug fix or feature?</option>
+        <option value="76.6">1:17 · See the proof</option>
+        <option value="83.4">1:23 · Customize in Factory Studio</option>
+        <option value="104">1:44 · Warp’s spec and hooks</option>
+        <option value="125">2:05 · GitHub Actions</option>
+        <option value="140.8">2:21 · The development lifecycle as code</option>
+        <option value="157.7">2:38 · Code without a factory</option>
+      </select>
+      <a id="version" href="assets/explainer.mp4">Sketchcast example · 2:50</a>
+    </div>
+    <div id="proof-notes">
+      <p>Development preview with scripted agents. Factory Code ran both requests locally in separate worktrees. <a href="assets/checkout/runs.json">View test results and file hashes</a>.</p>
+      <details>
+        <summary>Read the transcript</summary>
+        <p>How often do you tell a coding agent, write a test, get a review, and wait for my approval? What if you could say it once? With Factory Code, you define your software development lifecycle in one file. It's called factory.yaml.</p>
+        <p>Let's build one for a checkout team. In Factory Studio, choose who does each job, and connect the steps. Investigate the request. Make the change. Review the patch. Then run the tests. Here, let's make the agent wait for my approval before testing. Save that workflow alongside your code. It uses Warp's Open Factory Spec.</p>
+        <p>Now watch. Three items at twenty-four dollars each, and checkout only charges for one. I type, "Fix checkout totals for multiple items." That's the whole prompt. Factory Code finds our file, creates a fresh worktree, and starts the investigation. The agent fixes the calculation, adds three tests, and stops. Right where we asked. I approve. All three tests pass. The new total is seventy-two dollars.</p>
+        <p>Now a feature request. Add a five dollar gift wrap option. Same file. Same four steps. And there's my approval again. I approve. The tests pass. A twenty-four dollar gift now costs twenty-nine dollars, wrapped.</p>
+        <p>Want a second review on every change? Update the workflow once, in a pull request. Just like a GitHub Actions workflow, your team can see exactly what changed. Two requests. One file. Your software development lifecycle, as code. Try it yourself. Change the approval step, then run both examples right in your browser.</p>
+      </details>
+    </div>
+    <div id="explainer-notes" hidden>
+      <p>The caption requests are examples. Sketchcast supplies its own GitHub Actions workflow. <a id="trailer" href="assets/factory-code.mp4">Watch the original one-minute trailer</a>. <a href="https://github.com/alexanderop/factory-code#supported-scope">Check current support</a>.</p>
+      <details>
+        <summary>Read the transcript</summary>
+        <h3>The missing captions</h3>
+        <p>Imagine you make a video. It looks great. Then you export it, and the captions disappear. You report the bug. A day later, someone says it's fixed. How do you know? In Factory Code, you can see how the team got there. And you can ask for proof.</p>
+        <h3>What is a software factory?</h3>
+        <p>A software factory is a set of steps your team agrees on that a computer can run. It tells each coding agent what to do, what to check, and when to wait for a person.</p>
+        <h3>Meet Sketchcast</h3>
+        <p>Let's take Sketchcast. It turns a written script into a narrated video. Here are two requests for the same team. Fix those missing captions. And let me add a second language. When you open Sketchcast in Factory Code, it finds the project's factory. The first step reads the request and picks a workflow. Sketchcast calls it a playbook.</p>
+        <h3>Bug fix or feature?</h3>
+        <p>For the bug, we have to see it happen first. Export the video. Are the captions really gone? Now an agent can fix it, and write a test to catch it if it ever happens again. For a bigger feature, like bilingual captions, we start with a plan. Should viewers switch languages, or see both lines at once? That decision changes what we build. Both paths include automatic checks and a second opinion from a reviewer.</p>
+        <h3>See the proof</h3>
+        <p>Then Sketchcast records the result in the real app. You can watch the proof, even if you never read a line of code.</p>
+        <h3>Customize in Factory Studio</h3>
+        <p>So who decides how your factory works? You do. In Factory Studio, select a step, choose an agent, and tell it what to look for. Want the final say? Turn on human approval. Write the question you want your team to answer. Now the run stops at that step. You can inspect the changes, leave a note, or let it continue.</p>
+        <h3>Warp’s spec and hooks</h3>
+        <p>Underneath that diagram is a text file called factory.yaml. It lives alongside your code. Warp's Open Factory Spec gives teams a common way to describe the workers, the steps, and the rules that connect them. You can add hooks, too. In Sketchcast, a hook blocks a change if an agent edits a protected file.</p>
+        <h3>GitHub Actions</h3>
+        <p>You can run the factory locally. Or connect it to GitHub Actions, like Sketchcast does. When the project owner adds this label to a bug report, GitHub starts the workflow. The team gets a proposed change and a video to review before they accept it.</p>
+        <h3>The development lifecycle as code</h3>
+        <p>Infrastructure as code lets us describe the machines we need in a file. Now we can describe how we build software, from the first request to the final review. That's the software development lifecycle as code. Your team can review and improve the process itself.</p>
+        <h3>Code without a factory</h3>
+        <p>Just need a quick change? Work directly with Codex or Claude Code. No factory required. Factory Code. Open your project, and see how the work gets done.</p>
+      </details>
+    </div>
+    <p id="trailer-notes" hidden>The trailer previews hooks, retries and Sketchcast’s workflow. Cloud agents are on the roadmap. <a href="https://github.com/alexanderop/factory-code#supported-scope">Check current support</a>.</p>
+  </dialog>
+  <dialog id="review" aria-labelledby="review-title">
+    <div class="movie-bar">
+      <h2 id="review-title">One workflow, two requests <span>Browser simulation</span></h2>
+      <button type="button" aria-label="Close sample" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
+    </div>
+    <div class="workbench">
+      <section aria-label="Workflow settings">
+        <h3><code>factory.yaml</code> <small id="revision"></small></h3>
+        <label class="gate-toggle"><input id="approval" type="checkbox" checked>Require approval before tests</label>
+        <pre id="snippet" aria-label="Review stage excerpt"></pre>
+        <p id="rule"></p>
+        <a href="assets/checkout/factory.yaml" download>Get original YAML ↓</a>
+        <a href="assets/checkout/northstar.zip" download>Example project ↓</a>
+      </section>
+      <section class="decision" aria-label="Checkout requests">
+        <div class="statusline" aria-label="Workflow stages"></div>
+        <div class="requests">
+          <button type="button" data-task="0"><small>01 · Bug fix</small>Fix checkout totals for multiple items.</button>
+          <button type="button" data-task="1"><small>02 · Feature</small>Add a $5 gift wrap option.</button>
+        </div>
+        <div role="status" aria-live="polite">
+          <h3 id="question"></h3>
+          <p id="result"></p>
+        </div>
+        <div class="controls">
+          <button class="button primary" id="run" type="button"></button>
+          <button id="stop" type="button" hidden>Stop run</button>
+          <a id="install-link" href="#install" hidden>Install Factory Code ↓</a>
+        </div>
+      </section>
+    </div>
+    <p class="disclaimer">Open Factory Spec 0.2.0 preview. This simulation uses scripted changes and runs checkout checks in your browser. The desktop app in the film runs the workflow locally.</p>
+    <script type="application/json" id="sample-paths">[{"path": [{"id": "investigate", "worker": "reviewer"}, {"id": "implement", "worker": "developer"}, {"id": "review", "worker": "reviewer", "approval": "Run the checkout tests?"}, {"id": "verify", "worker": "developer"}], "excerpt": "review:\n  worker: reviewer\n  gates:\n    release:\n      prompt: Run the checkout tests?", "revision": "430c0486"}, {"path": [{"id": "investigate", "worker": "reviewer"}, {"id": "implement", "worker": "developer"}, {"id": "review", "worker": "reviewer"}, {"id": "verify", "worker": "developer"}], "excerpt": "review:\n  worker: reviewer\n  to: verify", "revision": "8b3b56b8"}]</script>
+  </dialog>
+  <script src="review.js?v=4" defer></script>
+</body>
+</html>

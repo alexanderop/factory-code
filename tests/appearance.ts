@@ -163,13 +163,121 @@ try {
   await cycle();
   await appearance("dark", "harbor");
   await appearance("dark", "harbor", other);
-  await other.close();
   await picker();
+
+  const storage = () =>
+    page.evaluate(() => localStorage.getItem("factory-code.appearance.v1"));
+
+  const before = await storage();
+  await click("Import theme");
+  await page
+    .getByLabel("Theme JSON")
+    .fill(
+      '{ // a light VS Code theme\n "name":"Day", "colors":{"editor.background":"#fff"}, "radius":0,}',
+    );
+  await click("Load palette");
+  await appearance("light", "preview");
+  assert.equal(await storage(), before);
+  await page.waitForFunction(
+    () =>
+      getComputedStyle(document.querySelector(".composer")!).borderRadius ===
+      "0px",
+  );
+  await other.keyboard.press("Control+Alt+a");
+  await other.getByRole("button", { name: "Fern dark", exact: true }).click();
+  await appearance("dark", "fern", other);
+  await other.keyboard.press("Escape");
+  await appearance("light", "preview");
+  await click("Cancel");
+  await appearance("dark", "fern");
+  await click("Harbor dark");
+  await appearance("dark", "harbor");
+  await page.getByRole("switch", { name: "Project theme" }).click();
+  await click("Sunset light");
+  await appearance("light", "sunset");
+  await page.getByRole("switch", { name: "Project theme" }).click();
+  await appearance("dark", "harbor");
+  await page.getByText("Background and custom CSS", { exact: true }).click();
+  await page.getByLabel("Background image").setInputFiles({
+    name: "pixel.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvKAAAAAElFTkSuQmCC",
+      "base64",
+    ),
+  });
+  await page.getByLabel("Background opacity").fill("24");
+  await page.waitForFunction(
+    () =>
+      getComputedStyle(document.querySelector(".feed")!, "::before").opacity ===
+      "0.24",
+  );
+  await click("Remove image");
+  await page.waitForFunction(
+    () =>
+      getComputedStyle(document.querySelector(".feed")!, "::before")
+        .backgroundImage === "none",
+  );
+  await page.getByLabel("Custom CSS").fill(".composer { border-radius: 2px; }");
+  await click("Apply CSS");
+  await page.waitForFunction(
+    () =>
+      getComputedStyle(document.querySelector(".composer")!).borderRadius ===
+      "2px",
+  );
+  await page.getByLabel("Custom CSS").fill("");
+  await click("Apply CSS");
+  await page.waitForFunction(
+    () => !document.getElementById("appearance-rules"),
+  );
+  await page.getByText("Background and custom CSS", { exact: true }).click();
+  await click("Create theme");
+  await page.getByLabel("Theme name").fill("Reorder");
+  await page.getByText("Syntax highlighting", { exact: true }).click();
+  await page.getByLabel("YAML keywords", { exact: true }).fill("#ffeedd");
+  await page.getByText("Additional colors", { exact: true }).click();
+  await page.locator('input[aria-label="Sidebar"]').fill("#101010");
+  await click("Save and apply");
+  await button("Reorder dark").waitFor();
+  await other
+    .locator('html[data-theme^="custom-"]')
+    .waitFor({ state: "attached" });
+  await click("Edit Reorder");
+  await other.keyboard.press("Control+Alt+a");
+  await other
+    .getByRole("combobox", { name: "Chat size", exact: true })
+    .selectOption("18");
+  await page.waitForFunction(
+    () =>
+      document.documentElement.style.getPropertyValue("--chat-size") === "18px",
+  );
+  await page.getByLabel("Theme name").fill("Updated");
+  await click("Save and apply");
+  await button("Updated dark").waitFor();
+  await click("Edit Updated");
+  await click("Remove");
+  await click("Remove theme");
+  await other.close();
+  await click("Harbor dark");
+  await appearance("dark", "harbor");
   await click("Create theme");
   await page.getByLabel("Theme name").fill("Moss");
   await page.getByLabel("Canvas", { exact: true }).fill("#091613");
   await page.getByLabel("Accent", { exact: true }).fill("#61eb8d");
   await screenshot("custom");
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key !== "factory-code.appearance.v1")
+        return set.call(this, key, value);
+      Storage.prototype.setItem = set;
+      throw new DOMException("Storage full", "QuotaExceededError");
+    };
+  });
+  await click("Save and apply");
+  await page.getByText(/Could not save your theme/).waitFor();
+  assert.equal(await page.getByLabel("Theme name").inputValue(), "Moss");
+  await appearance("dark", "preview");
   await click("Save and apply");
   await button("Moss dark").waitFor();
   await page

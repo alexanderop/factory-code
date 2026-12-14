@@ -1,3 +1,4 @@
+import { mediaFixtures, richReplies, richText } from "./richReplies.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { viewers } from "./viewer.ts";
 import { chromium } from "playwright";
@@ -15,6 +16,10 @@ const repo = join(home, "plain");
 mkdirSync(repo);
 
 git(repo, "init", "-b", "main");
+
+mediaFixtures(repo);
+
+git(repo, "add", ".");
 
 git(
   repo,
@@ -46,6 +51,10 @@ const text = [
   "const a = 1 < 2",
   "~~~",
   "",
+  "~~~factory-theme",
+  '{"name":"Agent sky","canvas":"#101828","accent":"#356aea"}',
+  "~~~",
+  "",
   "~~~math",
   "\\frac{1}{2}",
   "~~~",
@@ -55,6 +64,8 @@ const text = [
   "$$",
   "",
   "<script>alert(1)</script> ![pixel](https://example.org/tracker) [Escape](../outside.txt)",
+  "",
+  ...richText,
   "",
   "[^a]: Remember the changelog.",
 ].join("\n");
@@ -134,6 +145,18 @@ try {
   page.on("console", (c) => {
     if (c.type() === "error") errors.push(c.text().slice(0, 200));
   });
+  let remoteLoads = 0;
+  await page.route("https://media.invalid/**", (route) => {
+    remoteLoads++;
+
+    return route.fulfill({
+      contentType: "image/gif",
+      body: Buffer.from(
+        "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
+        "base64",
+      ),
+    });
+  });
   await page.goto(url);
   await button("Add project").first().click();
   await field("~/Projects/my-app").fill(repo);
@@ -151,6 +174,16 @@ try {
   const heading = page.getByRole("heading", { name: "Ship today" });
   await heading.waitFor();
   await see("Explain **this**");
+  await click("Preview theme");
+  assert.equal(await page.getByLabel("Theme name").inputValue(), "Agent sky");
+  await page
+    .locator('html[data-theme="preview"]')
+    .waitFor({ state: "attached" });
+  await click("Cancel");
+  await page.keyboard.press("Escape");
+  await page
+    .locator('html[data-theme="graphite"]')
+    .waitFor({ state: "attached" });
   assert.equal(await page.locator(".katex").count(), 0);
   assert.equal(
     await page.getByRole("checkbox", { name: "Task" }).first().isChecked(),
@@ -180,7 +213,13 @@ try {
     "https://example.org/help",
   );
   assert.equal(await button("Escape").count(), 0);
-  assert.equal(await page.locator(".markdown script,.markdown img").count(), 0);
+  assert.equal(
+    await page.locator(".markdown script,.markdown img[src^=http]").count(),
+    0,
+  );
+  assert.equal(remoteLoads, 0);
+  await richReplies(page);
+  assert.equal(remoteLoads, 1);
   const clip = () => page.evaluate(() => navigator.clipboard.readText());
   await click("Copy TSV");
   await button("Copied").waitFor();

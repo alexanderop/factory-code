@@ -2,48 +2,72 @@ import { validModelId } from "../../../shared/models.ts";
 import { modelTarget, pickerProviders } from "../models/catalog.ts";
 import { initialContext } from "../context/state.ts";
 import { Workspace } from "../../app/definition.ts";
-import { projectOf, environmentOf, modeFor } from "../../app/model.ts";
 import {
-  hasProjectFactory,
-  projectFactory,
-} from "../../../shared/contracts.ts";
+  baseProject,
+  draftMode,
+  projectOf,
+  environmentOf,
+  modeFor,
+} from "../../app/model.ts";
+import { projectFactory } from "../../../shared/contracts.ts";
 
 export const environmentUpdates = {
   Target: Workspace.update("Target", ($, { id }) => {
     const m = $.model,
-      p = projectOf(m);
+      p = baseProject(m);
 
     const caps = m.data.environments.find((e) => e.id === id)?.capabilities[
       p.id
     ];
 
-    const factory =
-      id === "local"
-        ? hasProjectFactory(p)
-        : !!projectFactory(p) && (caps?.factoryReady ?? true);
+    const factory = !!projectFactory(p) && (caps?.factoryReady ?? true);
 
     return {
       ...m,
       context: initialContext,
       runner: id,
       runnerPermission: "standard",
-      ...modeFor(m, factory, id === "local" ? undefined : (caps?.agents ?? [])),
+      ...(id === "local"
+        ? draftMode(m, p.id, undefined)
+        : modeFor(m, factory, caps?.agents ?? [])),
       modal: "",
       error: "",
       cloudPlan: null,
       remotePlan: null,
     };
   }),
-  Workflow: Workspace.update("Workflow", ($, { value }) => ({
-    ...$.model,
-    context: initialContext,
-    ...modeFor(
-      $.model,
-      value === "factory",
-      environmentOf($.model)?.capabilities[projectOf($.model).id]?.agents,
-    ),
-    error: "",
-  })),
+  Workflow: Workspace.update("Workflow", ($, { value }) => {
+    const m = $.model;
+    const local = m.runner === "local";
+    const next = { ...m, workflow: value };
+
+    const locked =
+      value !== "direct" && projectOf(next).factory?.sketchcastRunner;
+
+    const preserve =
+      local &&
+      !locked &&
+      (m.provider === "codex" || m.provider === "claude-code");
+
+    return {
+      ...m,
+      context: initialContext,
+      ...(!preserve
+        ? modeFor(
+            m,
+            value !== "direct",
+            environmentOf(m)?.capabilities[m.project]?.agents,
+          )
+        : undefined),
+      workflow:
+        local && value === "factory"
+          ? baseProject(m).inherited
+            ? "global"
+            : "project"
+          : value,
+      error: "",
+    };
+  }),
   Configure: Workspace.update("Configure", ($, { id }) => {
     const m = $.model,
       p = projectOf(m),

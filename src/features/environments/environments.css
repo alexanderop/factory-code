@@ -13,7 +13,7 @@
 }
 .target-button {
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   background: transparent;
   font-size: 12px;
   color: var(--subtle);
@@ -50,7 +50,7 @@
 .target-help {
   background: var(--hover);
   padding: 12px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   margin-top: 12px;
   font-size: 12px;
 }
@@ -133,4 +133,18 @@
 }
 .runner-transfer small {
   color: var(--dim);
+}
+
+.target-row .workflow-choice {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.target-row .workflow-choice select {
+  max-width: min(100%, 220px);
+}
+.workflow-choice button {
+  font-size: 11px;
+  color: var(--subtle);
 }

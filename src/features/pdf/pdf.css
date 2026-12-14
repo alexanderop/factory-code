@@ -71,7 +71,7 @@
   overscroll-behavior: contain;
   overflow-anchor: none;
   background: var(--side);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   scrollbar-gutter: stable;
   touch-action: pan-x pan-y;
 }

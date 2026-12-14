@@ -1,0 +1,71 @@
+WEBVTT
+
+00:00.220 --> 00:01.940
+This is Factory Code.
+
+00:02.160 --> 00:05.440
+If you've used T3 Code,
+you'll feel right at home.
+
+00:05.610 --> 00:07.450
+Pick Codex or Claude Code.
+
+00:07.460 --> 00:09.440
+Fix a bug. Build a feature.
+
+00:09.580 --> 00:12.940
+Work right in your project,
+or start a fresh worktree.
+
+00:13.280 --> 00:16.440
+But what if your team already
+has a way of shipping code?
+
+00:16.620 --> 00:18.560
+Put that workflow in your repo
+
+00:18.570 --> 00:20.440
+with Warp’s Open Factory Spec.
+
+00:20.690 --> 00:23.440
+Now, watch what happens
+when we hit send.
+
+00:23.540 --> 00:26.440
+Three items.
+We're only charging for one.
+
+00:26.540 --> 00:29.940
+One worker finds the bug.
+Another writes the fix.
+
+00:30.140 --> 00:33.440
+Hooks check the changes.
+You review the patch.
+
+00:33.620 --> 00:36.940
+If a step fails, retry just that step.
+
+00:37.020 --> 00:40.440
+Three tests pass. $72. That's better.
+
+00:40.600 --> 00:43.940
+Switch to Sketchcast,
+and its own factory kicks in.
+
+00:44.130 --> 00:46.940
+Eighteen stages.
+Just seven for this fix.
+
+00:47.140 --> 00:50.940
+Next up, cloud agents.
+Choose where the work runs.
+
+00:51.180 --> 00:53.150
+Run jobs with GitHub Actions
+
+00:53.160 --> 00:55.440
+or use models through Amazon Bedrock.
+
+00:55.920 --> 00:59.940
+Factory Code. Your project, your rules.

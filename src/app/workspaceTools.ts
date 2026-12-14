@@ -1,5 +1,5 @@
 import { scratchId } from "../../shared/contracts.ts";
-import { Icon, type IconName } from "../components/controls.ts";
+import { Button, Icon, type IconName } from "../components/controls.ts";
 import { fileTotals } from "../components/Patch.ts";
 import { projectRows } from "../features/actions/view.ts";
 import { sidebarWidth } from "../features/threads/width.ts";
@@ -14,6 +14,57 @@ import {
   type Model,
 } from "./model.ts";
 import type { H } from "./ui.ts";
+
+function serverRows(h: H, m: Model, id: string) {
+  const list = m.workspaceServers?.id === id ? m.workspaceServers : null;
+
+  return h.div.class("workspace-section workspace-servers").children(
+    h.div.class("line apart").children(
+      h.small("Servers"),
+      Button(h, {
+        label: "Refresh workspace servers",
+        variant: "icon",
+        icon: "RefreshCw",
+        disabled: m.scanning || !m.online,
+        onClick: Msg.Servers({ id, slot: null, stop: null }),
+      }),
+    ),
+    !list?.items.length &&
+      h.small
+        .class("server-empty")
+        .children(
+          list?.error || (list ? "No running servers" : "Checking ports…"),
+        ),
+    list?.items.map((s) =>
+      h.div
+        .class("line")
+        .key(s.identity + "/" + s.pid + "/" + s.port)
+        .children(
+          h.button
+            .class("rail-row")
+            .attr("title", "Preview " + s.url)
+            .disabled(!m.online)
+            .on("click", Msg.ShellVisit({ id, url: s.url }))
+            .children(
+              Icon(h, "Globe"),
+              h.span
+                .class("server-info")
+                .children(
+                  h.span("localhost:" + s.port),
+                  h.small.class("truncate").children(s.source + " · " + s.name),
+                ),
+            ),
+          Button(h, {
+            label: "Stop " + s.name + " on port " + s.port,
+            variant: "icon",
+            icon: "X",
+            disabled: !m.online,
+            onClick: Msg.Servers({ id, slot: null, stop: s }),
+          }),
+        ),
+    ),
+  );
+}
 
 export function workspaceTools(
   h: H,
@@ -44,6 +95,7 @@ export function workspaceTools(
       compact?: boolean;
       live?: boolean;
       changes?: boolean;
+      trailing?: boolean;
     } = {},
   ) {
     const row = menu || (panel && !options.compact);
@@ -69,9 +121,35 @@ export function workspaceTools(
         row &&
           (options.changes && files.length
             ? h.span.class("line").children(fileTotals(h, files))
-            : Icon(h, "ChevronRight", 13)),
+            : options.trailing === false
+              ? false
+              : Icon(h, "ChevronRight", 13)),
       );
   }
+
+  const editorName =
+    local &&
+    m.desktop &&
+    (r || project) &&
+    !r?.missing &&
+    !editing &&
+    m.editors[0];
+
+  const launch =
+    editorName &&
+    tool(
+      "Open in " + editorName,
+      "CodeXml",
+      Msg.Native({ id: r?.id ?? p.id, terminal: false, editor: editorName }),
+      { trailing: false },
+    );
+
+  const pick =
+    editorName &&
+    m.editors.length > 1 &&
+    tool("Choose editor", "ChevronDown", set("modal", "Choose editor"), {
+      compact: true,
+    });
 
   const workspace = [
     !editing &&
@@ -109,7 +187,19 @@ export function workspaceTools(
       live: actions,
     });
 
+  const quick =
+    r && local && !editing && !r.missing && !r.folder && !r.sideChat;
+
   const git = [
+    quick &&
+      !panel &&
+      tool("Switch branch", "GitBranch", Msg.QuickGit({ branches: true }), {
+        disabled: m.busy || !m.online,
+      }),
+    quick &&
+      tool("Commit", "GitCommitHorizontal", Msg.QuickGit({ branches: false }), {
+        disabled: m.busy || !m.online,
+      }),
     !sidebarWidth(m) &&
       canOpenPulls(m) &&
       tool("Pull requests", "GitPullRequest", openPulls(), {
@@ -136,13 +226,15 @@ export function workspaceTools(
     !editing &&
     !p.folder &&
     tool(
-      p.inherited
-        ? "Edit global factory"
-        : p.factory
-          ? "Edit factory"
-          : "Open project factory editor",
+      p.factory?.builtIn
+        ? "Open project factory editor"
+        : p.inherited
+          ? "Edit global factory"
+          : p.factory
+            ? "Edit factory"
+            : "Open project factory editor",
       "Pencil",
-      Msg.Edit(),
+      p.factory?.builtIn ? Msg.EditLocal() : Msg.Edit(),
     );
 
   const factoryTools = [
@@ -155,6 +247,7 @@ export function workspaceTools(
       tool("Workers", "Users", set("modal", "Workers")),
   ];
 
+  const machine = r?.remote?.name ?? m.data.machine ?? "Local workspace";
   const pipelineVisible = !!factory?.path && !usesDirect(m);
 
   if (panel)
@@ -163,15 +256,19 @@ export function workspaceTools(
         h.div.class("line workspace-host").children(
           h.button
             .class("plain")
+            .attr("title", machine)
             .on("click", set("modal", "Workspace"))
             .children(
               Icon(h, r?.remote ? "Server" : "Monitor", 17),
-              h.span
-                .class("truncate")
-                .children(r?.remote?.name ?? "Local workspace"),
+              h.span.class("workspace-status", m.online && "connected").attrs({
+                "aria-label": m.online ? "Connected" : "Disconnected",
+                title: m.online ? "Connected" : "Disconnected",
+              }),
+              h.span.class("workspace-name").children(machine),
             ),
           workspace,
         ),
+        launch && h.div.class("line editor-launch").children(launch, pick),
         scripts,
         projectRows(h, m),
       ),
@@ -180,7 +277,14 @@ export function workspaceTools(
           !p.folder &&
             h.button
               .class("rail-row")
-              .on("click", set("modal", "Workspace"))
+              .attr("title", quick ? "Switch branch" : "Workspace")
+              .disabled(!!quick && (m.busy || !m.online))
+              .on(
+                "click",
+                quick
+                  ? Msg.QuickGit({ branches: true })
+                  : set("modal", "Workspace"),
+              )
               .children(
                 Icon(h, "GitBranch"),
                 h.span.class("truncate").children(r?.branch || p.branch),
@@ -190,9 +294,18 @@ export function workspaceTools(
           !pipelineVisible && factoryTools,
           (!pipelineVisible || !p.factory) && editor,
         ),
+      local && r && !r.missing && serverRows(h, m, r.id),
     ];
 
-  const controls = [...workspace, scripts, ...git, ...factoryTools, editor];
+  const controls = [
+    ...workspace,
+    launch,
+    pick,
+    scripts,
+    ...git,
+    ...factoryTools,
+    editor,
+  ];
 
   if (!controls.some(Boolean)) return false;
 

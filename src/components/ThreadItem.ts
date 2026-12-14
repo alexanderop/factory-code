@@ -23,7 +23,7 @@ export function ProjectMark<M>(h: Html.H<M>, name: string) {
 
   return h.span
     .class(
-      "tw:grid tw:size-[16px] tw:flex-none tw:place-items-center tw:rounded-[4px] tw:text-[8px] tw:font-[650] tw:tracking-[-0.2px]",
+      "tw:grid tw:size-[16px] tw:flex-none tw:place-items-center tw:rounded-label tw:text-[8px] tw:font-[650] tw:tracking-[-0.2px]",
       tones[shade],
     )
     .attr("aria-hidden", "true")
@@ -41,7 +41,7 @@ const states = {
   ready: { icon: "GitBranch", color: "tw:text-success" },
   waiting: { icon: "ShieldCheck", color: "tw:text-attention" },
   completed: { icon: "CircleCheck", color: "tw:text-success" },
-  running: { icon: "LoaderCircle", color: "tw:text-attention" },
+  running: { icon: "LoaderCircle", color: "tw:text-running" },
   failed: { icon: "CircleAlert", color: "tw:text-error" },
   interrupted: { icon: "CircleAlert", color: "tw:text-error" },
   cancelled: { icon: "Circle", color: "" },

@@ -133,7 +133,7 @@
   height: 6px;
   flex: 1;
   background: var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   overflow: hidden;
 }
 .usage-provider .usage-meter {
@@ -197,7 +197,7 @@
   min-width: 168px;
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   padding: 12px;
   color: var(--text);
   font-size: 12px;
@@ -303,12 +303,12 @@
 .usage-form {
   background: var(--side);
   padding: 12px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
 }
 .usage-form select {
   border: 1px solid var(--outline);
   padding: 7px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   background: var(--field);
 }
 .usage-form .usage-line {

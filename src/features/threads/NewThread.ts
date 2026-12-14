@@ -11,6 +11,7 @@ import {
   send,
   type Model,
   projectOf,
+  baseProject,
   draftFields,
   usesDirect,
   environmentOf,
@@ -202,13 +203,15 @@ export function DraftActions(h: H, m: Model) {
                 ? direct
                   ? "Direct agent skips the unavailable project factory."
                   : "Fix the project factory or explicitly choose Direct agent."
-                : direct && p.factory
-                  ? "Work directly with an agent in a new local worktree."
-                  : p.factory
-                    ? "New runs follow the " +
-                      p.factory.name +
-                      (p.inherited ? " global blueprint." : " blueprint.")
-                    : "This repository opens in direct agent mode.",
+                : !direct && p.factory?.builtIn
+                  ? "PStack chooses a playbook based on your request. You can review each step as it runs."
+                  : direct && p.factory
+                    ? "Work directly with an agent in a new local worktree."
+                    : p.factory
+                      ? "New runs follow the " +
+                        p.factory.name +
+                        (p.inherited ? " global blueprint." : " blueprint.")
+                      : "This repository opens in direct agent mode.",
       ),
     !cloud &&
       !env &&
@@ -292,6 +295,17 @@ export function DraftActions(h: H, m: Model) {
           onClick: send(Action.cases.Refresh.make({ id: p.id })),
           icon: "RefreshCw",
           variant: "plain",
+        }),
+      ),
+    p.factory?.builtIn &&
+      baseProject(m).factoryProblem &&
+      h.div.class("problem").children(
+        "PStack is selected. The project factory could not load. ",
+        baseProject(m).factoryProblem,
+        Button(h, {
+          label: "Refresh factory",
+          icon: "RefreshCw",
+          onClick: send(Action.cases.Refresh.make({ id: p.id })),
         }),
       ),
     !cloud &&

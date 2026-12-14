@@ -5,6 +5,7 @@ import {
   settingsNav,
 } from "../features/settings/navigation.ts";
 import { projectPicker, repositoryPicker } from "../features/projects/view.ts";
+import { quickGit } from "../features/git/quick.ts";
 import { promptPanel } from "../features/composer/tools.ts";
 import { connectedPanel } from "../features/settings/connected.ts";
 import { dailyPanel } from "../features/settings/daily.ts";
@@ -690,8 +691,30 @@ export function dialog(h: H, m: Model) {
           h.code(f?.path ?? ""),
           h.pre.class("source").children(f?.source ?? ""),
         );
+      case "Choose editor":
+        return h.div(
+          m.editors.map((editor) =>
+            Button(h, {
+              label: "Open in " + editor,
+              icon: "CodeXml",
+              variant: "plain",
+              onClick: Msg.Native({
+                id: r?.id ?? p.id,
+                terminal: false,
+                editor,
+              }),
+            }),
+          ),
+        );
+      case "Switch branch":
+      case "Commit":
+        return r && quickGit(h, m, r);
       case "Workspace":
         return h.div(
+          !r?.remote &&
+            !r?.cloud &&
+            m.data.machine &&
+            Property(h, "Computer", m.data.machine),
           Property(
             h,
             scratch ? (r ? "Scratch folder" : "Scratch folders") : "Project",
@@ -735,7 +758,11 @@ export function dialog(h: H, m: Model) {
             h,
             "Factory",
             f?.path
-              ? (scope.inherited ? "Global · " : "Project · ") + f.path
+              ? (f.builtIn
+                  ? "Built-in · "
+                  : scope.inherited
+                    ? "Global · "
+                    : "Project · ") + f.path
               : "None",
           ),
           Property(
@@ -1014,21 +1041,6 @@ export function dialog(h: H, m: Model) {
         return appearancePanel(h, m);
       case "Theme editor":
         return themeEditor(h, m);
-      case "Remove theme":
-        return h.div.children(
-          h.p(
-            "Remove " +
-              m.themeEditor?.theme.name +
-              " from this browser? Any mode using it will return to Graphite.",
-          ),
-          Actions(h).children(
-            Button(h, {
-              label: "Cancel",
-              onClick: set("modal", "Theme editor"),
-            }),
-            Button(h, { label: "Remove theme", onClick: Msg.RemoveTheme() }),
-          ),
-        );
       case "Prompt tools":
         return promptPanel(h, m, r);
       case "Worktrees":

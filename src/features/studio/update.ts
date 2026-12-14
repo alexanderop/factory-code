@@ -4,6 +4,29 @@ import { designForm } from "./setup.ts";
 import { studioTarget } from "../../app/model.ts";
 
 export const studioUpdates = {
+  CopyPStack: Workspace.update("CopyPStack", ($, { global }) => {
+    const m = $.model;
+    const id = global ? "global" : m.project;
+
+    if (!m.data.pstack || m.busy) return m;
+
+    if (m.edits.some((e) => e.id === id))
+      return $.evolve({
+        error: "Save or reset the existing Studio draft first.",
+      });
+
+    const copy = {
+      id,
+      revision: "new-pstack",
+      original: "",
+      source: m.data.pstack.source.replace("name: PStack", "name: My PStack"),
+    };
+
+    return edit(
+      { ...m, edits: [...m.edits, copy], detail: "" },
+      global ? "global" : "project",
+    );
+  }),
   Edit: Workspace.update("Edit", ($) => edit($.model)),
   EditLocal: Workspace.update("EditLocal", ($) => edit($.model, "project")),
   EditGlobal: Workspace.update("EditGlobal", ($) => edit($.model, "global")),

@@ -119,7 +119,7 @@ export async function publish(
     );
   }
 
-  if (!destination || !/^factory-code\/[a-f0-9]+$/.test(branch))
+  if (!destination)
     throw Error(
       "Review the current thread branch and destination before pushing.",
     );
@@ -209,7 +209,11 @@ export async function publish(
   const root = "repos/" + repo;
 
   const ref = S.decodeUnknownSync(branchRef)(
-    await github(root + "/git/ref/heads/" + branch),
+    await github(
+      root +
+        "/git/ref/heads/" +
+        branch.split("/").map(encodeURIComponent).join("/"),
+    ),
   );
 
   if (ref.object.sha !== sha)

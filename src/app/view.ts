@@ -1,3 +1,4 @@
+import { workspaceStyle } from "../features/appearance/runtime.ts";
 import { factoryLink } from "../features/studio/runView.ts";
 import { directFactoryNotice } from "../features/threads/factoryDraft.ts";
 import { workspaceTools } from "./workspaceTools.ts";
@@ -95,6 +96,13 @@ export function view(h: H, m: Model) {
   const width = sidebarWidth(m);
 
   return h.div
+    .onMount(
+      workspaceStyle({
+        appearance: m.appearance,
+        systemDark: m.systemDark,
+        project: p?.id ?? "",
+      }),
+    )
     .class(
       "shell",
       !!width && "with-side",

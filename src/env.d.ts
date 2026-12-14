@@ -3,6 +3,10 @@ interface Window {
   factoryCodeDesktop?: {
     mac: boolean;
     window: (kind: string, id: string) => Promise<void>;
+    themes: () => Promise<{
+      packs: ReadonlyArray<Readonly<Record<string, string>>>;
+      current: string;
+    }>;
     alertsSupported: () => Promise<boolean>;
     showAlert: (id: string, kind: string, title: string) => Promise<void>;
     closeAlert: (id: string) => Promise<void>;
@@ -13,7 +17,8 @@ interface Window {
       target: string,
     ) => Promise<{ name: string; bytes: Uint8Array } | null>;
     pick: (folder?: boolean) => Promise<string>;
-    open: (id: string, terminal: boolean) => Promise<void>;
+    editors: () => Promise<string[]>;
+    open: (id: string, terminal: boolean, editor?: string) => Promise<void>;
   };
 }
 

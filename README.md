@@ -1,5 +1,7 @@
 # Factory Code
 
+[Watch the Factory Code demo](https://alexanderop.github.io/factory-code/#watch) · [Try the interactive workflow](https://alexanderop.github.io/factory-code/#try) · [Landing page source](site/)
+
 A local coding workspace built with Electron, Effect 4, Effect UI, TypeScript, SQLite and Git. A project can supply an [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) blueprint. The server follows the blueprint, the UI shows progress, and a human can review the patch before allowing a gated stage to continue.
 
 Factory Code runs independently of T3 Code. It uses Git and SQLite locally and runs Codex, Claude Code and ACP-compatible agents for live work.
@@ -26,7 +28,13 @@ Older installs hide the automatically created example and its demo runs. Files a
 
 ## Navigate the workspace
 
-The right panel groups files, project actions, the current branch and changes. Pull requests are available in the sidebar footer or in the workspace tools when the sidebar is hidden. Factory runs also show their stages, approval state and a link to Factory Studio. Use the panel button at the top right to make more room for the conversation. On a phone, tap the folder icon in the header to open **Workspace tools**.
+The right panel shows the computer name, connection status, files, project actions, current branch, Git controls and running servers. Pull requests are available in the sidebar footer or in the workspace tools when the sidebar is hidden. Factory runs also show their stages, approval state and a link to Factory Studio. Use the panel button at the top right to make more room for the conversation. On a phone, tap the folder icon in the header to open **Workspace tools**.
+
+In the desktop app, **Open in VS Code** opens the selected thread’s checkout. Use **Choose editor** to pick another detected editor. The app remembers the last successful choice on this device. On macOS, Factory Code checks Applications and your personal Applications folder for VS Code, VS Code Insiders, Cursor, Zed, Windsurf, WebStorm, IntelliJ IDEA, Sublime Text and Xcode. On Linux it checks standard executable locations. The shortcut appears when an editor is available.
+
+In a local Git thread, select the branch name to search local branches or enter a new name to create one at HEAD. Close terminals and project actions, finish active runs and commit or stash changes first. Branches in use by another worktree and dedicated PR checkouts are protected. Switching updates all threads sharing the checkout, starts a new diff at the selected commit, pauses queued follow-ups and clears the native session binding. The conversation remains available.
+
+Select **Commit** to stage files, unstage them or commit with a message. The same dialog offers publication, pull, push and GitHub PR controls when the remote supports them. Each publication opens a separate review step.
 
 Hover over a reply or tab into its header to reveal actions such as **Show source** and **Copy Markdown**. On touchscreens these controls stay visible. To adjust the provider, model or reasoning on a phone, tap the model name beside the send button.
 
@@ -259,7 +267,7 @@ ACP agents receive portable context and file paths. They enforce their own sandb
 
 ## Choose and compare models
 
-Under **Settings → Providers → Models**, enter the model ID your Codex or Claude Code CLI accepts and an optional display name. Choose a default for the current project or select **Remember last direct chat**. Factory Code saves the catalog and project settings in the server's SQLite database. Project defaults apply to new local direct chats. Existing drafts retain their choices and factory runs retain their worker routing unless you change it.
+Under **Settings → Providers → Models**, enter the model ID your Codex or Claude Code CLI accepts and an optional display name. Choose a default for the current project or select **Remember last direct chat**. Factory Code saves the catalog and project settings in the server's SQLite database. Project model defaults apply to new local direct chats and built-in PStack drafts. Existing drafts retain their choices and factory runs retain their worker routing unless you change it.
 
 Click the model beside Send, press **Cmd/Ctrl + Shift + M** or type `/model`. Pick **Codex** or **Claude Code** in the left column, then select a model. Choose a reasoning level or press **Done** to keep the current effort. The footer shows your choice. Each provider decides which models your account can run.
 
@@ -279,9 +287,13 @@ Click the model beside Send, press **Cmd/Ctrl + Shift + M** or type `/model`. Pi
 
 Open **Settings → Appearance** or search for **Change theme** in the command palette. Factory Code starts in Graphite dark. Select the light or dark half of a theme to change that mode’s palette. Choose **System** to switch between your two choices with the operating system. **Change appearance** cycles the modes. Terminal keyboard input stays with the shell.
 
-**Create theme** opens a preview and color controls. Select **Additional colors** to adjust the sidebar, text, status colors, terminal and YAML syntax. Use **Save and apply** to keep the theme. The pencil edits a saved palette. **Remove** asks for confirmation and returns affected modes to Graphite. **Restore defaults** resets active choices, fonts and motion while keeping custom themes.
+**Create theme** and the pencil on a saved theme open a live workspace preview. Adjust surfaces, messages, the composer, Git changes, stage status, syntax colors and the terminal’s 16 ANSI colors. **Layout and typography** adjusts density, corner radius and conversation line height. **Cancel** or Escape restores the latest saved appearance, including changes from another tab. **Save and apply** keeps the draft on this device. **Remove** asks for confirmation, clears project assignments and returns affected device modes to Graphite.
 
-Use the download icon to export a JSON palette. To import, open **Create theme → Import JSON** and choose a file or paste JSON. Factory Code accepts its own palettes, T3 canvas and accent palettes, and VS Code themes with a solid editor background. A file can be up to 1 MB. Import reads supported hex colors and selected syntax scopes from the chosen mode. It ignores custom CSS, assets, extension includes and scripts. Use strict JSON without comments.
+- On desktop, select **VS Code themes** to browse the standard VS Code and Insiders extensions folders and built-in themes. Factory Code looks for the default profile’s configured color theme and lists a matching name first. Choose a variant, preview it and save a local copy. The VS Code installation stays unchanged.
+- Choose **Import theme** to load a Factory Code palette, T3 canvas and accent palette, VS Code JSON or JSONC file (up to 1 MB), or VSIX archive (up to 20 MB). You can also paste JSON. Use a package or installed theme for inherited colors. Only files within the same package can supply includes. Factory Code maps common TextMate and semantic colors to its own syntax categories and adjusts contrast for readability. Some language-specific scopes, fonts and decorations have no equivalent. Extension code, CSS and assets are ignored.
+- Ask a local agent to design a Factory Code theme. A reply with a `factory-theme` fenced JSON block offers **Preview theme**. The download icon exports a portable palette with layout settings. Imported or proposed themes always open for review.
+- Enable **Project theme** to select a palette for the current project independently of the device’s light and dark defaults. Editing the palette itself changes it everywhere it is selected. Disable the switch to follow device preferences again.
+- **Background and custom CSS** accepts a local PNG, JPEG or WebP under 300 KB and a limited set of visual declarations on the listed workspace selectors. For example, try `.composer { border-color: var(--accent); }`. Click **Apply CSS** to enable the rules or clear them and reapply. Backgrounds and rules stay on this device and are never exported. **Restore defaults** clears these overrides, project assignments, fonts, motion and active choices while retaining saved palettes.
 
 Chat, code and terminal sizes can be set independently. Font choices use installed fonts. Panel opening animations default to zero and respect the system’s reduced motion setting. Preferences apply across tabs in the same browser profile and origin. They stay on this device. The thread browser has a separate light or dark setting for the website you’re previewing.
 
@@ -422,7 +434,28 @@ Agent replies and side chats render Markdown. **Show source** reveals the origin
 - **Copy code** copies a block without the surrounding fence. Recognized languages use your theme’s syntax colors. **Copy TSV** and **Download CSV** export a table as plain cells. Exports prefix potential spreadsheet formulas with an apostrophe.
 - Enable **Settings → Appearance → Render math** on this device for `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and fenced `math` blocks. Invalid formulas stay readable as source. Code examples and sent requests stay literal.
 - Open a Markdown attachment to switch between preview and source. In **Browse files**, choose **Preview Markdown** to read the current draft. **Edit source** returns to the editor with undo history intact. Previewing a draft leaves the file on disk unchanged.
-- Local links in replies resolve from the checkout root. Links in workspace previews resolve from the file’s folder. The server checks that the target belongs to the workspace and can be opened as text, a PDF, a SQLite database or a supported archive. Web links open on click. Markdown displays raw HTML as text and shows image descriptions without fetching the images.
+- Local links in replies resolve from the checkout root. Links in workspace previews resolve from the file’s folder. The server checks that the target belongs to the workspace and can be opened as text, a PDF, media, a SQLite database or a supported archive. Web links open on click. Markdown displays raw HTML as text.
+
+#### Diagrams and media
+
+Use a fenced `mermaid` block in a reply or Markdown file. For example, try this in a workspace document and choose **Preview Markdown**.
+
+```mermaid
+flowchart LR
+  A[Request] --> B[Review] --> C[Ship]
+```
+
+Choose **Source** to inspect the diagram, **Copy Mermaid** to reuse it, or **Expand** to zoom and pan. Save a diagram as SVG or PNG. Diagrams follow light and dark mode. Invalid diagrams, configuration directives, external resources and blocks over 32,000 characters fall back to source. Streaming responses wait for the final reply before rendering diagrams and media.
+
+Use Markdown image syntax for workspace images, GIFs, audio and video, for example `![Preview](./output.svg)`, `![Narration](./speech.wav)` or `![Demo](./clip.webm)`. Choose **Expand** for a larger picture. **Pause animation** shows a still frame of a GIF. SVG previews use the image decoder and can be saved as PNG. Audio and video wait for **Load** before downloading. Workspace previews keep the 64 MiB limit and require a file visible in the checkout. Playback depends on the codecs on this device.
+
+An external HTTPS embed shows its host first. Choosing **Load** contacts that host in a sandboxed frame without sending the referring page. Only load hosts you trust. Plain HTTP embeds stay as descriptions.
+
+#### Read a reply aloud
+
+Choose the speaker button on a completed reply or side chat. To read just a passage, select it first. Use **Pause**, **Resume**, **Stop** and **Follow** to control playback and scrolling. You can choose a local voice or change speed from 0.5× to 2×. Changing either restarts the current passage. Settings last until reload.
+
+Read-aloud skips fenced code, diagrams and media controls. It highlights each word when the voice reports word positions. Otherwise it highlights the current sentence or part of a long sentence. Speech and highlighting depend on browser and system support. Starting a new reading or switching to source stops playback.
 
 ### Inspect a file or attachment
 
@@ -473,6 +506,7 @@ Choose **Thread options → Subagents** to delegate a task to Codex or Claude. S
 - **Browse files** lists tracked and non-ignored files in the worktree. Navigate folders or search by path. Create and move files with workspace-relative paths. Edit UTF-8 files up to 4 MiB or open media, PDF, archive and SQLite files up to 64 MiB. **Open external file** uses a read-only system picker without sharing the file with the agent. **Mention in chat** appends the relative path to a follow-up. **Save file** checks the original revision before writing. Copy your edits before discarding a conflicting draft. Unsaved file edits stay in memory until reload.
 - Use **Hide file list** to expand a file. On wide screens, close the thread browser and choose **Show chat beside files** to keep the conversation and composer open while reviewing a file. Send a comment or follow-up without losing your unsaved edits. The editor becomes read-only while the agent runs.
 - In **Settings → Threads**, choose **Use T3 Full access default** and save to opt in for new local threads. This permits actions outside the workspace without routine approval. Existing threads and project overrides retain their permissions.
+- **Servers** in the workspace panel refreshes while the panel is open. It includes local listeners in live agent, terminal and project action process trees sharing this checkout, even with the terminal drawer hidden. Select a port to preview it. Stop sends SIGTERM to the verified process, which can close multiple ports. Detached processes outside those trees, unrelated programs and remote runners are excluded. Discovery requires `ps` and `lsof`.
 - **Move terminal to right** docks terminal tabs on wide screens. **Running servers** uses `ps` and `lsof` to list loopback and wildcard TCP listeners belonging to the active local shell. Select a port to preview it or stop the owning process with SIGTERM.
 - Set `FACTORY_CODE_RUNNER_TERMINAL=1` on a trusted runner before pairing to enable remote shells. Anyone with the runner token can then run arbitrary commands as the runner user on that host. Keep it private. Terminals use the same authenticated runner connection and need WebSocket upgrades through any proxy.
 - **Toggle terminal** opens an interactive shell with the server user's permissions. Only use trusted checkouts. Shell commands can modify files outside the worktree and run independently of factory approvals. Shells start in the thread folder on the selected host. The workspace server keeps up to 24 shells alive across all threads. Server shutdown ends them.
@@ -590,9 +624,18 @@ Ask a live agent to show an interactive chart, diagram or mockup in the thread. 
 
 To try this without a provider, use **Add HTML** in an existing thread and paste a self-contained HTML page. Each preview runs in a sandboxed frame with inline CSS and JavaScript. Embed images using data URLs. External scripts and network requests are blocked by the content policy. **Source** shows the stored HTML and the expand button opens a larger view. The HTML persists across restarts. Interactive state inside the frame resets when it reloads. Changing the workspace theme updates the frame’s color scheme and CSS variables in place. Use `var(--background)`, `var(--foreground)`, `var(--card)`, `var(--border)`, `var(--accent)` and `var(--chart-1)` through `var(--chart-6)` to follow the selected palette. The agent’s standalone screenshot uses the default dark colors.
 
+## Use PStack without creating a factory
+
+1. Open a Git project and start a new **Local** thread. Choose **PStack · Built-in** in **Workflow** above the composer. Choose Codex or Claude Code, a model and a reasoning effort independently. The bundled harness uses Codex when you explicitly choose **Factory defaults**.
+2. Choose **Set as project default** to reuse this selection for new local threads in that project. The server stores your choice in SQLite. Selecting a different workflow for one draft leaves the saved choice intact. **Reset project default** removes the saved choice for future drafts. Existing runs retain their own factory snapshot.
+3. For a shared starting point, open **Settings → Global defaults** and choose **PStack · Projects without a factory** or **PStack · All projects**. Saved project choices take priority, including **Direct agent**. Fallback keeps invalid manifests visible. Plain folders, remote runners, GitHub Actions and the offline example keep their existing workflows.
+4. Open the workflow preview to inspect workers, routes and approval gates. **Customize for project** and **Copy to Global Studio** open editable drafts when the corresponding destination is empty. Review and save to install the complete copy, then choose that copy under **Workflow**. Enabling the built-in version alone writes no factory files to your repository.
+
+The [PStack blueprint](pstack/factory.yaml) works without a plugin install or network fetch. An explanation follows the investigation path. A bug goes through reproduction and root cause analysis before implementation. Larger changes use separate verification and review workers that can return a patch for rework. Each stage and routing decision may incur a separate provider call. See [playbook mapping and runtime limits](pstack/README.md).
+
 ## Follow a local factory run
 
-New local threads select the detected factory by default. Existing direct chats keep using their original workflow. If a factory is detected, **Copy request to factory draft** opens the latest text request in a separate draft for review. It leaves the original worktree and conversation in place. Requests with attachments or thread references offer a blank draft instead. If the manifest fails validation, the chat shows the error and **Refresh factory** checks the project again after a fix.
+Without a saved or global override, new local threads select the detected factory by default. Existing direct chats keep using their original workflow. If a factory is detected, **Copy request to factory draft** opens the latest text request in a separate draft for review. It leaves the original worktree and conversation in place. Requests with attachments or thread references offer a blank draft instead. If the manifest fails validation, the chat shows the error and **Refresh factory** checks the project again after a fix.
 
 Open a trusted Git project with a supported `factory/factory.yaml`. Choose **Local** and the project factory under the composer. The workflow button above the prompt opens the blueprint. Check its stages, workers and approval gates before sending a request. **Factory defaults** uses the configured harness per worker.
 
@@ -677,7 +720,7 @@ Normal agent runs get project-scoped tools. Choose **Global factory** in a desig
 Open **Settings → Global defaults**. Both global defaults start disabled.
 
 1. Choose **Create factory** to install the [starter](starter/factory.yaml) in the app’s data directory under `global/factory/`. It uses Codex, with a plan, an approval gate, implementation and review. Use **Edit in Studio** to customize it. You can also put a complete supported factory with its workers in that folder and choose **Reload**.
-2. Select **Projects without a factory** to let a project definition win, or **All projects** to override local definitions for new threads. **Project factories only** turns sharing off. An invalid project factory blocks fallback so errors remain visible.
+2. Select **Projects without a factory** to let a project definition win, or **All projects** to override local definitions for new threads. **Project factories only** turns sharing off. An invalid project factory blocks fallback so errors remain visible. Saved project choices take priority over global modes.
 3. Independently, edit **Global CLAUDE.md**, enable it and choose **Save defaults**. Factory Code stores the text in `global/CLAUDE.md` and the preferences in SQLite. It leaves Claude Code’s own user settings and your repositories untouched.
 
 For new live threads, including direct conversations, both CLI adapters receive the enabled global instructions followed by any root-level project `CLAUDE.md`. The prompt gives project rules priority. The files are read from disk, including uncommitted changes, and must be regular files up to 64 KiB each. Native CLI configuration can also apply. Review the sources before sending. Keep secrets out of these files. Each thread stores its own plaintext snapshot in SQLite for approvals and follow-ups.
@@ -848,7 +891,7 @@ Server features depend on the operations in [server/ports.ts](server/ports.ts). 
 | [Workspace views](src/features/threads) | Compose the sidebar, thread list, transcript and composer in the [workspace shell](src/app/view.ts). [Blueprint](src/features/studio/blueprint.ts) renders the graph and selected stage details. |
 | [Shared components](src/components) | Use [view functions](src/components/controls.ts) for stateless controls. Use `Html.component` for local state such as [patch expansion](src/components/Patch.ts) or typed events such as [approval decisions](src/components/Approval.ts). |
 
-[Tailwind CSS 4](vite.config.ts) utilities use the `tw:` prefix. The [palette](src/features/appearance/palette.ts) supplies shared colors to [CSS and Tailwind](src/style.css), CodeMirror, xterm and sandboxed HTML cards. Keep utility names complete in TypeScript so Tailwind can discover them during the build. The workspace layout, editor and blueprint retain their own CSS.
+[Tailwind CSS 4](vite.config.ts) utilities use the `tw:` prefix. The [palette](src/features/appearance/palette.ts) supplies shared colors to [CSS and Tailwind](src/style.css), CodeMirror, xterm and sandboxed HTML cards. Keep utility names complete in TypeScript so Tailwind can discover them during the build. The workspace layout, editor and blueprint retain their own CSS. The [theme editor](src/features/appearance/ThemeEditor.ts) owns the draft and [gallery](src/features/appearance/ThemeGallery.ts) owns search. Only explicit saves reach the persistence command. The [style mounts](src/features/appearance/runtime.ts) apply the committed workspace style and a temporary editor override. Use semantic variables for component surfaces and multiply fixed corner sizes by `var(--corner-scale, 1)` or use a named radius utility.
 
 Local Git turns save checkpoints under `checkpoints/` in the data directory. They capture tracked and non-ignored untracked content with a disposable index. This can include private files, large files and edits made by other tools during a turn. Removing the project deletes its checkpoint directory. Historical review still depends on the worktree and original Git objects. Keep the Git history and reflog available for accurate branch and merge comparisons. Threads created before this feature have no checkpoints for old turns. The UI limits each patch to 180,000 characters.
 

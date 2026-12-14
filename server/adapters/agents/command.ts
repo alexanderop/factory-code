@@ -1,3 +1,4 @@
+import { trackAgent } from "../listeners.ts";
 import type { claudeSession } from "./nativeSession.ts";
 import type { ThreadGoal } from "../../../shared/goals.ts";
 import { claudeGoal } from "./providerGoals.ts";
@@ -31,6 +32,8 @@ export function command(
       timeout: goal ? 0 : 600000,
       stdio: "pipe",
     });
+
+    trackAgent(cwd, child);
 
     let out = "",
       err = "";

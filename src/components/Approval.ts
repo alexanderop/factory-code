@@ -27,7 +27,7 @@ export const Approval = Html.component({
     return h.section
       .attr("aria-label", "Approval required")
       .class(
-        "approval tw:rounded-[15px] tw:border tw:border-solid tw:border-rule tw:bg-surface tw:px-[16px] tw:py-[13px]",
+        "approval tw:rounded-card tw:border tw:border-solid tw:border-rule tw:bg-surface tw:px-[16px] tw:py-[13px]",
       )
       .children(
         h.div

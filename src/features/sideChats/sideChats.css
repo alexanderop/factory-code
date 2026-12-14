@@ -27,7 +27,7 @@
   flex: none;
   padding: 6px 9px;
   border: 1px solid var(--edge);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   font-size: 12px;
   background: var(--card);
   color: var(--dim);
@@ -69,7 +69,7 @@
   margin-left: 12%;
   background: var(--raised);
   border: 1px solid var(--edge);
-  border-radius: 12px 12px 2px 12px;
+  border-radius: calc(12px * var(--corner-scale, 1)) calc(12px * var(--corner-scale, 1)) calc(2px * var(--corner-scale, 1)) calc(12px * var(--corner-scale, 1));
 }
 .side-row.side-error {
   color: var(--red);
@@ -80,7 +80,7 @@
 .side-compose textarea {
   background: var(--card);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   width: 100%;
   resize: vertical;
   min-height: 76px;

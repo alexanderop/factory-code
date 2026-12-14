@@ -1,0 +1,1 @@
+Name the decision and what observation would change it. Build a disposable experiment outside the product tree in an isolated temporary directory. Compare alternatives on the same input and surface. Measure, show evidence, clean up only your own temporary files and recommend the next decision. Do not ship the sketch.

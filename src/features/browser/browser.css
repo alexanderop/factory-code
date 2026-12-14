@@ -37,7 +37,7 @@
   min-width: 92px;
   max-width: 192px;
   padding-left: 4px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   background: var(--raised);
   color: var(--dim);
 }
@@ -60,7 +60,7 @@
   flex: 1;
   min-width: 0;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   background: var(--bg);
   padding: 7px 10px;
 }
@@ -168,6 +168,6 @@
   background: var(--card);
   border: 1px solid var(--edge);
   padding: 6px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   color: inherit;
 }

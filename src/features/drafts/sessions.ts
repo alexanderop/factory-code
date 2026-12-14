@@ -93,7 +93,13 @@ export function blankDraft(m: Model, project: string, group = ""): Model {
 
   const next = fresh(m, project, group, slot);
 
-  if (m.project !== project || m.runner !== "local" || m.thread) return next;
+  if (
+    m.project !== project ||
+    m.runner !== "local" ||
+    m.thread ||
+    next.workflow !== m.workflow
+  )
+    return next;
 
   return {
     ...next,

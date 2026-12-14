@@ -64,7 +64,7 @@
 .provider-accounts .side-card .side-card {
   padding: 16px;
   margin-block: 14px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
 }
 .provider-accounts .actions {
   margin-top: 6px;

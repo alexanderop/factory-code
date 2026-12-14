@@ -5,7 +5,7 @@ import { Subscription } from "@effect/ui";
 import { HtmlSubscription } from "@effect/ui/html";
 import type { Stream } from "effect";
 import { Workspace } from "./definition.ts";
-import { type Model, Msg } from "./model.ts";
+import { type Model, Msg, selected } from "./model.ts";
 import { update } from "./update.ts";
 import { view } from "./view.ts";
 
@@ -52,12 +52,57 @@ export interface WorkspaceInputs {
   ) => Subscription.Subscription<Msg>;
 }
 
+function serverDiscovery(model: Model) {
+  const run = selected(model);
+
+  if (
+    !run ||
+    run.remote ||
+    run.cloud ||
+    run.missing ||
+    !model.online ||
+    !model.panel ||
+    model.preview.open ||
+    model.section === "Files" ||
+    model.section === "Pull requests" ||
+    model.section.endsWith("Studio")
+  )
+    return;
+
+  return Subscription.direct<string, Msg>(
+    "workspace-servers-" + run.id,
+    undefined,
+    run.id,
+    (_, controls) => {
+      const id = run.id;
+
+      const refresh = () => {
+        if (!document.hidden)
+          controls.enter(() =>
+            controls.emit(Msg.Servers({ id, slot: null, stop: null })),
+          );
+      };
+
+      const initial = setTimeout(refresh, 0);
+      const timer = setInterval(refresh, 3500);
+      document.addEventListener("visibilitychange", refresh);
+
+      return () => {
+        clearTimeout(initial);
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", refresh);
+      };
+    },
+  );
+}
+
 export function workspace(initial: Model, inputs: WorkspaceInputs) {
   return Workspace.make({
     init: () => initial,
     subscriptions: ({ model }) => [
       Subscription.make("workspace", inputs.snapshots),
       inputs.alerts?.(model),
+      serverDiscovery(model),
       model.copiedText
         ? Subscription.direct<string, Msg>(
             "copied-" + model.copiedText,

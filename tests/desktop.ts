@@ -7,7 +7,7 @@ import { Predicate } from "effect";
 import { _electron as electron } from "playwright";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { createServer as site } from "node:http";
@@ -28,6 +28,32 @@ const home = mkdtempSync(join(tmpdir(), "factory-code-desktop-"));
 const packaged = process.env.FACTORY_CODE_TEST_DESKTOP;
 
 await prepareWorkspace(home);
+
+const themeRoot = join(home, ".vscode/extensions/fixture.theme");
+
+mkdirSync(themeRoot, { recursive: true });
+
+writeFileSync(
+  join(themeRoot, "package.json"),
+  JSON.stringify({
+    contributes: {
+      themes: [
+        { label: "Fixture Ink", uiTheme: "vs-dark", path: "./ink.json" },
+        { label: "Fixture Day", uiTheme: "vs", path: "./day.json" },
+      ],
+    },
+  }),
+);
+
+writeFileSync(
+  join(themeRoot, "ink.json"),
+  '{"colors":{"editor.background":"#0c1122"}}',
+);
+
+writeFileSync(
+  join(themeRoot, "day.json"),
+  '{"colors":{"editor.background":"#fafafa"}}',
+);
 
 const app = await electron.launch({
   ...(packaged ? { executablePath: packaged } : undefined),
@@ -68,14 +94,70 @@ try {
     .getAttribute("data-sidebar-id");
 
   assert(thread);
+  // Point desktop theme discovery at an isolated extension directory. The
+  // server has already started with the usual browser cache location.
+  await app.evaluate((_, home) => {
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+  }, home);
+
+  const editors = await page.evaluate(() =>
+    window.factoryCodeDesktop?.editors(),
+  );
+
+  assert(editors);
+
+  if (editors.length) {
+    await page
+      .getByRole("button", { name: "Open in " + editors[0], exact: true })
+      .waitFor();
+    await assert.rejects(
+      page.evaluate(
+        (id) => window.factoryCodeDesktop?.open(id, false, "/bin/sh"),
+        thread,
+      ),
+      /Editor unavailable/,
+    );
+
+    if (editors.length > 1) {
+      await page.getByRole("button", { name: "Choose editor" }).click();
+      const picker = page.getByRole("dialog", { name: "Choose editor" });
+
+      for (const editor of editors)
+        await picker
+          .getByRole("button", { name: "Open in " + editor, exact: true })
+          .waitFor();
+      await page.keyboard.press("Escape");
+    }
+  }
+
   const mod = process.platform === "darwin" ? "Meta" : "Control";
   await page.keyboard.press(mod + "+Alt+a");
   await page.getByRole("dialog", { name: "Appearance" }).waitFor();
+  await page
+    .getByRole("button", { name: "VS Code themes", exact: true })
+    .click();
+  const variants = page.getByRole("combobox", { name: "Theme variant" });
+  await variants.selectOption({ label: "Fixture Ink" });
+  await page.waitForFunction(
+    () => document.documentElement.style.getPropertyValue("--bg") === "#0c1122",
+  );
+  await variants.selectOption({ label: "Fixture Day" });
+  await page
+    .locator('html[data-theme="preview"][data-appearance="light"]')
+    .waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Orchid light" }).click();
   await page
     .locator('html[data-theme="orchid"][data-appearance="light"]')
     .waitFor({ state: "attached" });
   await page.keyboard.press("Escape");
+  // Selecting a preset updates the UI before its queued save completes.
+  await page.waitForFunction(() =>
+    localStorage
+      .getItem("factory-code.appearance.v1")
+      ?.includes('"light":"orchid"'),
+  );
   await page.reload();
   await page
     .locator('html[data-theme="orchid"][data-appearance="light"]')

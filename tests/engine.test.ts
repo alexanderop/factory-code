@@ -1,3 +1,7 @@
+import { terminals } from "../server/adapters/terminal.ts";
+import { trackAgent } from "../server/adapters/listeners.ts";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { factoryProgress, retryTarget } from "../shared/factoryRun.ts";
 import { DailyChange, workspaceDefaults } from "../shared/daily.ts";
 import { goalAction } from "../shared/goals.ts";
@@ -182,6 +186,162 @@ describe("legacy example repositories", () => {
 });
 
 describe("factory execution", () => {
+  it("pins PStack per project, checks revisions and snapshots an approved rework loop", async () => {
+    const home = temporary();
+    const calls: string[] = [];
+    let verification = 0;
+
+    const engine = boot(home, async (run, worker) => {
+      if (worker.role !== "foreman") {
+        calls.push(run.stage);
+
+        return "Worker report for " + run.stage;
+      }
+
+      const target = new Map([
+        ["intake", "feature"],
+        ["feature", "approve"],
+        ["verify", verification === 0 ? "build" : "review"],
+        ["review", "deliver"],
+      ]).get(run.stage);
+
+      if (run.stage === "verify") verification++;
+      const step = run.factory.steps.find((s) => s.id === run.stage);
+      const index = step?.edges.findIndex((edge) => edge.to === target) ?? -1;
+
+      return JSON.stringify([index + 1]);
+    });
+
+    const demo = await until(engine, "waiting");
+    const { projects, defaults, pstack } = engine.store.state();
+    const project = projects[0];
+
+    const choice = Action.cases.ProjectWorkflow.make({
+      project: project.id,
+      choice: "pstack",
+      revision: defaults.revision,
+    });
+
+    engine.act(choice);
+    expect(() => engine.act({ ...choice, choice: null })).toThrow(/changed/);
+
+    const start = Action.cases.Start.make({
+      project: project.id,
+      revision: project.revision,
+      prompt: "Design a new capability",
+      provider: "codex",
+      model: "selected",
+      effort: "high",
+      from: "",
+      factorySelection: {
+        source: "pstack",
+        revision: pstack!.builtIn!.revision,
+      },
+    });
+
+    expect(() =>
+      engine.act({
+        ...start,
+        factorySelection: { source: "pstack", revision: "stale" },
+      }),
+    ).toThrow(/changed/);
+    expect(() => engine.act({ ...start, direct: true })).toThrow(/unavailable/);
+    expect(engine.store.state().runs).toHaveLength(1);
+    const id = engine.act(start);
+    const gate = await until(engine, "waiting", id);
+    expect(calls).toEqual(["intake", "feature", "approve"]);
+    expect(gate.factory.builtIn?.id).toBe("pstack");
+    expect(gate.factory.warning).toBe("");
+    expect(
+      gate.factory.workers.find((w) => w.id === "builder")?.body,
+    ).toContain("principle-type-system-discipline");
+    expect(
+      gate.factory.workers.find((w) => w.id === "foreman")?.body,
+    ).not.toContain("principle-type-system-discipline");
+    expect(engine.store.get(demo.id).factory).toEqual(project.factory);
+    engine.act(
+      Action.cases.Answer.make({
+        id,
+        version: gate.updated,
+        approve: true,
+        note: "Proceed",
+      }),
+    );
+    const done = await until(engine, "completed", id);
+    expect(calls).toEqual([
+      "intake",
+      "feature",
+      "approve",
+      "build",
+      "verify",
+      "build",
+      "verify",
+      "review",
+      "deliver",
+    ]);
+    expect(
+      done.entries
+        .filter((e) => e.kind === "result")
+        .every(
+          (e) => e.agent?.model === "selected" && e.agent.effort === "high",
+        ),
+    ).toBe(true);
+    engine.close();
+
+    const reopened = boot(home);
+    const saved = reopened.store.currentDefaults();
+    expect(saved.factories?.[project.id]).toBe("pstack");
+    reopened.act({ ...choice, choice: null, revision: saved.revision });
+    expect(
+      reopened.store.currentDefaults().factories?.[project.id],
+    ).toBeUndefined();
+    expect(reopened.store.get(id).factory).toEqual(gate.factory);
+    expect(reopened.store.state().projects[0].factory).toEqual(project.factory);
+  });
+
+  it("keeps a rejected PStack operation behind its human gate", async () => {
+    const calls: string[] = [];
+
+    const engine = boot(temporary(), async (run, worker) => {
+      if (worker.role === "foreman")
+        return run.stage === "intake" ? "[5]" : "[2]";
+      calls.push(run.stage);
+
+      return "Check authority";
+    });
+
+    await until(engine, "waiting");
+    const { projects, pstack } = engine.store.state();
+
+    const id = engine.act(
+      Action.cases.Start.make({
+        project: projects[0].id,
+        revision: projects[0].revision,
+        prompt: "Open a PR",
+        provider: "factory",
+        model: "",
+        from: "",
+        factorySelection: {
+          source: "pstack",
+          revision: pstack!.builtIn!.revision,
+        },
+      }),
+    );
+
+    const gate = await until(engine, "waiting", id);
+    expect(gate.stage).toBe("confirm");
+    engine.act(
+      Action.cases.Answer.make({
+        id,
+        version: gate.updated,
+        approve: false,
+        note: "Stop",
+      }),
+    );
+    expect(engine.store.get(id).status).toBe("cancelled");
+    expect(calls).toEqual(["intake", "operations", "confirm"]);
+  });
+
   it("checks drafts and refuses stale writes without changing run snapshots", async () => {
     const engine = boot(temporary());
     const run = await until(engine, "waiting");
@@ -1209,6 +1369,127 @@ it("creates only the reviewed GitHub repository and checks visibility before pus
   await expect(
     publish(current, action, port, async () => null),
   ).rejects.toThrow(/Refresh/);
+});
+
+it("discovers an agent child and rejects unrelated processes and stale stop requests", async () => {
+  const engine = boot(temporary());
+  const run = await until(engine, "waiting");
+  const shells = terminals(engine.store);
+
+  const worker =
+    'require("http").createServer((_,res)=>res.end("ok")).listen(0,"127.0.0.1",function(){console.log(this.address().port)})';
+
+  const launch = () =>
+    spawn(process.execPath, ["-e", worker], {
+      cwd: run.cwd,
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+
+  const agent = spawn(
+    process.execPath,
+    [
+      "-e",
+      'const child = require("node:child_process").spawn(process.execPath,["-e",process.argv[1]],{stdio:"inherit"}); process.on("SIGTERM",()=>child.kill());',
+      worker,
+    ],
+    { cwd: run.cwd, stdio: ["ignore", "pipe", "inherit"] },
+  );
+
+  const other = launch();
+
+  try {
+    trackAgent(run.cwd, agent);
+
+    const [[data]] = await Promise.all([
+      once(agent.stdout, "data"),
+      once(other.stdout, "data"),
+    ]);
+
+    const inspect = { id: run.id, slot: null, stop: null };
+    const items = await shells.servers(inspect);
+    expect(items).toHaveLength(1);
+    const [item] = items;
+    expect(item.source).toBe("Agent");
+    expect(item.port).toBe(Number(data));
+    await expect(
+      shells.servers({ ...inspect, stop: { ...item, identity: "stale" } }),
+    ).rejects.toThrow(/Server changed/);
+    expect(await (await fetch(item.url)).text()).toBe("ok");
+    await expect(shells.servers({ ...inspect, stop: item })).resolves.toEqual(
+      [],
+    );
+    expect(other.exitCode).toBeNull();
+  } finally {
+    other.kill();
+    agent.kill();
+    shells.close();
+  }
+});
+
+it("switches clean shared worktrees together and refuses occupied, stale and invalid branch targets", async () => {
+  const engine = boot(temporary());
+  const run = await until(engine, "waiting");
+  const { id, cwd } = run;
+
+  const invoke = (request: GitRequest) =>
+    engine.handle(Action.cases.Git.make({ id, request }));
+
+  const status = async () => {
+    const result = await invoke(GitRequest.cases.Branches.make({}));
+
+    if (!("git" in result)) throw Error("Missing Git state");
+
+    return result.git;
+  };
+
+  const change = (
+    revision: string,
+    name: string,
+    target: string | null = null,
+  ) => invoke(GitRequest.cases.SwitchBranch.make({ name, revision, target }));
+
+  await expect(change((await status()).revision, "topic")).rejects.toThrow(
+    /Finish/,
+  );
+  engine.act(
+    Action.cases.Answer.make({
+      id,
+      version: run.updated,
+      note: "",
+      approve: false,
+    }),
+  );
+  const peer = { ...engine.store.get(id), id: crypto.randomUUID() };
+  engine.store.save(peer);
+  const dirty = await status();
+  await expect(change(dirty.revision, "topic")).rejects.toThrow(/stash/);
+  git(cwd, "restore", "--worktree", ".");
+  const clean = await status();
+  const original = clean.branches?.find((b) => b.name === run.branch);
+  const main = clean.branches?.find((b) => b.name === "main");
+  expect(main?.occupied).toBe(true);
+  await expect(change(clean.revision, "main", main!.sha)).rejects.toThrow(
+    /already checked out/,
+  );
+  await expect(change(clean.revision, "--detach")).rejects.toThrow(
+    /valid local/,
+  );
+  await expect(change(clean.revision, "bad..branch")).rejects.toThrow(
+    /valid local/,
+  );
+  await change(clean.revision, "topic/test");
+  expect(engine.store.get(peer.id).branch).toBe("topic/test");
+  expect(git(cwd, "branch", "--show-current").trim()).toBe("topic/test");
+  await expect(change(clean.revision, "stale")).rejects.toThrow(
+    /Git state changed/,
+  );
+  const latest = await status();
+  await expect(change(latest.revision, run.branch, "stale")).rejects.toThrow(
+    /list changed/,
+  );
+  await change(latest.revision, run.branch, original!.sha);
+  expect(engine.store.get(id).branch).toBe(run.branch);
+  expect(engine.store.get(peer.id).branch).toBe(run.branch);
 });
 
 it("protects the approval gate, handles literal Git paths, and rejects stale reviews", async () => {

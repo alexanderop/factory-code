@@ -1,10 +1,15 @@
+import { resolveMode } from "../appearance/state.ts";
+import { diagramView } from "./diagram.ts";
+import { mediaKind } from "../../../shared/media.ts";
+import { embed, externalMedia } from "../media/embed.ts";
+import { readButton } from "../speech/reader.ts";
 import type { View } from "@effect/ui";
 import { Schema as S, type Scope } from "effect";
 import { browserPolicy } from "../../../shared/daily.ts";
-import { Action } from "../../../shared/contracts.ts";
+import { Action, type Run } from "../../../shared/contracts.ts";
 import { Msg, selected, send, type Model } from "../../app/model.ts";
 import type { H } from "../../app/ui.ts";
-import { Button } from "../../components/controls.ts";
+import { Button, Icon } from "../../components/controls.ts";
 import { highlight } from "../activity/view.ts";
 import { destination, locationOf } from "./links.ts";
 import { parse, tableText, type Part } from "./parse.ts";
@@ -15,6 +20,8 @@ interface Options {
   readonly actionsInHeader?: boolean;
   readonly root?: string | undefined;
   readonly path?: string;
+  readonly workspace?: Run;
+  readonly streaming?: boolean;
 }
 
 const container = S.is(
@@ -52,7 +59,7 @@ export function markdown(
   h: H,
   m: Model,
   text: string,
-  { scope, root, path }: Options,
+  { scope, root, path, workspace, streaming }: Options,
 ) {
   const math = !!m.appearance.math;
   const parsed = parse(text, math);
@@ -86,15 +93,68 @@ export function markdown(
         return h.hr;
       case "code_inline":
         return h.code(t.content);
-      case "image":
+      case "image": {
+        const run = workspace ?? thread;
+
+        const mediaRoot =
+          root ??
+          (run?.paired?.workspace && scope.startsWith(run.id + "-")
+            ? run.cwd
+            : undefined);
+
+        const link = destination(
+          String(t.attrGet("src") ?? ""),
+          mediaRoot,
+          path,
+        );
+
+        const alt = t.content;
+        const host = h.span.class("md-media");
+
+        if (!streaming && link?.url?.startsWith("https://"))
+          return host
+            .key(JSON.stringify([key, link.url, alt]))
+            .onMount(externalMedia({ url: link.url, alt }));
+
+        if (
+          !streaming &&
+          link?.path &&
+          mediaKind(link.path) &&
+          run &&
+          mediaRoot === run.cwd &&
+          !run.cloud &&
+          !run.missing &&
+          (!run.remote || run.paired?.workspace)
+        ) {
+          const source = {
+            id: run.id,
+            version: run.workspaceVersion ?? "",
+            path: link.path,
+          };
+
+          return host
+            .key(JSON.stringify([key, source, alt]))
+            .onMount(embed({ source, alt }));
+        }
+
         return h.span
           .class("md-image")
-          .children("Image · " + (t.content || "No description"));
+          .children("Image · " + (alt || "No description"));
+      }
+
       case "link_open": {
         const href = String(t.attrGet("href") ?? "");
         const link = destination(href, root, path);
 
         const run = selected(m);
+
+        // Keep linked images navigable without nesting player controls in a link.
+        const label = () =>
+          children.map((child) =>
+            child.token.type === "image"
+              ? child.token.content || href
+              : show(child),
+          );
 
         if (
           link?.url &&
@@ -107,7 +167,7 @@ export function markdown(
             .class("md-file")
             .attr("title", link.url)
             .on("click", Msg.OpenInBrowser({ url: link.url }))
-            .children(content());
+            .children(label());
 
         if (link?.url)
           return h.a
@@ -118,7 +178,7 @@ export function markdown(
               rel: "noopener noreferrer",
               "data-external": "",
             })
-            .children(content());
+            .children(label());
 
         if (link?.path)
           return h.button
@@ -132,9 +192,9 @@ export function markdown(
                 location: locationOf(href),
               }),
             )
-            .children(content());
+            .children(label());
 
-        return h.span.children(content());
+        return h.span.children(label());
       }
 
       case "footnote_block_open":
@@ -207,6 +267,24 @@ export function markdown(
         const formula = math && language === "math";
         const original = code ? value : t.info;
 
+        if (language === "mermaid" && !streaming && t.type === "fence") {
+          const dark = resolveMode(m.appearance, m.systemDark) === "dark";
+
+          return h.div
+            .class("md-block", "md-diagram")
+            .children(
+              h.div
+                .class("md-bar")
+                .children(
+                  h.span("Mermaid"),
+                  copy(h, m, key, value, "Copy Mermaid"),
+                ),
+              h.div
+                .key(JSON.stringify([key, value, dark]))
+                .onMount(diagramView({ text: value, dark })),
+            );
+        }
+
         const mount = decorate({
           text: value,
           language,
@@ -229,6 +307,13 @@ export function markdown(
               .class("md-bar")
               .children(
                 h.span(language || "Code"),
+                language === "factory-theme" &&
+                  value.length <= 1_000_000 &&
+                  Button(h, {
+                    label: "Preview theme",
+                    variant: "plain",
+                    onClick: Msg.ImportTheme({ source: value }),
+                  }),
                 copy(h, m, key, value, "Copy code"),
               ),
             h.pre
@@ -325,6 +410,17 @@ export function messageActions(
   const copied = m.copiedText === scope;
 
   return h.div.class("md-tools").children(
+    !raw &&
+      h.button
+        .key("read-" + scope)
+        .class("icon-only")
+        .attrs({
+          type: "button",
+          title: "Read aloud",
+          "aria-label": "Read aloud",
+        })
+        .onMount(readButton({}))
+        .children(Icon(h, "Volume2")),
     !search &&
       Button(h, {
         label: raw ? "Show preview" : "Show source",
@@ -357,6 +453,7 @@ export function rendered(
       raw
         ? h.pre.class("report-text").children(highlight(h, text, query))
         : markdown(h, m, text, options),
+      !raw && h.div.class("read-panel"),
       !options.actionsInHeader && messageActions(h, m, text, scope, query),
     );
 }

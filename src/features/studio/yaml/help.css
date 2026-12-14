@@ -50,7 +50,7 @@
 }
 .yaml-editor .yaml-token:hover {
   background: var(--purple-bg);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corner-scale, 1));
 }
 .yaml-editor .yaml-reference:hover {
   text-decoration: underline;
@@ -64,7 +64,7 @@
     0 12px 38px #0007,
     0 2px 6px #0004,
     inset 0 1px var(--hover);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale, 1));
   overflow: auto;
 }
 .field-help {
@@ -106,7 +106,7 @@
   font-weight: 550;
   color: var(--dim);
   background: var(--hover);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale, 1));
 }
 .help-status[data-status="Required"],
 .help-status[data-status="Stage"] {
@@ -156,7 +156,7 @@
 .yaml-editor .cm-editor .cm-tooltip-autocomplete,
 .yaml-editor .cm-editor .cm-completionInfo {
   border: 1px solid var(--edge);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale, 1));
   background: var(--card);
   color: var(--text);
   box-shadow:
@@ -173,7 +173,7 @@
 .yaml-editor .cm-editor .cm-tooltip-autocomplete > ul > li {
   display: flex;
   align-items: center;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale, 1));
   padding: 5px 8px;
   gap: 7px;
 }
@@ -291,7 +291,7 @@
   font: 11px var(--mono);
   background: var(--raised);
   padding: 2px 5px;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale, 1));
   border: 1px solid var(--edge);
 }
 @container studio-frame (max-width:460px) {

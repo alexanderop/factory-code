@@ -1,0 +1,169 @@
+# Adapted from alexanderop/pstack-claude 84a747277b2c (MIT). See LICENSE.
+schemaVersion: "0.2.0"
+name: PStack
+repositories: []
+workerDefaults:
+  harness: { type: codex, model: "" }
+blueprint:
+  worker: foreman
+  start: { to: intake }
+  stages:
+    intake:
+      displayName: Choose playbook
+      description: Match the request to a playbook, set scope and define observable success.
+      worker: intake
+      prompt: { file: stages/intake.md }
+      outputs: Playbook, reason, acceptance criteria, risk and first evidence to collect.
+      to:
+        - { stage: investigation, when: "Investigation, explanation or advice only" }
+        - { stage: forensics, when: "Runtime or trace forensics without a fix" }
+        - { stage: plan, when: "Planning only, including multi-phase or multi-PR plans" }
+        - { stage: continuity, when: "Session pickup or pause safely" }
+        - { stage: operations, when: "Opening a PR, babysitting, shipping or worktree cleanup" }
+        - { stage: prototype, when: "Throwaway prototype to settle a decision" }
+        - { stage: eval, when: "Evaluate a skill, prompt or agent behavior" }
+        - { stage: reproduce, when: "Bug fix" }
+        - { stage: baseline, when: "Performance issue or hillclimb" }
+        - { stage: contract, when: "Behavior-preserving refactoring" }
+        - { stage: parity, when: "Visual parity" }
+        - { stage: skill, when: "Author or change a skill" }
+        - { stage: program, when: "Autonomous run, orchestration, autopilot or bespoke cross-cutting change" }
+        - { stage: small, when: "Small unambiguous low-risk edit" }
+        - { stage: feature, when: "New or changed behavior" }
+        - { stage: blocked, when: "Unclear task or insufficient authority" }
+
+    investigation:
+      worker: investigator
+      prompt: { file: stages/investigation.md }
+      to: end
+    forensics:
+      worker: investigator
+      prompt: { file: stages/forensics.md }
+      to: end
+    plan:
+      worker: architect
+      prompt: { file: stages/plan.md }
+      to: end
+    continuity:
+      worker: investigator
+      prompt: { file: stages/continuity.md }
+      to: end
+    operations:
+      displayName: Check scope and authority
+      worker: reviewer
+      prompt: { file: stages/operations.md }
+      to:
+        - { stage: end, when: "Read-only status, unsafe target or missing authorization" }
+        - { stage: confirm, when: "Explicitly requested operation with exact targets and preconditions verified" }
+    confirm:
+      worker: reviewer
+      prompt: Summarize the exact proposed actions, targets, revisions, consequences and stop conditions for human review. Take no action.
+      gates:
+        approval:
+          prompt: Authorize these specific external or cleanup actions?
+          outputs: Approve only the listed actions or reject to stop.
+      to: operate
+    operate:
+      worker: operator
+      prompt: { file: stages/operate.md }
+      to: end
+    prototype:
+      worker: investigator
+      prompt: { file: stages/prototype.md }
+      to: end
+    eval:
+      worker: verifier
+      prompt: { file: stages/eval.md }
+      to: end
+
+    reproduce:
+      displayName: Reproduce and isolate
+      worker: investigator
+      prompt: { file: stages/reproduce.md }
+      to:
+        - { stage: blocked, when: "Cannot reproduce or isolate the cause" }
+        - { stage: feature, when: "Fix crosses a component boundary or requires a design decision" }
+        - { stage: build, when: "Reproduced with a localized root cause" }
+    baseline:
+      worker: investigator
+      prompt: { file: stages/baseline.md }
+      to:
+        - { stage: blocked, when: "No reliable baseline or measurement harness" }
+        - { stage: build, when: "Reliable baseline and testable hypothesis" }
+    contract:
+      displayName: Pin behavior
+      worker: architect
+      prompt: { file: stages/contract.md }
+      to:
+        - { stage: blocked, when: "Cannot pin current behavior or the change requires new behavior" }
+        - { stage: build, when: "Contract pinned and a simpler target shape identified" }
+    parity:
+      displayName: Capture reference
+      worker: investigator
+      prompt: { file: stages/parity.md }
+      to:
+        - { stage: blocked, when: "Reference cannot be captured" }
+        - { stage: build, when: "Reproducible reference captured" }
+    skill:
+      displayName: Define skill contract
+      worker: architect
+      prompt: { file: stages/skill.md }
+      to: build
+    program:
+      displayName: Decompose work
+      worker: architect
+      prompt: { file: stages/program.md }
+      to: approve
+    small:
+      displayName: Make focused edit
+      worker: builder
+      prompt: Make only the unambiguous edit, check the exact outcome and inspect the diff. If scope grows, stop and explain what design is needed. Report changes and evidence directly.
+      to:
+        - { stage: feature, when: "Scope grew and design is needed" }
+        - { stage: end, when: "Edit verified or a blocker was reported" }
+    feature:
+      displayName: Explore designs
+      worker: architect
+      prompt: { file: stages/feature.md }
+      to:
+        - { stage: blocked, when: "Unresolved requirements prevent a viable plan" }
+        - { stage: approve, when: "Significant design tradeoff, public contract change or risky migration" }
+        - { stage: build, when: "Clear low-risk design" }
+    approve:
+      displayName: Review plan
+      worker: architect
+      prompt: Present the recommended design, alternatives, blast radius, migration and verification plan. Identify decisions that need human approval. Do not implement.
+      gates:
+        approval:
+          prompt: Proceed with this implementation plan?
+          outputs: Approve the plan or reject to stop.
+      to: build
+    build:
+      worker: builder
+      prompt: { file: stages/build.md }
+      inputs: Scope, evidence, approved decisions and any rework findings.
+      to: verify
+    verify:
+      worker: verifier
+      prompt: { file: stages/verify.md }
+      outputs: Verdict with commands, expected and actual observations, and any unverified criteria.
+      to:
+        - { stage: blocked, when: "Blocked, inconclusive or exhausted the agreed budget" }
+        - { stage: build, when: "Rework with actionable evidence or another measured iteration required" }
+        - { stage: review, when: "All acceptance checks passed" }
+    review:
+      worker: reviewer
+      prompt: { file: stages/review.md }
+      to:
+        - { stage: blocked, when: "Unresolved blocker or repeated failure without a new hypothesis" }
+        - { stage: build, when: "Concrete actionable defect" }
+        - { stage: deliver, when: "Review passed" }
+    deliver:
+      displayName: Summarize evidence
+      worker: reviewer
+      prompt: Give the final user-facing answer. Lead with the outcome, then report changed behavior, relevant decisions, evidence, remaining risks and any skipped checks. Include before and after measurements where applicable. Leave the patch in the worktree.
+      to: end
+    blocked:
+      worker: reviewer
+      prompt: Stop work. State explicitly that the request is incomplete, what was tried, what changed, the missing evidence or authority and the smallest next decision. Never claim success.
+      to: end

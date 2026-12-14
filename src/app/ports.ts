@@ -161,7 +161,11 @@ export class DesktopWindow extends Command.Service<DesktopWindow>()(
 ) {}
 
 export class Native extends Command.Service<Native>()("FactoryCode.native", {
-  args: { id: Schema.String, terminal: Schema.Boolean },
+  args: {
+    id: Schema.String,
+    terminal: Schema.Boolean,
+    editor: Schema.optionalKey(Schema.String),
+  },
   success: Msg,
 }) {}
 
@@ -172,7 +176,14 @@ export class SaveDiffs extends Command.Service<SaveDiffs>()(
 
 export class SaveAppearance extends Command.Service<SaveAppearance>()(
   "FactoryCode.appearance",
-  { args: { appearance: Appearance }, success: Msg, mode: "queue" },
+  {
+    args: {
+      appearance: Appearance,
+      finishEditor: Schema.optionalKey(Schema.Boolean),
+    },
+    success: Msg,
+    mode: "queue",
+  },
 ) {}
 
 export class SavePrices extends Command.Service<SavePrices>()(

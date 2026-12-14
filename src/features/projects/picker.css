@@ -3,7 +3,7 @@
   overflow: hidden;
   width: min(576px, calc(100vw - 32px));
   margin-top: max(min(25dvh, calc(90dvh - 420px)), 10dvh);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale, 1));
   max-height: min(80dvh, 420px);
   box-shadow:
     0 16px 54px #0004,
@@ -31,7 +31,7 @@
   background: var(--hover);
   color: var(--text);
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   font-size: 12px;
   font-weight: 550;
   white-space: nowrap;
@@ -53,7 +53,7 @@
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale, 1));
   font-size: 13px;
   font-weight: 550;
   color: var(--text);
@@ -79,7 +79,7 @@
   padding: 8px 11px;
   min-height: 46px;
   text-align: left;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   color: var(--dim);
 }
 .picker-row.selected,
@@ -272,7 +272,7 @@
   right: calc(var(--key-width) + 4px);
   transform: translateY(-50%);
   color: var(--dim);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale, 1));
   width: 26px;
   height: 26px;
   opacity: 0;

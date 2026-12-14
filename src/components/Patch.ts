@@ -33,9 +33,9 @@ const Messages = UiSchema.TaggedEnum({
 });
 
 function lineStyle(line: string) {
-  if (line.startsWith("+")) return "patch-add tw:bg-green-bg tw:text-green";
+  if (line.startsWith("+")) return "patch-add tw:text-green";
 
-  if (line.startsWith("-")) return "patch-remove tw:bg-red-bg tw:text-red";
+  if (line.startsWith("-")) return "patch-remove tw:text-red";
 
   if (line.startsWith("@@")) return "tw:bg-blue-bg tw:text-blue";
 
@@ -193,7 +193,7 @@ export const Patch = Html.component({
     return h.section
       .attr("data-review-file", review ? file : "")
       .class(
-        "tw:my-[22px] tw:overflow-hidden tw:rounded-[8px] tw:border tw:border-solid tw:border-edge",
+        "tw:my-[22px] tw:overflow-hidden tw:rounded-patch tw:border tw:border-solid tw:border-edge",
       )
       .children(
         h.div.class("patch-heading").children(

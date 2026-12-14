@@ -138,6 +138,9 @@ export function startModels(
           direct,
           revision,
           from: "",
+          ...(action.factorySelection
+            ? { factorySelection: action.factorySelection }
+            : undefined),
           draftGroup: action.draftGroup ?? "",
           permission: action.permission ?? "standard",
           ...choice,

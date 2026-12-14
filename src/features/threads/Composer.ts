@@ -32,6 +32,7 @@ import {
   type Model,
   projectOf,
   environmentOf,
+  usesDirect,
   githubAvailable,
 } from "../../app/model.ts";
 import {
@@ -127,7 +128,9 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
   const linked = remoteEnv?.projects[p.id] === r?.remote?.project;
 
   const projectRunner =
-    !cloud && !!(r ? r.factory : p.factory)?.sketchcastRunner;
+    !cloud &&
+    (r || !usesDirect(m)) &&
+    !!(r ? r.factory : p.factory)?.sketchcastRunner;
 
   const attachable =
     !projectRunner &&
@@ -178,7 +181,9 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                   : "Send a follow-up…"
               : p.folder
                 ? "Describe a task for this folder…"
-                : promptHint;
+                : !cloud && p.factory?.builtIn
+                  ? "Describe a task or ask a question. PStack will choose a playbook."
+                  : promptHint;
 
   const lockedInput =
     (running && !queueing) ||

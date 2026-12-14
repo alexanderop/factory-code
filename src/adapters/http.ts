@@ -123,6 +123,25 @@ export const requestLayer = Request.toLayer(
 export const snapshots = Stream.callback<Msg>((queue) =>
   Effect.acquireRelease(
     Effect.sync(() => {
+      void window.factoryCodeDesktop
+        ?.editors?.()
+        .then((items) => {
+          let preferred = "";
+
+          try {
+            preferred = localStorage.getItem("factory-code.editor") ?? "";
+          } catch {
+            /* Session preference only. */
+          }
+
+          Queue.offerUnsafe(queue, Msg.Editors({ items, preferred }));
+        })
+        .catch(() =>
+          Queue.offerUnsafe(
+            queue,
+            Msg.Error({ message: "Could not list installed editors." }),
+          ),
+        );
       const stream = new EventSource("/api/events");
       let loaded = false;
       const shells = S.decodeUnknownSync(S.fromJsonString(RunningShells));

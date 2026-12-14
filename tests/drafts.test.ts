@@ -130,3 +130,74 @@ it("expires discards independently and refuses to replace new attachments", () =
   expect(newer.drafts[primary].text).toBe("One");
   expect(newer.error).toContain("newer");
 });
+
+it("keeps the factory preference independent of model, project, thread and draft overrides", () => {
+  const data = {
+    ...start.data,
+    providers: ["codex", "claude-code"],
+    models: {
+      ...start.data.models,
+      defaults: [
+        {
+          project: project.id,
+          provider: "claude-code" as const,
+          model: "opus",
+          effort: "high" as const,
+        },
+      ],
+    },
+    defaults: {
+      ...start.data.defaults,
+      factories: { [project.id]: "pstack" as const },
+    },
+  };
+
+  const draft = fresh({ ...start, data }, project.id);
+  expect(draft).toMatchObject({
+    workflow: "pstack",
+    provider: "claude-code",
+    model: "opus",
+    effort: "high",
+  });
+  const once = { ...draft, workflow: "direct", draft: "One-off request" };
+  const next = blankDraft(once, project.id);
+  expect(next.workflow).toBe("pstack");
+  expect(openDraft(next, activeDraft(once)).workflow).toBe("direct");
+  expect(fresh(next, "other").workflow).toBe("direct");
+});
+
+it("uses PStack fallback only for eligible Git drafts and respects explicit opt-outs", () => {
+  const fallback = { ...start.data.defaults, mode: "pstack-fallback" as const };
+  const data = { ...start.data, defaults: fallback };
+  expect(fresh({ ...start, data }, project.id).workflow).toBe("pstack");
+
+  const invalid = {
+    ...project,
+    factoryProblem: "Unsupported manifest",
+    problem: "Unsupported manifest",
+  };
+
+  expect(
+    fresh({ ...start, data: { ...data, projects: [invalid] } }, project.id)
+      .workflow,
+  ).toBe("factory");
+
+  const defaults = {
+    ...fallback,
+    mode: "pstack-all" as const,
+    factories: { other: "direct" as const },
+  };
+
+  expect(
+    fresh({ ...start, data: { ...data, defaults } }, "other").workflow,
+  ).toBe("direct");
+  expect(
+    fresh(
+      {
+        ...start,
+        data: { ...data, defaults, projects: [{ ...project, folder: true }] },
+      },
+      project.id,
+    ).workflow,
+  ).toBe("direct");
+});

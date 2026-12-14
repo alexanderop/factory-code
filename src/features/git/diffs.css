@@ -21,7 +21,7 @@
   gap: 8px;
   flex-wrap: wrap;
   background: var(--card);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale, 1));
   padding: 8px;
   box-shadow: 0 6px 16px #0004;
 }
@@ -38,13 +38,19 @@
 .diff-hit {
   background: var(--orange-bg);
   color: var(--orange);
-  border-radius: 2px;
+  border-radius: calc(2px * var(--corner-scale, 1));
 }
 .diff-hit.active {
   background: #ffcb54;
   color: #231708;
   outline: 1px solid var(--orange);
   scroll-margin: 80px;
+}
+.patch-add {
+  background: var(--diff-added);
+}
+.patch-remove {
+  background: var(--diff-removed);
 }
 .accessible-diff .patch-add,
 .accessible-diff .patch-remove {
@@ -64,4 +70,28 @@
 .diff select {
   max-width: 100%;
   text-overflow: ellipsis;
+}
+.quick-git {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.quick-git .line {
+  flex-wrap: wrap;
+}
+.quick-files {
+  max-height: min(36vh, 360px);
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+}
+.quick-files .line > code {
+  flex: 1;
+  font-size: 12px;
+}
+.quick-files .line {
+  min-height: 34px;
+}
+.quick-files .rail-row > small {
+  flex-shrink: 0;
 }

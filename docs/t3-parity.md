@@ -2,29 +2,209 @@
 
 Reference snapshot [6f35d512](https://github.com/pingdotgg/t3code/tree/6f35d512671ebe3d1b00b62d43bb1298da11ecdf), 2026-12-13. Compare behavior using the [user guides](https://github.com/pingdotgg/t3code/tree/6f35d512671ebe3d1b00b62d43bb1298da11ecdf/docs/user) and the web, desktop, server and mobile apps. Factory Code owns its implementation, data, API and Effect UI components. The reference checkout is disposable.
 
-This is a working inventory. A feature in the middle column can still lack options, platforms, recovery behavior and integrations. Keep the offline example, worker gates, runner restrictions and Factory Studio usable throughout.
+**Factory Code checkpoint** [fc8dd5e](https://github.com/alexanderop/factory-code/commit/fc8dd5e1046503dac7ec5d6091d3c385af62b8a8) · 2026-12-14
 
-| Area | Available in Factory Code | Remaining reference workflows |
+Checked items are implemented for the scope named. Unchecked items are still open. For example, local terminal splits work today, while remote terminals remain open. See [verification](#verification) for test coverage, simulated services and unverified environments.
+
+| Feature area | What you can test now | What remains |
 | --- | --- | --- |
-| Threads and triage | Projects, worktrees, No project scratch threads with isolated drafts, promotion in place and deletion with retained files, same-machine local thread moves and missing folder recovery, concurrent local side chats with quoted drafts, slash commands, per-device panel preference, sharing and archive cleanup, forks from earlier replies with grouping and one-time merge back, new conversations in an existing checkout, search across messages, projects, branches and linked PRs with quoted phrases, inbox, approvals, persistent unread results, bulk read controls, next unread, opt-in browser and Electron notifications, banners, sound and background badges, rename, archive, run history, pin, multi-select, synchronized row and group ordering, drag between sections, range settle, reopen and wake, touch and keyboard movement, resizable sidebar with edge recovery, drag into groups, stable membership order, collapsed groups, separate group drafts, multiple new-thread drafts per project, sidebar draft navigation, discard and five-second undo, group actions across projects, five-second sidebar undo, optional Working section, per-device project folders, settled list pagination, settle and reopen, timed and indefinite snooze with early wake, server-wide inactivity settings and per-thread exemptions, multi-model local starts on a shared base commit, background start and send to next | Scratch cleanup policies, remote side chats, forks and workspace recovery, group management by agents, cross-machine groups, draft terminals, offline changes, per-environment rules, idle shell detection, thread pop-out windows, migration |
-| Composer and activity | Local and paired runner 120k prompts, queued turns with ordering, editing and pause, Codex and Claude steering, send now, queue priority, per-device follow-up behavior, local and paired blocking and asynchronous questions with per-question drafts, attachments, dismissal, notifications and explicit follow-ups, recall, reply citations, prompt stash, live Markdown, local prompt and thread links, T3 new-prompt import, GitHub PR links to existing threads and confirmed worktree drafts, Effect UI slash commands, per-device skill visibility, local and paired Codex and Claude skill discovery, queued skill edits, native provider invocation, local and paired multi-turn goals with live progress, Claude retry feedback, Codex pause and resume, queued objectives and queued Codex resumes, expandable grouped commands, edits and searches with bounded output updates, visibility modes, in-thread Find, turn diff filtering, screen reader announcements and optional status title, approval notes, interactive HTML, file path mentions, per-browser new-thread drafts with tab synchronization, session follow-up recovery, local Edit from here with prompt and attachment recovery, reviewed file restore in exclusive worktrees, local and paired `/clear` and `/compact` with immediate and queued session boundaries, provider summaries across restarts, live `/context` input and window readings when available | Claude background tool handling, native continuation after interrupted ordinary turns, offline queues, suggested prompts, inline completion, remote rewind, complete provider command catalogs and managed or synced plugin layouts, native and idle compaction, cross-device links, voice, plans, per-edit patch snapshots, complete tool payload inspection, customizable always-visible context usage |
-| Context | Local file, project, thread and known model mentions, GitHub PR suggestions, clickable chips for mentions, review comments and browser element annotations, thread link paste and drag, per-turn read_thread access, budgeted cross-provider handoffs with structured Codex history, attributed text, interrupted replies, activity outcomes, optional command excerpts, numbered self retrieval and per-reply summaries | Linked environment references, inline attachments, terminal excerpts, preview region annotations, automatic cross-environment model discovery, PR search beyond recent results |
-| Markdown editor | Formatting with editable source, lists and tasks, quotes, headings, rules, fenced code, selection wrapping, per-draft text undo, plain text preference | Code language picker and syntax colors, clickable task boxes, undo for attachments |
-| Agent responses | Streaming local Claude Code and opt-in Codex replies, sampled paired runner previews, reconnection during a running stage, labeled incomplete replies, rendered Markdown in replies and side chats, source search and copy, reply links, citations, sandboxed HTML cards with live theme updates, optional KaTeX, footnote navigation, table TSV and CSV export, highlighted code with copy controls, local file links with line ranges and column targets, web links, read-only task boxes | Mermaid diagrams, additional syntax languages, image and media embeds, task toggles, read-aloud word tracking |
-| Attachments | Local pick, paste, drop on composer or thread row, large text pastes, desktop folder paths, image resizing, progress and cancellation, queue edits, text, highlighted code, JSON, Markdown, static HTML, CSV, TSV, media and PDF previews with local password entry, ZIP, JAR, TAR and gzip browsing, encrypted ZIP entries, read-only SQLite snapshots with paging, sorting, filtering and page exports, search and source copying, downloads, local CLI file paths, Codex image inputs and authenticated paired runner transfers with byte progress, receipt status and cross-tab cancellation | Mobile transfers, Office documents, ebooks and disk image previews, cross-platform HEIC conversion, native video inputs, preview controls and provider-specific limits |
-| Agents | Codex and Claude CLI, opt-in native session resume for local and paired direct conversations, session receipts, manual restart with history, missing-session recovery, Codex goal resume in the original thread when compatible, per-worker routing, factory approvals, provider and model changes between turns, custom model names and IDs, remembered direct chat defaults, per-project model and reasoning defaults, opt-in bundled and refreshed Codex catalogs, Claude CLI aliases, model filters, reasoning shortcuts, separate effort per comparison, queue and draft | Native fork and rollback, account-specific Claude capabilities, live model updates and remote discovery, native session handoffs, subagents, ACP and other provider drivers, sign-in, secrets and MCP management |
-| Permissions | Supervised, Auto-accept edits, Auto and Full access for local and paired Codex and Claude Code, per-thread selection, local server and project defaults, runner opt-in for Full access, shortcut, pending approval cards, session and turn decisions for Codex, inbox and notifications, cancellation and reload | Managed policy caps, live changes during a turn, additional providers, session policy changes, MCP elicitations, supported approval rule editing and parity with T3's Full access default |
-| Workspace | Create, clone, plain folder projects, Git initialization, per-run worktrees, search folders and paths, edit text, collapsible file list, optional conversation beside files, CodeMirror search, unsaved draft previews for Markdown, HTML, JSON, CSV, TSV and code, table filtering, paging and sorting, read-only local PDFs with text search, zoom, rotation and page navigation, read-only SQLite tables with generated columns and exact integers, archive folders, member search, text and image previews and individual downloads, unified and split diffs, branch comparison, local turn checkpoints, cross-file diff search, review ranges in diffs and text files, open worktree files from patches, diff settings | Larger documents, other binary formats and external read-only files, creating and moving files, remote file access, multi-repo support, sparse checkouts, submodule preferences, branch choice and cleanup |
-| Project actions | Local action editor, ordered commands, icons, explicit review and import of `t3.json` scripts, project shortcuts, palette and thread launch, action terminals, browser previews, blocking and background setup on local worktree creation, opt-in PR checkout actions, stop on settle, serialized worktree cleanup, retained failure output | Remote actions, agent-initiated worktree permissions, custom worktree layouts, setup on workspace moves, arbitrary key bindings, preview readiness detection |
-| Terminal | Local terminal groups with four panes each, horizontal and vertical splits, rotation, detaching, per-thread layouts, keyboard and pointer resizing, cross-tab shell discovery, fish startup flags, reconnect with 5,000 lines and 8 MiB of output, kill and restart, keyboard navigation, local web links, wrapped workspace file links with line, column and range jumps, selected text in drafts | Remote terminals, right-panel tabs, running server controls, following shell directory changes, external file links, mobile touch selection, shell-specific integration |
-| Source control and issues | GitHub Actions factory requests and status, stage, unstage, commit, history, push, GitHub draft and open PR creation | Publish a new remote, pull, commit links and writing preferences, issues and tracker integrations, additional hosts |
-| Pull requests | GitHub.com repository picker, saved filters, status and checks, commits, discussion, diff search, viewed files, local line and range drafts, reviewer requests, review decisions and merge methods with revision checks, lookup by URL or checkout snippet, isolated PR worktrees with linked threads and same-repository branch updates, multiple GitHub links per thread, primary PR shortcuts, automatic branch matching, settlement on confirmed PR closure or merge, manual overrides, persistent opt-in GitHub PR watches with automatic agent follow-ups, MCP linking, watch suggestions and stop requests | Review guides, checkout in the original folder, fork branch updates, auto-merge and merge queues, stacks, watch coverage for older feedback and transient events, custom review URLs, replies and resolution, remote sharing and offline review |
-| Browser | Sandboxed HTML cards, per-thread Chromium tabs, navigation, terminal link discovery, find, viewport presets and rotation, appearance, console and accessibility tree, element comments, PNG and WebM, opt-in shared MCP tools and manual takeover | Native desktop tabs, remote preview and tunnels, floating mode, persistent profiles and import, default browser, link and search defaults, zoom, region annotations, recording overlays and settings, project and environment permissions |
-| Automation | Open Factory Spec editor, execution, review gates, GitHub workflow dispatch | Scheduled runs, workflow builder, external agents, native session continuity and public client interfaces |
-| Access | Loopback web, Electron, paired private runners | Remote workspace access, hosted relay, devices and pairing, guest links, mobile clients and push, background service |
-| Usage | Per-turn and aggregate Codex and Claude Code counts, factory worker breakdowns, 24-hour through 90-day charts, environment, project and original model filters, cache hit rates, reported and custom costs, model mapping, latest Claude limit events, local `/usage-limits` | Opt-in external history imports and independent retention, provider pricing catalogs and premium adjustments, live subscription quotas and account deduplication, reset credits, hubs, HTTP sources and mobile widgets |
-| Appearance | Per-device light, dark and system modes, paired theme previews, six built-in palettes, custom palette editor, JSON import and export, T3 and VS Code color imports, chat and monospace fonts, independent sizes, reduced-motion-aware panel opening, per-device math setting, live editor, HTML card and shell updates | Environment themes and CLI publishing, full syntax imports, custom CSS and backgrounds, mobile platform themes, panel closing transitions and composer context |
-| Personalization and distribution | Keyboard settings, command palette, global defaults | Languages, layout and focus preferences, onboarding, diagnostics, policy, updates and installers |
+| [Agents and sessions](#agents-and-sessions) | Codex, Claude Code, goals and saved sessions | Subagents, more providers, account setup and native forks |
+| [Conversations](#conversations) | Threads, side chats, drafts, queues, skills and Markdown | Voice, plans, offline work and remote rewind |
+| [Workspace](#workspace) | Worktrees, editing, previews, project actions and terminal splits | File management, multi-repo workspaces and remote terminals |
+| [Git and pull requests](#git-and-pull-requests) | Commit, push, checkout, review, merge and PR watches | Pull, issue trackers, review replies, stacks and merge queues |
+| [Browser and remote access](#browser-and-remote-access) | Chromium previews, annotations and paired runners | Tunnels, persistent profiles, hosted relay and mobile clients |
+| [Automation and usage](#automation-and-usage) | Factory Studio, review gates, usage and cost reports | Scheduling, external agents, live quotas and usage imports |
+| [Appearance and distribution](#appearance-and-distribution) | Themes, fonts, shortcuts and command palette | Localization, onboarding, installers and updates |
+
+When implementing a feature, check off only the behavior that works, split out any remaining scope and link the relevant test under [Verification](#verification).
+
+## Agents and sessions
+
+### Providers and models
+
+- [x] Run Codex and Claude Code through their installed CLIs, including per-worker routing.
+- [x] Change provider or model between turns. Save custom model names and IDs, direct chat defaults and per-project model and reasoning defaults.
+- [x] Browse bundled or refreshed Codex catalogs and Claude aliases. Filter models and change reasoning effort for comparisons, queued messages and drafts.
+- [x] Start several local models from the same base commit.
+- [ ] Delegate work to subagents and manage their progress.
+- [ ] Add ACP and other provider drivers.
+- [ ] Configure sign-in, multiple accounts, secrets and MCP servers in the app.
+- [ ] Discover account-specific Claude capabilities and refresh local and remote models automatically.
+
+### Session continuity and goals
+
+- [x] Opt into native sessions for local and paired direct chats. Reopen compatible sessions after restarts, inspect session receipts and recover missing sessions.
+- [x] Restart an agent session from the palette or conversation context while keeping the draft and portable history.
+- [x] Switch providers with bounded history, structured Codex messages, interrupted replies, activity outcomes, optional command excerpts and retrieval of omitted messages.
+- [x] Use `/context`, `/compact` and `/clear` locally and on updated runners. Queue summaries and resets, retain summaries across restarts and inspect reported context usage.
+- [x] Set, inspect, replace, queue and clear multi-turn goals. View Claude retry feedback and pause or resume Codex goals, including queued resume and compatible original-thread resume.
+- [ ] Resume interrupted ordinary turns natively and hand off native sessions between environments.
+- [ ] Fork and roll back provider sessions natively.
+- [ ] Support provider-native compaction, idle compaction and configurable always-visible context usage.
+
+### Permissions
+
+- [x] Select Supervised, Auto-accept edits, Auto or Full access for local and paired agents. Set local defaults and project overrides. Runners opt into Full access.
+- [x] Review pending tool requests, allow or deny, handle Codex turn and session decisions, cancel and recover pending approvals after reload.
+- [ ] Support managed policy limits, permission changes during a turn, session policy changes and rules for additional providers.
+- [ ] Add MCP elicitation and editing of supported approval rules.
+- [ ] Resolve the difference between Factory Code’s permission defaults and T3’s Full access default.
+
+## Conversations
+
+### Threads and triage
+
+- [x] Create project and scratch threads, keep isolated drafts, promote scratch folders, move local threads and recover missing folders.
+- [x] Open concurrent local side chats with quoted text, share them with the parent and choose a panel or main view.
+- [x] Fork from earlier replies, group related threads, merge findings back once or start fresh in an existing checkout.
+- [x] Search messages, projects, branches and linked PRs, including quoted phrases. Rename, pin, archive and revisit threads.
+- [x] Organize groups and project folders, reorder rows across tabs, resize the sidebar and use drag, touch, keyboard, range selection and undo.
+- [x] Keep multiple drafts per project or group, navigate and recover discarded drafts, start in the background and send to the next thread.
+- [x] Use the inbox, approvals, persistent unread state, bulk read controls, next unread, browser and Electron notifications, banners, sound and badges.
+- [x] Settle, reopen, snooze or wake threads. Configure inactivity rules and exemptions, the Working section and settled pagination.
+- [ ] Extend side chats, forks and workspace recovery to remote threads.
+- [ ] Add cross-machine groups, agent-managed groups, offline changes and per-environment rules.
+- [ ] Add scratch cleanup policies, terminals for drafts and idle shell detection.
+- [ ] Support thread pop-out windows and migration from earlier T3 versions.
+
+### Composer and activity
+
+- [x] Send prompts up to 120,000 characters, queue, reorder, edit, pause, prioritize and steer local and paired turns. Choose follow-up behavior per device.
+- [x] Answer blocking and asynchronous questions with individual drafts and attachments, dismiss requests and send explicit follow-ups.
+- [x] Recover drafts across tabs and reloads, recall prompts, stash text, cite replies and add approval notes.
+- [x] Share local prompt and thread links, import T3 prompts and open GitHub PR links in existing threads or new worktree drafts.
+- [x] Discover and invoke local and paired Codex and Claude skills from the Effect UI slash menu, control visibility and edit queued skills.
+- [x] Inspect grouped commands, edits and searches with bounded output, visibility controls, in-thread search, diff filtering and screen reader announcements.
+- [x] Use **Edit from here** locally to recover prompts and files, with optional reviewed restoration in an exclusive worktree.
+- [ ] Add suggested prompts, inline completion, voice input and plans.
+- [ ] Add offline queues, cross-device links and remote rewind.
+- [ ] Complete provider command catalogs, managed and synced plugin discovery and Claude background tool handling.
+- [ ] Expose complete tool payloads and snapshots for each individual edit.
+
+### Context
+
+- [x] Mention local files, projects, threads and known models. Use GitHub PR suggestions, review comments, browser element annotations and clickable references.
+- [x] Paste or drag thread links and grant scoped `read_thread` access for a turn.
+- [ ] Reference linked environments, inline attachments, terminal excerpts and selected preview regions.
+- [ ] Discover models across environments and search beyond recent PRs.
+
+### Markdown editor and agent responses
+
+- [x] Edit Markdown with formatting, lists, task boxes, quotes, headings, rules, fenced code, selection wrapping, per-draft undo and a plain-text option.
+- [x] Stream Claude and opt-in Codex replies, follow paired previews, reconnect during a running stage and identify incomplete replies.
+- [x] Render replies and side chats with Markdown, highlighted code, optional math, footnotes, tables, CSV or TSV export, citations and web or local file links.
+- [x] Search and copy source, jump to file ranges and columns, and display sandboxed interactive HTML cards with live theme updates.
+- [ ] Add a code language picker and syntax colors in the composer, more highlighting languages and attachment undo.
+- [ ] Make task boxes interactive in drafts and replies.
+- [ ] Render Mermaid diagrams and embedded media, and highlight words during read-aloud playback.
+
+## Workspace
+
+### Projects, files and diffs
+
+- [x] Create or clone projects, open plain folders, initialize Git and run agents in separate worktrees.
+- [x] Find paths, browse folders, edit and search text with CodeMirror, collapse the file list and keep the conversation beside files.
+- [x] Preview unsaved Markdown, HTML, JSON, delimited data and code.
+- [x] Compare branches and turn checkpoints, switch between split and unified diffs, search across files, review line ranges and jump from patches to files.
+- [ ] Create and move files from the workspace UI. Support larger documents, more binary formats and read-only files outside the workspace.
+- [ ] Add remote file access and multi-repository workspaces.
+- [ ] Add sparse checkouts, submodule preferences, branch selection and cleanup controls.
+
+### Attachments and previews
+
+- [x] Pick, paste or drop files, handle large text pastes and desktop folder paths, resize images, edit queued files and cancel transfers.
+- [x] Pass local files and Codex images to agents. Upload to authenticated paired runners with progress, receipts and cross-tab cancellation.
+- [x] Search, copy and download text, code, JSON, Markdown, static HTML and media. Filter, page and sort CSV and TSV tables.
+- [x] Read PDFs with local password entry, search, zoom, rotation and page navigation.
+- [x] Browse ZIP, JAR, TAR and gzip contents, open encrypted ZIP entries, search members and preview or download individual files.
+- [x] Inspect read-only SQLite snapshots with paging, sorting, filtering, generated columns, exact integers and export.
+- [ ] Add Office document, ebook and disk image previews and cross-platform HEIC conversion.
+- [ ] Support mobile transfers, native video input, additional preview controls and provider-specific limits.
+
+### Project actions
+
+- [x] Define ordered local commands with icons and shortcuts, review and import `t3.json` scripts, and launch actions from the palette or thread.
+- [x] Use action terminals and previews, blocking or background worktree setup, optional PR checkout actions, stop-on-settle and serialized cleanup with failure logs.
+- [ ] Run actions remotely and support agent-initiated worktree permission requests.
+- [ ] Customize worktree layouts, setup on workspace moves, arbitrary key bindings and preview readiness checks.
+
+### Terminal
+
+- [x] Use local terminal groups with up to four panes each, horizontal and vertical splits, rotation, detaching, resizing and per-thread layouts.
+- [x] Discover shells across tabs, reconnect with up to 5,000 lines and 8 MiB of output, restart or kill shells and use fish startup flags.
+- [x] Navigate by keyboard, open web and wrapped workspace links at precise locations and insert selected text into drafts.
+- [ ] Add remote terminals, right-panel tabs and running server controls.
+- [ ] Follow shell directory changes, support external file links and expand shell-specific integration.
+- [ ] Support mobile touch selection.
+
+## Git and pull requests
+
+### Source control and issues
+
+- [x] Stage, unstage, commit, inspect history, push and create draft or open GitHub PRs.
+- [x] Start GitHub Actions factory requests and track their status.
+- [ ] Publish to a new remote and pull changes from the UI.
+- [ ] Add commit links and commit message preferences.
+- [ ] Integrate issue trackers and additional Git hosts.
+
+### Pull requests
+
+- [x] Browse GitHub repositories with saved filters, inspect status, checks, commits and discussions, search diffs and track viewed files.
+- [x] Draft line and range comments, request reviewers, submit review decisions and merge with revision checks.
+- [x] Find a PR by URL or checkout snippet, open an isolated worktree, link a thread and push updates to same-repository branches.
+- [x] Link multiple PRs, match branches, choose the primary PR and settle on confirmed closure or merge with manual overrides.
+- [x] Watch PRs with automatic agent follow-ups, MCP linking, watch suggestions and stop requests.
+- [ ] Add review guides, replies, conversation resolution and custom review URLs.
+- [ ] Check out in the original folder and update branches from forks.
+- [ ] Support auto-merge, merge queues and stacked PRs.
+- [ ] Expand watches to older feedback and transient events. Add remote sharing and offline review.
+
+## Browser and remote access
+
+### Browser
+
+- [x] Use per-thread Chromium tabs, navigation, terminal link discovery, find, viewport presets, rotation and appearance controls.
+- [x] Inspect the console and accessibility tree, annotate elements, capture PNG and WebM, share MCP browser tools and take manual control.
+- [ ] Add native desktop tabs, a floating browser, remote previews and tunnels.
+- [ ] Persist and import profiles, choose default browser, link and search behavior, and control zoom.
+- [ ] Add region annotations, recording overlays and settings, and permissions per project and environment.
+
+### Access
+
+- [x] Run the app on loopback or in Electron and connect private paired runners.
+- [ ] Access full remote workspaces through a hosted relay, pair devices and share guest links.
+- [ ] Add mobile clients, push notifications and a background service.
+
+## Automation and usage
+
+### Automation
+
+- [x] Edit and execute Open Factory Spec workflows in Factory Studio, review gated stages and dispatch GitHub Actions.
+- [ ] Schedule runs and build T3-style automations.
+- [ ] Connect external agents, continue native sessions in automations and expose public client interfaces.
+
+### Usage
+
+- [x] Inspect per-turn and aggregate Codex and Claude usage, worker breakdowns, cache hit rates, reported and custom costs and model mapping.
+- [x] Filter charts from 24 hours to 90 days by environment, project and original model. View reported Claude limit events with `/usage-limits`.
+- [ ] Import external history with independent retention controls.
+- [ ] Add pricing catalogs, premium adjustments, live subscription quotas, account deduplication and reset credits.
+- [ ] Support usage hubs, HTTP sources and mobile widgets.
+
+## Appearance and distribution
+
+### Appearance
+
+- [x] Choose light, dark or system mode per device, preview paired themes and customize six built-in palettes.
+- [x] Import and export JSON, import T3 and VS Code colors, select fonts and sizes, reduce motion and update the editor, HTML cards and shell live.
+- [ ] Add environment themes, CLI publishing, full syntax imports, custom CSS and backgrounds.
+- [ ] Add mobile platform themes, panel closing transitions and composer context styling.
+
+### Personalization and distribution
+
+- [x] Use keyboard settings, the command palette and global defaults.
+- [ ] Add languages, layout and focus preferences and onboarding.
+- [ ] Add diagnostics, policy controls, installers and updates.
 
 ## Verification
 

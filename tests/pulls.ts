@@ -92,6 +92,8 @@ try {
   const read = (name: string) =>
     JSON.parse(readFileSync(join(home, name), "utf8"));
 
+  // Let the new project replace the example thread's workspace controls.
+  await combo("Workflow").waitFor();
   const open = () => click("Open #7 Fix sorting");
   await click("Pull requests");
   await button("Open #8 Refresh icons").waitFor();

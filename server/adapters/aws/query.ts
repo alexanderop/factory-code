@@ -2,6 +2,8 @@ import { Effect, Schedule } from "effect";
 import type { GetQueryResultsCommandOutput } from "@aws-sdk/client-cloudwatch-logs";
 import {
   AwsReply,
+  Incident,
+  type IncidentWindow,
   AwsResult,
   type AwsQuery,
   type AwsSource,
@@ -103,7 +105,13 @@ function normalize(
         message = field("@message");
 
       if (!time || message === undefined) throw Error("Unexpected log");
-      logs.push({ time, message: clean(message).slice(0, 800) });
+      logs.push({
+        time: new Date(timestamp(time))
+          .toISOString()
+          .replace("T", " ")
+          .slice(0, -1),
+        message: clean(message).slice(0, 800),
+      });
     }
   }
 
@@ -121,28 +129,32 @@ function normalize(
   });
 }
 
-export const investigate = Effect.fn("CloudWatch.investigate")(function* (
+function timestamp(value: string) {
+  const ms = /^\d{13}$/.test(value)
+    ? Number(value)
+    : Date.parse(value.replace(" ", "T").replace(/Z?$/, "Z"));
+
+  if (!Number.isFinite(ms)) throw Error("Invalid CloudWatch timestamp");
+
+  return ms;
+}
+
+const invalid = failure({
+  kind: "Query",
+  message:
+    "CloudWatch did not return a complete, usable result. Try a shorter window.",
+});
+
+const execute = Effect.fn("CloudWatch.execute")(function* (
   client: Connection,
   source: AwsSource,
-  query: AwsQuery,
+  expression: string,
+  start: number,
+  end: number,
 ) {
-  const end = Math.floor(Date.now() / 60000) * 60;
-
   const { queryId } = yield* request("logs:StartQuery", (s) =>
-    client.start(
-      source.group,
-      queries[query.mode],
-      end - query.minutes * 60,
-      end - 1,
-      s,
-    ),
+    client.start(source.group, expression, start, end - 1, s),
   );
-
-  const invalid = failure({
-    kind: "Query",
-    message:
-      "CloudWatch did not return a complete, usable result. Try a shorter window.",
-  });
 
   if (!queryId) return yield* Effect.fail(invalid);
 
@@ -159,10 +171,7 @@ export const investigate = Effect.fn("CloudWatch.investigate")(function* (
       return yield* Effect.fail(invalid);
     completed = true;
 
-    return yield* Effect.try({
-      try: () => normalize(source, query, end, data),
-      catch: () => invalid,
-    });
+    return data;
   });
 
   const value = yield* poll.pipe(
@@ -185,3 +194,89 @@ export const investigate = Effect.fn("CloudWatch.investigate")(function* (
 
   return value;
 });
+
+export const investigate = Effect.fn("CloudWatch.investigate")(function* (
+  client: Connection,
+  source: AwsSource,
+  query: AwsQuery,
+) {
+  const end = Math.floor(Date.now() / 60000) * 60;
+
+  const data = yield* execute(
+    client,
+    source,
+    queries[query.mode],
+    end - query.minutes * 60,
+    end,
+  );
+
+  return yield* Effect.try({
+    try: () => normalize(source, query, end, data),
+    catch: () => invalid,
+  });
+});
+
+// One ordered scan covers both windows. The extra row distinguishes an exact
+// thousand events from a sample that cannot support a reliable comparison.
+export const inspectIncident = Effect.fn("CloudWatch.inspectIncident")(
+  function* (
+    client: Connection,
+    source: AwsSource,
+    window: typeof IncidentWindow.Type,
+  ) {
+    const now = Math.floor(Date.now() / 60000) * 60;
+    const end = window.end ?? now;
+
+    if (end > now || end % 60 !== 0)
+      return yield* Effect.fail(
+        failure({ kind: "Query", message: "Choose a past UTC minute." }),
+      );
+    const start = end - window.minutes * 120;
+
+    const data = yield* execute(
+      client,
+      source,
+      "fields @timestamp, @message, @logStream | sort @timestamp desc | limit 1001",
+      start,
+      end,
+    );
+
+    return yield* Effect.try({
+      try: () => {
+        const rows = data.results ?? [];
+
+        const events = rows.slice(0, 1000).map((row) => {
+          const field = (key: string) =>
+            row.find((f) => f.field === key)?.value;
+
+          const time = timestamp(field("@timestamp") ?? "");
+          const message = field("@message");
+
+          if (
+            time < start * 1000 ||
+            time >= end * 1000 ||
+            message === undefined
+          )
+            throw Error("Invalid event");
+
+          return {
+            time,
+            stream: clean(field("@logStream") ?? "").slice(0, 512),
+            message: clean(message).slice(0, 800),
+          };
+        });
+
+        return Incident.make({
+          group: source.group,
+          region: source.region,
+          minutes: window.minutes,
+          end,
+          scanned: data.statistics?.bytesScanned ?? null,
+          truncated: rows.length > 1000,
+          events,
+        });
+      },
+      catch: () => invalid,
+    });
+  },
+);

@@ -8,6 +8,7 @@ import { awsHost } from "../server/adapters/aws/host.ts";
 import type { Connection } from "../server/adapters/aws/query.ts";
 import {
   AwsAction,
+  AwsReply,
   AwsQuery,
   AwsSource,
   sameIdentity,
@@ -229,4 +230,112 @@ it("removes the grant on expired credentials without leaking the failure text", 
   expect(JSON.stringify(response)).not.toContain("sensitive");
   expect(host.grant("a", report)).toBeUndefined();
   expect(report).not.toHaveBeenCalled();
+});
+
+const incidentEnd = Date.parse("2026-03-08T00:05:00Z") / 1000;
+
+const inspect = actions.Inspect.make({
+  source,
+  window: { minutes: 5, end: incidentEnd },
+});
+
+function log(time: string, message: string) {
+  return [
+    { field: "@timestamp", value: time },
+    { field: "@message", value: message },
+    { field: "@logStream", value: "checkout/a" },
+  ];
+}
+
+it("uses a single bounded scan across midnight and masks incident evidence", async () => {
+  const { host, client } = fixture({
+    poll: async () => ({
+      ...metadata,
+      status: "Complete",
+      statistics: { bytesScanned: 500 },
+      results: [
+        log("2026-03-08 00:04:59.999", "Timeout password=secret"),
+        log(String((incidentEnd - 300) * 1000), "Warn"),
+        log("2026-03-07 23:55:00.000", "Info"),
+      ],
+    }),
+  });
+
+  const result = await host.handle("a", inspect, signal);
+  expect(client.start).toHaveBeenCalledExactlyOnceWith(
+    source.group,
+    expect.stringContaining("sort @timestamp desc | limit 1001"),
+    incidentEnd - 600,
+    incidentEnd - 1,
+    expect.any(AbortSignal),
+  );
+  expect(result).toMatchObject({
+    snapshot: {
+      end: incidentEnd,
+      minutes: 5,
+      truncated: false,
+      scanned: 500,
+      events: [
+        {
+          time: incidentEnd * 1000 - 1,
+          stream: "checkout/a",
+          message: "Timeout password=[redacted]",
+        },
+        { time: (incidentEnd - 300) * 1000 },
+        { time: (incidentEnd - 600) * 1000 },
+      ],
+    },
+  });
+  expect(client.close).toHaveBeenCalledOnce();
+});
+
+it.each([1000, 1001])(
+  "distinguishes a complete window from a capped sample at %i events",
+  async (size) => {
+    const { host } = fixture({
+      poll: async () => ({
+        ...metadata,
+        status: "Complete",
+        results: Array.from({ length: size }, () =>
+          log("2026-03-08 00:04:00.100", "OK"),
+        ),
+      }),
+    });
+
+    const result = await host.handle("a", inspect, signal);
+
+    if (!AwsReply.guards.Incident(result))
+      throw Error("Expected incident snapshot");
+    expect(result.snapshot.truncated).toBe(size > 1000);
+    expect(result.snapshot.events).toHaveLength(1000);
+    expect(result.snapshot.scanned).toBeNull();
+  },
+);
+
+it("rejects invalid time ranges before scanning and fails closed on malformed events", async () => {
+  const { host, client } = fixture({
+    poll: async () => ({
+      ...metadata,
+      status: "Complete",
+      results: [log("not a timestamp", "oops")],
+    }),
+  });
+
+  for (const end of [
+    incidentEnd + 1,
+    Math.floor(Date.now() / 60000) * 60 + 120,
+  ]) {
+    expect(
+      await host.handle(
+        "a",
+        actions.Inspect.make({ source, window: { minutes: 5, end } }),
+        signal,
+      ),
+    ).toMatchObject({ kind: "Query" });
+  }
+
+  expect(client.start).not.toHaveBeenCalled();
+  expect(await host.handle("a", inspect, signal)).toMatchObject({
+    kind: "Query",
+  });
 });

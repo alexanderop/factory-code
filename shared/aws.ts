@@ -64,11 +64,39 @@ export const AwsResult = S.Struct({
 
 export type AwsResult = typeof AwsResult.Type;
 
+export const IncidentWindow = S.Struct({
+  minutes: S.Literals([5, ...windows]),
+  end: S.NullOr(
+    S.Int.check(S.isBetween({ minimum: 946684800, maximum: 4102444800 })),
+  ),
+});
+
+export const IncidentLog = S.Struct({
+  time: S.Int,
+  stream: S.String.check(S.isMaxLength(512)),
+  message: S.String.check(S.isMaxLength(800)),
+});
+
+export type IncidentLog = typeof IncidentLog.Type;
+
+export const Incident = S.Struct({
+  group,
+  region: S.String,
+  end: S.Int,
+  minutes: IncidentWindow.fields.minutes,
+  scanned: S.NullOr(S.Number),
+  truncated: S.Boolean,
+  events: S.Array(IncidentLog).check(S.isMaxLength(1000)),
+});
+
+export type Incident = typeof Incident.Type;
+
 export const AwsAction = S.TaggedUnion({
   Profiles: {},
   Connect: { target: AwsTarget },
   Login: { target: AwsTarget },
   Groups: { identity: AwsIdentity, prefix: S.String.check(S.isMaxLength(512)) },
+  Inspect: { source: AwsSource, window: IncidentWindow },
   Query: { source: AwsSource, query: AwsQuery },
   Enable: { source: AwsSource },
   Disconnect: {},
@@ -93,6 +121,7 @@ export const AwsReply = S.TaggedUnion({
   Profiles: { items: S.Array(AwsProfile), enabled: S.NullOr(AwsSource) },
   Connected: { identity: AwsIdentity },
   Groups: { items: S.Array(group), more: S.Boolean },
+  Incident: { snapshot: Incident },
   Result: { result: AwsResult },
   Access: { enabled: S.NullOr(AwsSource) },
   Error: { kind: AwsFailure, message: S.String },

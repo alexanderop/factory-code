@@ -231,6 +231,7 @@ try {
   await panel
     .getByRole("combobox", { name: "Available log groups" })
     .selectOption("/checkout");
+  await click("Trend");
   await click("Run query");
   await see("17 error matches");
   await click("Investigate with agent");

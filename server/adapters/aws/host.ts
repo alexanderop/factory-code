@@ -8,7 +8,7 @@ import {
   type AwsSummary,
 } from "../../../shared/aws.ts";
 import * as sdk from "./sdk.ts";
-import { failure, investigate, request } from "./query.ts";
+import { failure, investigate, request, inspectIncident } from "./query.ts";
 
 type Access = {
   id: string;
@@ -121,6 +121,16 @@ export function awsHost(api = sdk) {
           items,
           more: !!response.nextToken,
         });
+      }
+
+      if (AwsAction.guards.Inspect(action)) {
+        const snapshot = yield* inspectIncident(
+          client,
+          action.source,
+          action.window,
+        );
+
+        return AwsReply.cases.Incident.make({ snapshot });
       }
 
       const result = yield* investigate(client, action.source, action.query);

@@ -2,6 +2,8 @@ import { UiSchema } from "@effect/ui";
 import { Schema as S } from "effect";
 import {
   AwsAction,
+  Incident,
+  IncidentWindow,
   AwsProfile,
   AwsIdentity,
   AwsSource,
@@ -9,6 +11,25 @@ import {
   AwsQuery,
   AwsResult,
 } from "../../../shared/aws.ts";
+
+export const Charts = ["Area", "Line", "Bars"] as const;
+
+const focus = S.Struct({
+  minute: S.NullOr(S.Int),
+  level: S.String,
+  pattern: S.String,
+  trace: S.String,
+});
+
+const clear = { minute: null, level: "", pattern: "", trace: "" };
+
+const reset = {
+  snapshot: null,
+  focus: clear,
+  filter: "",
+  limit: 20,
+  result: null,
+};
 
 export const Panel = S.Struct({
   profiles: S.Array(AwsProfile),
@@ -20,6 +41,14 @@ export const Panel = S.Struct({
   more: S.Boolean,
   group: S.String,
   query: AwsQuery,
+  overview: S.Boolean,
+  compact: S.Boolean,
+  minutes: IncidentWindow.fields.minutes,
+  until: S.String,
+  snapshot: S.NullOr(Incident),
+  chart: S.Literals(Charts),
+  focus,
+  limit: S.Int,
   result: S.NullOr(AwsResult),
   filter: S.String,
   request: S.NullOr(AwsAction),
@@ -38,6 +67,14 @@ export const initial = Panel.make({
   groups: [],
   more: false,
   group: "",
+  overview: true,
+  compact: false,
+  minutes: 30,
+  until: "",
+  chart: "Area",
+  snapshot: null,
+  focus: clear,
+  limit: 20,
   query: { mode: "Trend", minutes: 30 },
   result: null,
   filter: "",
@@ -54,6 +91,12 @@ export const Event = UiSchema.TaggedEnum({
     value: S.String,
   },
   Change: { query: AwsQuery },
+  Overview: {},
+  Range: { minutes: IncidentWindow.fields.minutes },
+  Until: { value: S.String },
+  Chart: { value: S.Literals(Charts) },
+  Focus: { value: focus },
+  More: {},
   Request: { action: AwsAction },
   Cancel: {},
   Manual: {},
@@ -70,12 +113,12 @@ function start(m: Panel, request: AwsAction | null): Panel {
 export function update(m: Panel, event: Event): Panel {
   return Event.match(event, {
     Field: ({ name, value }) => {
-      if (name === "filter") return { ...m, filter: value };
+      if (name === "filter") return { ...m, filter: value, limit: 20 };
 
       if (m.request || m.enabled) return m;
 
       if (name === "group")
-        return { ...m, group: value, result: null, filter: "", error: "" };
+        return { ...m, group: value, compact: false, ...reset, error: "" };
 
       const region =
         name === "profile"
@@ -93,14 +136,27 @@ export function update(m: Panel, event: Event): Panel {
     },
     Quote: () => m,
     Change: ({ query }) =>
-      m.request ? m : { ...m, query, result: null, filter: "" },
+      m.request ||
+      (!m.overview &&
+        m.query.mode === query.mode &&
+        m.query.minutes === query.minutes)
+        ? m
+        : { ...m, query, overview: false, compact: false, ...reset },
+    Overview: () =>
+      m.request || m.overview ? m : { ...m, overview: true, ...reset },
+    Range: ({ minutes }) => ({ ...m, minutes, ...reset }),
+    Until: ({ value }) => ({ ...m, until: value, ...reset }),
+    Chart: ({ value }) => ({ ...m, chart: value }),
+    Focus: ({ value }) => ({ ...m, focus: value, limit: 20, filter: "" }),
+    More: () => ({ ...m, limit: m.limit + 40 }),
     Request: ({ action }) => start(m, action),
     Cancel: () => start(m, null),
     Manual: () => ({
       ...m,
       groups: [],
+      compact: false,
       group: "",
-      result: null,
+      ...reset,
       more: false,
       error: "",
     }),
@@ -133,7 +189,7 @@ export function update(m: Panel, event: Event): Panel {
               ...next,
               identity,
               enabled: null,
-              result: null,
+              ...reset,
               groups: [],
               group: "",
             },
@@ -148,6 +204,12 @@ export function update(m: Panel, event: Event): Panel {
             ? ""
             : "No groups found. Try a different prefix or enter the full group name.",
         }),
+        Incident: ({ snapshot }) => ({
+          ...next,
+          ...reset,
+          snapshot,
+          compact: true,
+        }),
         Access: ({ enabled }) => ({ ...next, enabled }),
         Result: ({ result }) => ({ ...next, result, filter: "" }),
         Error: ({ kind, message }) => {
@@ -161,7 +223,7 @@ export function update(m: Panel, event: Event): Panel {
               ...next,
               identity: null,
               enabled: null,
-              result: null,
+              ...reset,
               error: message,
             };
 

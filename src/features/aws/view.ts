@@ -21,6 +21,7 @@ import {
 import { Select } from "../../components/Select.ts";
 import { Draft, Event, Panel, initial, update } from "./state.ts";
 import "./aws.css";
+import { incidentView } from "./incident.ts";
 
 const request = Mount.makeStream(
   "CloudWatchRequest",
@@ -258,7 +259,8 @@ function investigation(h: H, m: Panel) {
   const valid = S.is(AwsSource)(source);
   const busy = !!m.request;
 
-  return h.section.class("aws-controls").children(
+  const scope = h.div.class("aws-controls").children(
+    connection(h, m),
     m.enabled
       ? h.code(m.group)
       : h.div.class("aws-search").children(
@@ -320,53 +322,167 @@ function investigation(h: H, m: Panel) {
     h.small(
       "Allow Codex and Claude to query this group and receive log excerpts in this thread until disabled or the server restarts.",
     ),
-    h.div.class("aws-line aws-options").children(
-      Segmented(h, "Query type", m.query.mode, modes, (mode) =>
-        Event.Change({ query: { ...m.query, mode } }),
+  );
+
+  return h.section.class("aws-investigation").children(
+    m.compact
+      ? h.details
+          .class("inc-scope")
+          .children(
+            h.summary.children(
+              h.span
+                .class("line")
+                .children(
+                  Icon(h, "ChevronRight", 14),
+                  h.strong.class("truncate").children(m.group),
+                ),
+              h.small(
+                identity.account +
+                  " · " +
+                  identity.region +
+                  " · Agent " +
+                  (m.enabled ? "on" : "off"),
+              ),
+            ),
+            scope,
+          )
+      : scope,
+    h.div
+      .class("aws-line aws-options")
+      .children(
+        Segmented(
+          h,
+          "Query type",
+          m.overview ? "Incident" : m.query.mode,
+          ["Incident", ...modes] as const,
+          (mode) =>
+            mode === "Incident"
+              ? Event.Overview()
+              : Event.Change({ query: { ...m.query, mode } }),
+        ),
       ),
+    m.overview
+      ? incidentOptions(h, m, source, valid)
+      : h.div.class("aws-controls aws-basic").children(
+          Select(h, {
+            key: "minutes",
+            props: {
+              label: "Time window",
+              value: String(m.query.minutes),
+              disabled: busy,
+              options: windows.map((n) => ({
+                label: n + " min",
+                value: String(n),
+              })),
+            },
+            onEmit: {
+              Changed: ({ value }) =>
+                Event.Change({
+                  query: {
+                    ...m.query,
+                    minutes: windows.find((n) => String(n) === value) ?? 30,
+                  },
+                }),
+            },
+          }),
+          h.small(
+            (m.query.mode === "Trend"
+              ? "Count matches per minute. "
+              : "Show up to 40 " +
+                (m.query.mode === "Errors" ? "matches" : "events") +
+                ". ") +
+              (m.query.mode === "Recent"
+                ? ""
+                : "Matches error, exception, fatal or timeout. ") +
+              "Uses complete minutes. AWS scan charges may apply.",
+          ),
+          !busy &&
+            Button(h, {
+              label: "Run query",
+              icon: "Play",
+              variant: "primary",
+              disabled: !valid,
+              onClick: valid
+                ? send(actions.Query.make({ source, query: m.query }))
+                : Event.Cancel(),
+            }),
+        ),
+  );
+}
+
+function incidentOptions(h: H, m: Panel, source: AwsSource, valid: boolean) {
+  const seconds = m.until ? Date.parse(m.until + "Z") / 1000 : null;
+
+  const disabled =
+    !valid ||
+    (seconds !== null &&
+      (!Number.isInteger(seconds) ||
+        seconds < 946684800 ||
+        seconds > 4102444800));
+
+  return h.div.class("incident-options").children(
+    h.div.class("aws-line inc-range").children(
       Select(h, {
-        key: "minutes",
+        key: "incident-range",
         props: {
-          label: "Time window",
-          value: String(m.query.minutes),
-          disabled: busy,
-          options: windows.map((n) => ({
+          label: "Incident duration",
+          value: String(m.minutes),
+          disabled: !!m.request,
+          options: [5, ...windows].map((n) => ({
             label: n + " min",
             value: String(n),
           })),
         },
         onEmit: {
           Changed: ({ value }) =>
-            Event.Change({
-              query: {
-                ...m.query,
-                minutes: windows.find((n) => String(n) === value) ?? 30,
-              },
+            Event.Range({
+              minutes: windows.find((n) => String(n) === value) ?? 5,
             }),
         },
       }),
+      h.label.class("inc-end").children(
+        "End · UTC",
+        h.input
+          .attrs({
+            type: "datetime-local",
+            "aria-label": "Window end in UTC",
+            title:
+              "End time in UTC. Leave empty for the latest complete minute.",
+          })
+          .value(m.until)
+          .disabled(!!m.request)
+          .on("change", (e) => Event.Until({ value: e.value })),
+      ),
+      m.until
+        ? Button(h, {
+            label: "Use now",
+            variant: "plain",
+            disabled: !!m.request,
+            onClick: Event.Until({ value: "" }),
+          })
+        : h.small("Now"),
+      !m.request &&
+        Button(h, {
+          label: m.snapshot ? "Refresh" : "Analyze incident",
+          icon: m.snapshot ? "RefreshCw" : "Play",
+          variant: "primary",
+          disabled,
+          onClick: disabled
+            ? Event.Cancel()
+            : send(
+                actions.Inspect.make({
+                  source,
+                  window: { minutes: m.minutes, end: seconds },
+                }),
+              ),
+        }),
     ),
-    h.small(
-      (m.query.mode === "Trend"
-        ? "Count matches per minute. "
-        : "Show up to 40 " +
-          (m.query.mode === "Errors" ? "matches" : "events") +
-          ". ") +
-        (m.query.mode === "Recent"
-          ? ""
-          : "Matches error, exception, fatal or timeout. ") +
-        "Uses complete minutes. AWS scan charges may apply.",
-    ),
-    !busy &&
-      Button(h, {
-        label: "Run query",
-        icon: "Play",
-        variant: "primary",
-        disabled: !valid,
-        onClick: valid
-          ? send(actions.Query.make({ source, query: m.query }))
-          : Event.Cancel(),
-      }),
+    !m.snapshot &&
+      h.small(
+        "Includes the previous " +
+          m.minutes +
+          " minutes for comparison. AWS scan charges may apply.",
+      ),
   );
 }
 
@@ -450,8 +566,7 @@ export const CloudWatch = Html.component({
       h.div
         .class("line")
         .children(Icon(h, "Cloud", 20), h.h2("CloudWatch Logs")),
-      connection(h, m),
-      investigation(h, m),
+      m.identity ? investigation(h, m) : connection(h, m),
       m.request &&
         h.div
           .key("request-" + m.attempt)
@@ -463,14 +578,16 @@ export const CloudWatch = Html.component({
           .children(
             AwsAction.guards.Login(m.request)
               ? "Complete sign-in in your browser…"
-              : AwsAction.guards.Query(m.request)
+              : AwsAction.guards.Query(m.request) ||
+                  AwsAction.guards.Inspect(m.request)
                 ? "Running query…"
                 : "Contacting AWS…",
             (AwsAction.guards.Query(m.request) ||
+              AwsAction.guards.Inspect(m.request) ||
               AwsAction.guards.Login(m.request)) &&
               Button(h, { label: "Cancel", onClick: Event.Cancel() }),
           ),
       m.error && h.div.class("error").attr("role", "alert").children(m.error),
-      results(h, m),
+      m.snapshot ? incidentView(h, m, m.snapshot) : results(h, m),
     ),
 });

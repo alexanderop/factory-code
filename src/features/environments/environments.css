@@ -7,18 +7,21 @@
 }
 .target-row {
   font-size: 12px;
-  padding-bottom: 12px;
+  padding: 0 4px 8px;
   flex-wrap: wrap;
   color: var(--dim);
 }
 .target-button {
-  border: 1px solid var(--edge);
+  border: 1px solid transparent;
   border-radius: 8px;
-  background: var(--field);
+  background: transparent;
   font-size: 12px;
   color: var(--subtle);
   padding: 6px 9px;
   max-width: 48%;
+}
+.target-button:hover {
+  background: var(--hover);
 }
 .target-button.away {
   background: var(--blue-bg);

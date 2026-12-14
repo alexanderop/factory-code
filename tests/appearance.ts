@@ -75,6 +75,43 @@ try {
   await page.goto(url);
   await button("Approve & continue").waitFor();
   await appearance("dark", "graphite");
+
+  const tools = page.getByRole("region", { name: "Workspace tools" });
+  await tools.getByRole("button", { name: "Changes (2)" }).waitFor();
+  await tools.getByRole("button", { name: "Open Factory Studio" }).waitFor();
+  await click("Toggle factory panel");
+  await tools.waitFor({ state: "hidden" });
+  await button("Browse files").waitFor();
+  await click("Toggle factory panel");
+
+  const files = page.getByText("2 changed files", { exact: true });
+  const testFile = page.getByText("src/todos.test.mjs", { exact: true });
+  await files.click();
+  await testFile.waitFor({ state: "hidden" });
+  await files.click();
+  await testFile.waitFor();
+
+  await page.setViewportSize({ width: 390, height: 810 });
+  await button("Workspace tools").waitFor();
+  await page.waitForFunction(() => {
+    const approval = document.querySelector('[aria-label="Approval required"]');
+    const feed = approval?.closest(".feed");
+
+    return (
+      approval &&
+      feed &&
+      approval.getBoundingClientRect().bottom <=
+        feed.getBoundingClientRect().bottom
+    );
+  });
+  await click("Workspace tools");
+  await click("Workers");
+  await page.getByRole("dialog", { name: "Workers" }).waitFor();
+  await escape();
+  await button("Workers").waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1360, height: 875 });
+  await page.reload();
+  await tools.waitFor();
   await page.keyboard.press("Control+k");
   await page
     .getByRole("textbox", { name: "Search commands and threads" })
@@ -180,6 +217,11 @@ try {
   await page.setViewportSize({ width: 1360, height: 875 });
   await click("Approve & continue");
   await page.getByText("Run completed", { exact: true }).waitFor();
+  const log = page.getByText(/ignores a repeated submission/).first();
+  await log.waitFor({ state: "hidden" });
+  await page.getByText("Test output", { exact: true }).click();
+  await log.waitFor();
+
   const worktrees = join(home, "worktrees");
   const cwd = join(worktrees, readdirSync(worktrees)[0]);
 

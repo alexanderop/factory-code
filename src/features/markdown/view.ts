@@ -12,6 +12,7 @@ import { decorate, jump } from "./mount.ts";
 
 interface Options {
   readonly scope: string;
+  readonly actionsInHeader?: boolean;
   readonly root?: string | undefined;
   readonly path?: string;
 }
@@ -307,6 +308,39 @@ export function markdown(
   return h.div.class("markdown").children(parsed.map(show));
 }
 
+function mode(m: Model, text: string, scope: string, query: string) {
+  const search = !!query && text.toLowerCase().includes(query);
+
+  return { search, raw: search || m.markdownRaw === scope };
+}
+
+export function messageActions(
+  h: H,
+  m: Model,
+  text: string,
+  scope: string,
+  query = "",
+) {
+  const { search, raw } = mode(m, text, scope, query);
+  const copied = m.copiedText === scope;
+
+  return h.div.class("md-tools").children(
+    !search &&
+      Button(h, {
+        label: raw ? "Show preview" : "Show source",
+        icon: raw ? "Eye" : "CodeXml",
+        variant: "icon",
+        onClick: Msg.MarkdownRaw({ scope: raw ? "" : scope }),
+      }),
+    Button(h, {
+      label: copied ? "Copied" : "Copy Markdown",
+      icon: copied ? "Check" : "Copy",
+      variant: "icon",
+      onClick: Msg.CopyText({ key: scope, text }),
+    }),
+  );
+}
+
 export function rendered(
   h: H,
   m: Model,
@@ -315,21 +349,14 @@ export function rendered(
   query = "",
 ) {
   const { scope } = options;
-  const search = !!query && text.toLowerCase().includes(query);
-  const raw = search || m.markdownRaw === scope;
+  const { raw } = mode(m, text, scope, query);
 
-  return h.div.class("md-message").children(
-    raw
-      ? h.pre.class("report-text").children(highlight(h, text, query))
-      : markdown(h, m, text, options),
-    h.div.class("md-tools").children(
-      !search &&
-        Button(h, {
-          label: raw ? "Show preview" : "Show source",
-          variant: "plain",
-          onClick: Msg.MarkdownRaw({ scope: raw ? "" : scope }),
-        }),
-      copy(h, m, scope, text, "Copy Markdown"),
-    ),
-  );
+  return h.div
+    .class("md-message")
+    .children(
+      raw
+        ? h.pre.class("report-text").children(highlight(h, text, query))
+        : markdown(h, m, text, options),
+      !options.actionsInHeader && messageActions(h, m, text, scope, query),
+    );
 }

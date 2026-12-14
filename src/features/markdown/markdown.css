@@ -121,6 +121,7 @@
   flex-wrap: wrap;
 }
 .md-tools {
+  gap: 2px;
   margin-top: 5px;
 }
 .md-bar {
@@ -131,14 +132,12 @@
   margin-right: auto;
   font-family: var(--mono);
 }
-.md-tools .plain,
 .md-bar .plain {
   min-height: 26px;
   font: inherit;
   color: inherit;
   padding: 1px 3px;
 }
-.md-tools .plain:hover,
 .md-bar .plain:hover {
   color: var(--text);
 }

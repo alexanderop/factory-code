@@ -331,6 +331,9 @@ try {
   await expectWidth(340);
   await handle.dblclick();
   await expectWidth(225);
+  await rail
+    .getByRole("button", { name: "New thread", exact: true })
+    .click({ trial: true });
   await page.setViewportSize({ width: 1350, height: 950 });
   await expectWidth(270);
   assert.deepEqual(errors, []);

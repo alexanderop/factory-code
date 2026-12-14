@@ -84,7 +84,7 @@ export const defaults: Appearance = {
   custom: [],
   font: "System",
   mono: "System mono",
-  chat: 14,
+  chat: 15,
   code: 13,
   terminal: 13,
   motion: 0,

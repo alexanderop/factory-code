@@ -47,6 +47,17 @@ export const DiffStats = <M>(h: Html.H<M>, added: number, removed: number) => [
   h.span.class("tw:text-error").children("−" + removed),
 ];
 
+export function fileTotals<M>(
+  h: Html.H<M>,
+  files: readonly { readonly added: number; readonly removed: number }[],
+) {
+  return DiffStats(
+    h,
+    files.reduce((total, file) => total + file.added, 0),
+    files.reduce((total, file) => total + file.removed, 0),
+  );
+}
+
 export const Patch = Html.component({
   name: "Patch",
   props: Schema.Struct({

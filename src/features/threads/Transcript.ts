@@ -2,7 +2,7 @@ import { compacted } from "../context/sessions.ts";
 import { editableTurn } from "../../../shared/rewind.ts";
 import { previewFor, liveReply, incomplete } from "../activity/replies.ts";
 import { effortLabel } from "../../../shared/models.ts";
-import { rendered } from "../markdown/view.ts";
+import { messageActions, rendered } from "../markdown/view.ts";
 import { turnTotals } from "../usage/state.ts";
 import { usageButton } from "../usage/view.ts";
 import { timeline } from "../activity/state.ts";
@@ -30,7 +30,7 @@ import { shelf } from "../attachments/view.ts";
 import { pullLink } from "../git/publish.ts";
 import { Approval } from "../../components/Approval.ts";
 import { Button, Icon } from "../../components/controls.ts";
-import { DiffStats } from "../../components/Patch.ts";
+import { DiffStats, fileTotals } from "../../components/Patch.ts";
 import { Msg, set, send, type Model } from "../../app/model.ts";
 import type { diffFiles } from "./diff.ts";
 import { Action, type Run, label } from "../../../shared/contracts.ts";
@@ -53,6 +53,42 @@ const clock = (time: number) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+
+function changedFiles(h: H, files: ReturnType<typeof diffFiles>) {
+  const title =
+    files.length + (files.length === 1 ? " changed file" : " changed files");
+
+  return h.div.class("patch-link").children(
+    h.details.attr("open", "").children(
+      h.summary
+        .class("line")
+        .attr("aria-label", title)
+        .children(
+          h.strong(title),
+          fileTotals(h, files),
+          Icon(h, "ChevronRight", 14),
+        ),
+      h.div.class("patch-files scroll").children(
+        files.map((file) =>
+          h.div
+            .class("file-line")
+            .attr("title", file.file)
+            .children(
+              Icon(h, "FileCode2", 14),
+              h.span.class("tw:mr-auto tw:truncate").children(file.file),
+              DiffStats(h, file.added, file.removed),
+            ),
+        ),
+      ),
+    ),
+    Button(h, {
+      label: "Open diff",
+      icon: "FileDiff",
+      variant: "plain",
+      onClick: set("section", "Changes"),
+    }),
+  );
+}
 
 export function Transcript(
   h: H,
@@ -217,6 +253,16 @@ export function Transcript(
 
     if (e.kind === "result" || e.kind === "running") {
       if (e.kind === "result") reply++;
+      const scope = r.id + "-" + i;
+
+      // The offline verifier appends the raw test runner log after its verdict.
+      const logStart =
+        r.provider === "example" &&
+        e.stage === "verify" &&
+        !activity.query &&
+        m.markdownRaw !== scope
+          ? e.text.indexOf("\n\n")
+          : -1;
 
       return h.article
         .key(String(i))
@@ -235,13 +281,15 @@ export function Transcript(
                   .children(effortLabel(e.agent.effort) + " reasoning"),
               h.time(clock(e.time)),
               e.kind === "result" &&
+                messageActions(h, m, e.text, scope, activity.query),
+              e.kind === "result" &&
                 !r.cloud &&
                 (!r.remote || r.remote.interactive) &&
                 r.provider !== "example" &&
                 Button(h, {
                   label:
                     m.selection?.index === i ? "Cite selection" : "Cite reply",
-                  variant: "plain",
+                  variant: "icon",
                   icon: "Quote",
                   className: "cite-reply",
                   onClick: Msg.Cite({ index: i }),
@@ -262,7 +310,7 @@ export function Transcript(
                 Button(h, {
                   label: "Fork",
                   accessibleLabel: "Fork from reply " + reply,
-                  variant: "plain",
+                  variant: "icon",
                   icon: "GitBranch",
                   className: "cite-reply",
                   disabled: m.busy || !m.online,
@@ -280,14 +328,24 @@ export function Transcript(
                   rendered(
                     h,
                     m,
-                    e.text,
+                    logStart > 0 ? e.text.slice(0, logStart) : e.text,
                     {
-                      scope: r.id + "-" + i,
+                      scope,
+                      actionsInHeader: true,
                       root:
                         r.cloud || r.remote || r.missing ? undefined : r.cwd,
                     },
                     activity.query,
                   ),
+                  logStart > 0 &&
+                    h.details
+                      .class("activity-group")
+                      .children(
+                        h.summary(Icon(h, "Terminal", 14), "Test output"),
+                        h.pre
+                          .class("report-text scroll")
+                          .children(e.text.slice(logStart + 2)),
+                      ),
                 ),
             e.handoff && handoffReceipt(h, e.handoff),
             e.session && sessionReceipt(h, e.session),
@@ -295,45 +353,7 @@ export function Transcript(
               h.div
                 .class("fork-boundary line")
                 .children(Icon(h, "GitBranch", 14), "Fork starts here"),
-            i === lastResult &&
-              files.length > 0 &&
-              h.button
-                .class("patch-link")
-                .attr("aria-label", "Open diff")
-                .on("click", set("section", "Changes"))
-                .children(
-                  h.span.class("apart").children(
-                    h.span.class("line").children(
-                      h.strong(
-                        files.length +
-                          (files.length === 1
-                            ? " changed file"
-                            : " changed files"),
-                      ),
-                      DiffStats(
-                        h,
-                        files.reduce((n, f) => n + f.added, 0),
-                        files.reduce((n, f) => n + f.removed, 0),
-                      ),
-                    ),
-                    h.span
-                      .class("line")
-                      .children(Icon(h, "FileDiff", 14), "Open diff"),
-                  ),
-                  files
-                    .slice(0, 3)
-                    .map((file) =>
-                      h.span
-                        .class("file-line")
-                        .children(
-                          Icon(h, "FileCode2", 14),
-                          h.span
-                            .class("tw:mr-auto tw:truncate")
-                            .children(file.file),
-                          DiffStats(h, file.added, file.removed),
-                        ),
-                    ),
-                ),
+            i === lastResult && files.length > 0 && changedFiles(h, files),
           ),
         );
     }

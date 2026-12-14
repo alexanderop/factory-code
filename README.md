@@ -17,9 +17,15 @@ Use Node 24.12+ (tested with Node 26), Git and pnpm. Run `pnpm install --frozen-
 ## Try it without a model
 
 1. On first launch the app creates a small Git repository from [the example](example/factory/factory.yaml). Its built-in deterministic worker reproduces a duplicate insertion and edits a separate worktree. No external model is involved.
-2. Open **Changes** to see the patch. Select **Fix** on the graph to read the prompt, output and timing. **Blueprint** and **View YAML** show the definition for this run.
-3. Return to **Activity** and approve the gate to run the three Node tests. Rejecting the gate stops the run and preserves its files. Use **New thread → Run the offline example** to start over.
+2. Expand or collapse the changed-file count in the thread. Choose **Open diff** to see the patch. Select **Fix** in the factory panel to read the prompt, output and timing. **Blueprint** and **View YAML** show the definition for this run.
+3. Return to **Activity** and approve the gate to run the three Node tests. Expand **Test output** under the verdict to read the log. Rejecting the gate stops the run and preserves its files. Use **New thread → Run the offline example** to start over.
 4. Restart while waiting for approval to test recovery. **Approvals** filters the sidebar by pending gates. **Inbox** also shows unread results and interruptions. **Run history** includes archived threads. Use Cmd/Ctrl K to search commands and thread titles or Cmd/Ctrl F to search messages.
+
+## Navigate the workspace
+
+The right panel groups files, project actions, the current branch, pull requests and changes. Factory runs also show their stages, approval state and a link to Factory Studio. Use the panel button at the top right to make more room for the conversation. On a phone, tap the folder icon in the header to open **Workspace tools**.
+
+Hover over a reply or tab into its header to reveal actions such as **Show source** and **Copy Markdown**. On touchscreens these controls stay visible. To adjust the provider, model or reasoning on a phone, tap the model name beside the send button.
 
 ## Keyboard shortcuts
 
@@ -45,7 +51,7 @@ Use **Settings → Keyboard shortcuts** or Cmd/Ctrl + / to change a binding or r
 | Undo a recent sidebar change outside text editors | Cmd/Ctrl + Z |
 | Snooze or wake the current thread | Cmd/Ctrl + Alt + S |
 | Previous or next visible draft or thread | Cmd/Ctrl + Shift + [ or ] |
-| Toggle sidebar or factory panel | Cmd/Ctrl + B or Cmd/Ctrl + Alt + B |
+| Toggle sidebar or workspace panel | Cmd/Ctrl + B or Cmd/Ctrl + Alt + B |
 | Browse workspace files | Cmd/Ctrl + Alt + P |
 | Save the focused file | Cmd/Ctrl + S |
 | Choose models | Cmd/Ctrl + Shift + M |

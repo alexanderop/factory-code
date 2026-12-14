@@ -26,15 +26,15 @@ export const Approval = Html.component({
     return h.section
       .attr("aria-label", "Approval required")
       .class(
-        "approval tw:rounded-[15px] tw:border tw:border-solid tw:border-edge tw:bg-surface tw:px-[18px] tw:py-[15px]",
+        "approval tw:rounded-[15px] tw:border tw:border-solid tw:border-rule tw:bg-surface tw:px-[16px] tw:py-[13px]",
       )
       .children(
         h.div
           .class(
-            "tw:flex tw:items-center tw:gap-[7px] tw:text-[10.5px] tw:font-semibold tw:tracking-[0.95px] tw:text-attention tw:uppercase",
+            "tw:flex tw:items-center tw:gap-[7px] tw:text-[10.5px] tw:font-semibold tw:tracking-[0.95px] tw:text-muted tw:uppercase",
           )
-          .children(Icon(h, "Pause", 15), "Approval required"),
-        h.h3.class("tw:mt-[9px] tw:mb-[2px] tw:text-[15px]").children(question),
+          .children(Icon(h, "ShieldCheck", 14), "Approval required"),
+        h.h3.class("tw:mt-[6px] tw:mb-[2px] tw:text-[15px]").children(question),
         description &&
           h.p.class("tw:text-[13px] tw:text-muted").children(description),
         Actions(h).children(

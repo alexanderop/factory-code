@@ -172,8 +172,12 @@ export function availableCommands(m: Model) {
 
     if (id === "changes") return !!r && !r.folder;
 
-    if (id === "blueprint" || id === "panel")
-      return !!(r?.factory ?? p?.factory)?.path;
+    if (id === "panel")
+      return r
+        ? !r.cloud && (!r.remote || !!r.factory.path)
+        : m.runner === "local";
+
+    if (id === "blueprint") return !!(r?.factory ?? p?.factory)?.path;
 
     if (id === "preview" && r?.remote) return r.entries.some((e) => !!e.card);
 

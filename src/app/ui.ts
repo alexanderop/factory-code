@@ -52,15 +52,25 @@ export const follow = Mount.make(
         bottom = node.scrollHeight - node.clientHeight - node.scrollTop < 52;
       };
 
+      const pin = () => {
+        if (bottom) node.scrollTop = node.scrollHeight;
+      };
+
       yield* Effect.acquireRelease(
-        Effect.sync(() => node.addEventListener("scroll", watch)),
-        () => Effect.sync(() => node.removeEventListener("scroll", watch)),
-      );
-      yield* Stream.runForEach(changes, () =>
         Effect.sync(() => {
-          if (bottom) node.scrollTop = node.scrollHeight;
+          const observer = new ResizeObserver(pin);
+          observer.observe(node);
+          node.addEventListener("scroll", watch);
+
+          return observer;
         }),
+        (observer) =>
+          Effect.sync(() => {
+            observer.disconnect();
+            node.removeEventListener("scroll", watch);
+          }),
       );
+      yield* Stream.runForEach(changes, () => Effect.sync(pin));
 
       return Component.noop;
     }),

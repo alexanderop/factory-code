@@ -1,4 +1,4 @@
-import { projectButton, projectRows } from "../features/actions/view.ts";
+import { workspaceTools } from "./workspaceTools.ts";
 import { transferPanel } from "../features/environments/view.ts";
 import { canAsk, children } from "../../shared/sideChats.ts";
 import { sidePanel } from "../features/sideChats/view.ts";
@@ -6,7 +6,7 @@ import { visiblePanel } from "../features/sideChats/update.ts";
 import { scratchId } from "../../shared/contracts.ts";
 import { banners } from "../features/notifications/view.ts";
 import { undoNotice } from "../features/threads/groupView.ts";
-import { pullPanel, openPulls } from "../features/pulls/view.ts";
+import { pullPanel } from "../features/pulls/view.ts";
 import { browserPanel } from "../features/browser/view.ts";
 import { besideFiles } from "../features/viewer/state.ts";
 import { fileBrowser } from "../features/files/view.ts";
@@ -55,7 +55,8 @@ export function view(h: H, m: Model) {
     (m.section === "Studio" || m.section === "Global Studio") &&
     !!target.factory;
 
-  const remote = !!r?.cloud || (!r && (m.runner !== "local" || usesDirect(m)));
+  const local = r ? !r.remote && !r.cloud : m.runner === "local";
+  const canShowPanel = local || (!!r?.remote && !!f?.path);
 
   const browser =
     r && !r.cloud && (!r.remote || r.paired?.workspace) && m.preview.open;
@@ -68,20 +69,25 @@ export function view(h: H, m: Model) {
   const dock =
     shell && m.shellRight && !m.compact && !aside && !browser && !m.shellLarge;
 
-  const show =
+  const panelAvailable =
+    canShowPanel &&
     !dock &&
     !aside &&
-    !browser &&
-    m.section !== "Pull requests" &&
-    m.section !== "Files" &&
-    !remote &&
-    m.panel &&
-    !!f?.path &&
+    !editing &&
     !full &&
-    !editing;
+    m.section !== "Pull requests" &&
+    m.section !== "Files";
+
+  const show = panelAvailable && !browser && m.panel;
 
   const files = r ? diffFiles(r) : [];
-  const count = files.length;
+
+  const tools = workspaceTools(
+    h,
+    m,
+    files,
+    show ? "panel" : m.narrow ? "menu" : "header",
+  );
 
   const width = sidebarWidth(m);
 
@@ -161,71 +167,7 @@ export function view(h: H, m: Model) {
                     icon: "Settings2",
                     variant: "plain",
                   }),
-                !editing &&
-                  r &&
-                  !r.missing &&
-                  (!r.remote || r.paired?.workspace) &&
-                  !r.cloud &&
-                  Button(h, {
-                    label: "Browse files",
-                    icon: "Files",
-                    variant: "icon",
-                    onClick: Msg.Shortcut({ command: "files" }),
-                    selected: m.section === "Files",
-                  }),
-                !editing &&
-                  r &&
-                  !r.cloud &&
-                  !r.missing &&
-                  !r.folder &&
-                  Button(h, {
-                    label: "Changes" + (count ? " (" + count + ")" : ""),
-                    onClick: set("section", "Changes"),
-                    icon: "FileDiff",
-                    selected: m.section === "Changes",
-                    variant: "icon",
-                  }),
-                !editing &&
-                  !p.folder &&
-                  !r?.missing &&
-                  !r?.remote &&
-                  !r?.cloud &&
-                  Button(h, {
-                    label: "Pull requests",
-                    icon: "GitPullRequest",
-                    variant: "icon",
-                    onClick: openPulls(),
-                    selected: m.section === "Pull requests",
-                    disabled: m.pulls.loading,
-                  }),
-                !editing &&
-                  f?.path &&
-                  Button(h, {
-                    label: "Blueprint",
-                    onClick: set("section", "Blueprint"),
-                    icon: "Workflow",
-                    selected: full,
-                    variant: "icon",
-                  }),
-                (editing || f?.path) &&
-                  Button(h, {
-                    label: "Workers",
-                    onClick: set("modal", "Workers"),
-                    icon: "Users",
-                    variant: "icon",
-                  }),
-                !editing &&
-                  !p.folder &&
-                  Button(h, {
-                    label: p.inherited
-                      ? "Edit global factory"
-                      : p.factory
-                        ? "Edit factory"
-                        : "Open project factory editor",
-                    onClick: Msg.Edit(),
-                    icon: "Pencil",
-                    variant: "icon",
-                  }),
+                !show && tools,
                 r &&
                   canAsk(r) &&
                   !r.design &&
@@ -254,12 +196,6 @@ export function view(h: H, m: Model) {
                       : Msg.NewSide({ quote: "" }),
                     disabled: m.busy || !m.online,
                   }),
-                !editing &&
-                  p.id !== scratchId &&
-                  (!r?.remote || r.paired?.actions) &&
-                  !r?.cloud &&
-                  !r?.sideChat &&
-                  projectButton(h, m, p.id),
                 r &&
                   !r.cloud &&
                   (!r.remote || r.paired?.workspace) &&
@@ -278,26 +214,6 @@ export function view(h: H, m: Model) {
                     selected: m.shell,
                     variant: "icon",
                   }),
-                !r?.remote &&
-                  !r?.cloud &&
-                  m.desktop &&
-                  (!!r || p.id !== scratchId) &&
-                  m.mac &&
-                  Button(h, {
-                    label: "Open Terminal",
-                    onClick: Msg.Native({ id: r?.id ?? p.id, terminal: true }),
-                    icon: "ArrowUpRight",
-                    variant: "icon",
-                  }),
-                r &&
-                  !r.remote &&
-                  !editing &&
-                  Button(h, {
-                    label: "Add HTML",
-                    onClick: set("modal", "Add HTML"),
-                    icon: "CodeXml",
-                    variant: "icon",
-                  }),
                 r &&
                   Button(h, {
                     label: "Thread options",
@@ -305,15 +221,15 @@ export function view(h: H, m: Model) {
                     icon: "MoreHorizontal",
                     variant: "icon",
                   }),
-                !editing &&
-                  f?.path &&
+                panelAvailable &&
                   Button(h, {
-                    label: "Toggle factory panel",
+                    label: f?.path
+                      ? "Toggle factory panel"
+                      : "Toggle workspace panel",
                     onClick: Msg.Toggle({ key: "panel" }),
                     icon: "PanelRight",
                     selected: show,
                     variant: "icon",
-                    disabled: !!full || editing || remote,
                   }),
               ),
           ),
@@ -386,37 +302,17 @@ export function view(h: H, m: Model) {
             aside && r && sidePanel(h, m, r, aside),
             browser && browserPanel(h, m),
             show &&
-              h.div.class("right-panel scroll").children(
-                h.div.class("side-card").children(
-                  h.button
-                    .class("rail-row")
-                    .on("click", set("modal", "Workspace"))
+              h.section
+                .class("right-panel scroll")
+                .attr("aria-label", "Workspace tools")
+                .children(
+                  h.div
+                    .class("side-card")
                     .children(
-                      Icon(h, "Monitor", 16),
-                      "Local workspace",
-                      Icon(h, "Folder", 15),
+                      tools,
+                      f?.path && !usesDirect(m) && pipeline(h, m, f, r),
                     ),
-                  h.button
-                    .class("rail-row")
-                    .on("click", set("modal", "Workspace"))
-                    .children(
-                      Icon(h, "GitBranch", 15),
-                      h.span.class("truncate").children(r?.branch ?? p.branch),
-                      Icon(h, "ChevronDown", 14),
-                    ),
-                  r &&
-                    h.button
-                      .class("rail-row")
-                      .on("click", set("section", "Changes"))
-                      .children(
-                        Icon(h, "FileDiff", 15),
-                        h.span("Changed files"),
-                        h.span(String(count)),
-                      ),
-                  projectRows(h, m),
                 ),
-                pipeline(h, m, f, r),
-              ),
           ),
         ),
       !m.modal && banners(h, m),

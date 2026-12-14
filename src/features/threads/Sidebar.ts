@@ -14,6 +14,7 @@ export function Sidebar(h: H, m: Model, width: number) {
   const p = projectOf(m);
   const lists = groups(m);
   const drafts = visibleDrafts(m);
+  const paletteKey = formatKey(m.mac, m.keys.palette);
 
   const snoozed = m.data.runs.filter(
     (r) =>
@@ -49,7 +50,6 @@ export function Sidebar(h: H, m: Model, width: number) {
           icon: "PanelLeft",
           variant: "icon",
         }),
-        h.img.attrs({ src: "/mark.svg", alt: "" }),
         h.span(h.strong("Factory"), " Code"),
       ),
       h.div.class("tools").children(
@@ -62,9 +62,12 @@ export function Sidebar(h: H, m: Model, width: number) {
         }),
         h.button
           .class("key-hint")
-          .attrs({ "aria-label": "Command palette", title: "Command palette" })
+          .attrs({
+            "aria-label": "Command palette",
+            title: "Command palette · " + paletteKey,
+          })
           .on("click", Msg.Shortcut({ command: "palette" }))
-          .children(h.kbd(formatKey(m.mac, m.keys.palette))),
+          .children(h.kbd(paletteKey)),
         Button(h, {
           label: "Filter threads",
           onClick: set("modal", "Filter threads"),
@@ -145,7 +148,14 @@ export function Sidebar(h: H, m: Model, width: number) {
                 : undefined,
             )
             .children(
-              headingView(h, m, group),
+              (lists.length !== 1 ||
+                drafts.length > 0 ||
+                filtered ||
+                m.arranging ||
+                group.section !== "Active" ||
+                !!group.group ||
+                !!group.project) &&
+                headingView(h, m, group),
               ThreadList(h, m, group.visible, "sidebar", group),
               group.more > 0 &&
                 Button(h, {

@@ -135,6 +135,10 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
 
   const workflow = r?.factory ?? p.factory;
 
+  const promptHint = localContext
+    ? "Ask anything. @ files, $ skills, / commands"
+    : "Describe a task…";
+
   const hint = r?.missing
     ? "Restore or choose a workspace to continue"
     : queueing
@@ -146,24 +150,86 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
           ? "Describe a task for the workflow…"
           : "Describe a new GitHub issue or enter #123…"
         : note
-          ? "Add a note to your decision…"
+          ? "Add an optional note to your decision…"
           : running
             ? "Agent is working…"
             : r
               ? r.status === "ready" && !r.origin
                 ? "Describe a task for this worktree…"
-                : "Send a follow-up…"
+                : localContext
+                  ? promptHint
+                  : "Send a follow-up…"
               : p.folder
                 ? "Describe a task for this folder…"
                 : !cloud && !(p.inherited ? p.localFactory : p.factory)
                   ? "Describe a task or try “Set up a local factory that runs tests before review”"
-                  : "Describe a task…";
+                  : promptHint;
 
   const lockedInput = (running && !queueing) || blocked || (cloud && m.busy);
 
   const quotes = Array.from(
     m.draft.matchAll(/^> \[Reply (\d+)\]\(#reply-([\w-]+)-(\d+)\)$/gm),
   );
+
+  const modelControls = [
+    !m.comparisons.length &&
+      !github &&
+      Icon(h, provider === "example" ? "Box" : "Terminal", 15),
+    github || !!m.comparisons.length
+      ? false
+      : fixed
+        ? h.span(providerName(provider))
+        : Select(h, {
+            key: "provider",
+            props: {
+              label: "Provider",
+              disabled: m.busy,
+              value: m.provider,
+              options: ((r ? !r.factory.path : usesDirect(m))
+                ? [
+                    "codex",
+                    "claude-code",
+                    ...["acp", "opencode", "gemini"].filter((id) =>
+                      (remoteEnv
+                        ? remoteEnv.capabilities[p.id]?.agents
+                        : m.data.providers
+                      )?.includes(id),
+                    ),
+                  ]
+                : ["factory", "codex", "claude-code"]
+              ).map((value) => ({
+                value,
+                label: providerName(value),
+                disabled:
+                  !!remoteEnv &&
+                  value !== "factory" &&
+                  !remoteEnv.capabilities[p.id]?.agents.includes(value),
+              })),
+            },
+            onEmit: {
+              Changed: ({ value }) =>
+                Msg.Provider({
+                  provider: Schema.decodeUnknownSync(Provider)(value),
+                }),
+            },
+          }),
+    !m.comparisons.length &&
+      !github &&
+      !fixed &&
+      provider !== "factory" &&
+      TextInput(h, "model", "Default model", m.model),
+    !fixed && !cloud && !m.comparisons.length && composerReasoning(h, m),
+    !github &&
+      !fixed &&
+      (m.runner === "local" || !!remoteEnv) &&
+      Button(h, {
+        label: "Choose models",
+        icon: "ChevronDown",
+        variant: m.comparisons.length || m.narrow ? "plain" : "icon",
+        disabled: m.busy,
+        onClick: set("modal", "Choose models"),
+      }),
+  ] as const;
 
   return h.div.class("bottom").children(
     h.div.class("stream").children(
@@ -181,6 +247,7 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
       r && interactive && questionPanel(h, m, r),
       r && interactive && !r.missing && queuePanel(h, m, r),
       r && interactive && goalBanner(h, r),
+      !r && !p.folder && runPicker(h, m),
       h.div
         .key("composer")
         .class("composer")
@@ -204,7 +271,6 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                 onClick: Msg.Toggle({ key: "followUp" }),
               }),
             ),
-          !r && !p.folder && runPicker(h, m),
           !!m.comparisons.length && comparisonDraft(h, m),
           paired &&
             !linked &&
@@ -358,67 +424,20 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                 ),
             h.span.class("tool-spacer"),
             permissionButton(h, m),
-            !m.comparisons.length &&
-              !github &&
-              Icon(h, provider === "example" ? "Box" : "Terminal", 15),
-            github || !!m.comparisons.length
-              ? false
-              : fixed
-                ? h.span(providerName(provider))
-                : Select(h, {
-                    key: "provider",
-                    props: {
-                      label: "Provider",
-                      disabled: m.busy,
-                      value: m.provider,
-                      options: ((r ? !r.factory.path : usesDirect(m))
-                        ? [
-                            "codex",
-                            "claude-code",
-                            ...["acp", "opencode", "gemini"].filter((id) =>
-                              (remoteEnv
-                                ? remoteEnv.capabilities[p.id]?.agents
-                                : m.data.providers
-                              )?.includes(id),
-                            ),
-                          ]
-                        : ["factory", "codex", "claude-code"]
-                      ).map((value) => ({
-                        value,
-                        label: providerName(value),
-                        disabled:
-                          !!remoteEnv &&
-                          value !== "factory" &&
-                          !remoteEnv.capabilities[p.id]?.agents.includes(value),
-                      })),
-                    },
-                    onEmit: {
-                      Changed: ({ value }) =>
-                        Msg.Provider({
-                          provider: Schema.decodeUnknownSync(Provider)(value),
-                        }),
-                    },
-                  }),
-            !m.comparisons.length &&
-              !github &&
-              !fixed &&
-              provider !== "factory" &&
-              TextInput(h, "model", "Default model", m.model),
-            !fixed &&
-              !cloud &&
-              !m.comparisons.length &&
-              composerReasoning(h, m),
-            !github &&
-              !fixed &&
-              (m.runner === "local" || !!remoteEnv) &&
-              Button(h, {
-                label: "Choose models",
-                icon: "ChevronDown",
-                variant: m.comparisons.length ? "plain" : "icon",
-                disabled: m.busy,
-                onClick: set("modal", "Choose models"),
-              }),
-
+            m.narrow && !fixed && !github && !m.comparisons.length
+              ? h.details.class("model-controls").children(
+                  h.summary
+                    .class("line")
+                    .attr("aria-label", "Model controls")
+                    .children(
+                      h.span
+                        .class("truncate")
+                        .children(m.model || providerName(provider)),
+                      Icon(h, "ChevronDown", 14),
+                    ),
+                  h.div.class("line").children(modelControls),
+                )
+              : modelControls,
             live &&
               !usageCommand(m.draft) &&
               sideCommand(r, m.draft) === undefined &&
@@ -448,55 +467,54 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                 className: "stop",
               }),
             !(running && !queueing) &&
-              (note
-                ? h.small.class("note-hint").children("Optional")
-                : Button(h, {
-                    label: goalCommand(m.draft)
-                      ? goalCommand(m.draft)?.kind === "set"
-                        ? "Review goal"
-                        : "Goal command"
-                      : !m.attachments.length && contextCommand(m.draft)
-                        ? "Show conversation context"
-                        : !m.attachments.length && compactCommand(m.draft)
-                          ? "Review compaction"
-                          : interactive &&
-                              clearCommand(m.draft) &&
-                              !m.attachments.length
-                            ? queueing
-                              ? "Queue new session"
-                              : "Start new session"
-                            : usageCommand(m.draft)
-                              ? "Show usage limits"
-                              : sideCommand(r, m.draft) !== undefined
-                                ? "Ask in side chat"
-                                : queueing
-                                  ? steering
-                                    ? "Steer"
-                                    : "Queue follow-up"
-                                  : github
-                                    ? "Review cloud run"
-                                    : env
-                                      ? "Review remote run"
-                                      : "Send request",
-                    onClick: submit,
-                    icon: queueing
-                      ? steering
-                        ? "ArrowUpRight"
-                        : "ListOrdered"
-                      : cloud
-                        ? "ArrowUpRight"
-                        : "ArrowUp",
-                    variant: cloud ? "primary" : "icon",
-                    className: cloud ? "" : "send",
-                    disabled:
-                      !!pending ||
-                      !!other ||
-                      blocked ||
-                      !m.online ||
-                      m.busy ||
-                      uploading(m) ||
-                      (m.attachments.length ? !attachable : !m.draft.trim()),
-                  })),
+              !note &&
+              Button(h, {
+                label: goalCommand(m.draft)
+                  ? goalCommand(m.draft)?.kind === "set"
+                    ? "Review goal"
+                    : "Goal command"
+                  : !m.attachments.length && contextCommand(m.draft)
+                    ? "Show conversation context"
+                    : !m.attachments.length && compactCommand(m.draft)
+                      ? "Review compaction"
+                      : interactive &&
+                          clearCommand(m.draft) &&
+                          !m.attachments.length
+                        ? queueing
+                          ? "Queue new session"
+                          : "Start new session"
+                        : usageCommand(m.draft)
+                          ? "Show usage limits"
+                          : sideCommand(r, m.draft) !== undefined
+                            ? "Ask in side chat"
+                            : queueing
+                              ? steering
+                                ? "Steer"
+                                : "Queue follow-up"
+                              : github
+                                ? "Review cloud run"
+                                : env
+                                  ? "Review remote run"
+                                  : "Send request",
+                onClick: submit,
+                icon: queueing
+                  ? steering
+                    ? "ArrowUpRight"
+                    : "ListOrdered"
+                  : cloud
+                    ? "ArrowUpRight"
+                    : "ArrowUp",
+                variant: cloud ? "primary" : "icon",
+                className: cloud ? "" : "send",
+                disabled:
+                  !!pending ||
+                  !!other ||
+                  blocked ||
+                  !m.online ||
+                  m.busy ||
+                  uploading(m) ||
+                  (m.attachments.length ? !attachable : !m.draft.trim()),
+              }),
           ),
         ),
       h.div.class("under").children(

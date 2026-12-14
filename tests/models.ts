@@ -181,6 +181,17 @@ try {
   assert.equal(await combo("Provider").inputValue(), "claude-code");
   assert.equal(await field("Default model").inputValue(), "review-b");
   assert.equal(await combo("Reasoning effort").inputValue(), "medium");
+  await page.setViewportSize({ width: 390, height: 780 });
+  const controls = page.getByLabel("Model controls", { exact: true });
+  await controls.click();
+  assert.equal(await combo("Provider").inputValue(), "claude-code");
+  assert.equal(await field("Default model").inputValue(), "review-b");
+  await combo("Reasoning effort").selectOption("high");
+  await controls.click();
+  await combo("Provider").waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1360, height: 875 });
+  assert.equal(await combo("Reasoning effort").inputValue(), "high");
+  await combo("Reasoning effort").selectOption("medium");
   await page.keyboard.press("Control+Alt+Period");
   assert.equal(await combo("Reasoning effort").inputValue(), "high");
   await page.keyboard.press("Control+Alt+Comma");

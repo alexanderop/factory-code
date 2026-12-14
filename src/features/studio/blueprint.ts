@@ -119,7 +119,7 @@ export function pipeline(
             icon: "FileCode2",
           })
         : Button(h, {
-            label: "Expand blueprint",
+            label: "Blueprint",
             onClick: set("section", "Blueprint"),
             icon: "ArrowUpRight",
             variant: "icon",
@@ -272,7 +272,7 @@ export function pipeline(
         disabled: !f.path,
       }),
       Button(h, {
-        label: "View worker definitions",
+        label: full ? "View worker definitions" : "Workers",
         onClick: set("modal", "Workers"),
         icon: "Users",
         variant: "icon",

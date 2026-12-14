@@ -35,7 +35,7 @@ const Selection = UiSchema.TaggedEnum({
 });
 
 const meta =
-  "tw:flex tw:min-w-0 tw:items-center tw:gap-[6px] tw:text-[12px] tw:leading-[1.45] tw:text-quiet";
+  "tw:flex tw:min-w-0 tw:items-center tw:gap-[7px] tw:text-[12.5px] tw:leading-[1.45] tw:text-quiet";
 
 const states = {
   ready: { icon: "GitBranch", color: "tw:text-success" },
@@ -93,7 +93,7 @@ export const ThreadItem = Html.component({
 
     return h.button
       .class(
-        "tw:mb-[3px] tw:grid tw:w-full tw:grid-cols-1 tw:gap-[3px] tw:rounded-control tw:px-[10px] tw:py-[9px] tw:text-left tw:font-[450]",
+        "tw:mb-[3px] tw:grid tw:w-full tw:grid-cols-1 tw:gap-[3px] tw:rounded-control tw:px-[10px] tw:py-[10px] tw:text-left tw:font-normal",
         marked && "marked-thread",
         selected
           ? "tw:bg-rule tw:text-fg"
@@ -134,7 +134,7 @@ export const ThreadItem = Html.component({
               .children(Icon(h, state.icon, 13), label),
           ),
         h.span
-          .class("tw:truncate tw:text-[14px] tw:tracking-[-0.12px]")
+          .class("tw:truncate tw:text-[14.5px] tw:tracking-[-0.12px]")
           .children(
             unread &&
               h.span

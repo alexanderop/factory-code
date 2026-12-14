@@ -29,20 +29,6 @@ const icons: Record<Script["icon"], IconName> = {
   debug: "Terminal",
 };
 
-export function projectButton(h: H, m: Model, project: string) {
-  const count = m.runningShells.filter(
-    (s) => s.id === m.thread && s.action?.exit === null,
-  ).length;
-
-  return Button(h, {
-    variant: "icon",
-    label: "Project actions",
-    icon: "Play",
-    className: count ? "scripts-live" : "",
-    onClick: Msg.OpenActions({ project }),
-  });
-}
-
 export function projectRows(h: H, m: Model) {
   const run = selected(m);
 
@@ -52,14 +38,6 @@ export function projectRows(h: H, m: Model) {
   if (!settings?.items.length) return false;
 
   return h.div.class("action-rail").children(
-    h.button
-      .class("rail-row")
-      .on("click", Msg.OpenActions({ project: run.project }))
-      .children(
-        Icon(h, "Terminal", 15),
-        "Project actions",
-        Icon(h, "Settings2", 14),
-      ),
     settings.items.map((script) =>
       h.button
         .class("rail-row")

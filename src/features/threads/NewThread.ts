@@ -42,7 +42,6 @@ export function NewThread(h: H, m: Model) {
               (r) => !r.archived && groupKey(r) === m.draftGroup,
             )?.organization?.group ?? "a removed group"),
         ),
-      h.img.attrs({ src: "/mark.svg", alt: "" }),
       h.h2(
         cloud
           ? "Run on GitHub Actions"
@@ -82,49 +81,11 @@ export function NewThread(h: H, m: Model) {
           icon: "FileCode2",
           variant: "plain",
         }),
-      !env &&
-        !cloud &&
-        h.div.class("choices").children(
-          m.data.providers.includes(agent) &&
-            Button(h, {
-              label: "Open draft terminal",
-              icon: "Terminal",
-              variant: "plain",
-              disabled: m.busy || !m.online,
-              onClick: send(
-                Action.cases.Start.make({
-                  draftShell: true,
-                  project: p.id,
-                  revision: p.revision,
-                  from: "",
-                  direct: true,
-                  prompt: "Terminal draft",
-                  model: m.provider === agent ? m.model : "",
-                  provider: agent,
-                  ...(m.draftPermission
-                    ? { permission: m.draftPermission }
-                    : undefined),
-                  ...draftFields(m),
-                }),
-              ),
-            }),
-          !p.folder &&
-            Button(h, {
-              label: "Worktree options",
-              variant: "plain",
-              onClick: set("modal", "Worktrees"),
-            }),
-          !p.folder &&
-            Button(h, {
-              label: "Automations",
-              variant: "plain",
-              onClick: set("modal", "Automations"),
-            }),
-        ),
       h.div.class("choices").children(
         m.data.projects.map((project) =>
           Button(h, {
             label: project.name,
+            variant: "plain",
             onClick: Msg.New({ id: project.id, group: m.draftGroup }),
             icon: project.folder ? "Folder" : "FolderGit2",
             selected: project.id === p.id,
@@ -133,33 +94,78 @@ export function NewThread(h: H, m: Model) {
         m.data.scratch &&
           Button(h, {
             label: "No project",
+            variant: "plain",
             icon: "Folder",
             selected: p.id === scratchId,
             onClick: Msg.New({ id: scratchId, group: m.draftGroup }),
           }),
         Button(h, {
           label: "Add project",
+          variant: "plain",
           onClick: set("modal", "Add project"),
           icon: "Plus",
         }),
       ),
-      !p.folder &&
-        h.div.class("choices factory-actions").children(
-          Button(h, {
-            label: (p.inherited ? p.localFactory : p.factory)
-              ? "Edit project factory"
-              : "Create project factory",
-            onClick: Msg.EditLocal(),
-            icon: "Workflow",
-            variant: "plain",
-          }),
-          Button(h, {
-            label: "Design with agent",
-            onClick: Msg.Design({ scope: "project" }),
-            icon: "MessageSquare",
-            variant: "plain",
-          }),
-        ),
+      h.div.class("draft-links").children(
+        !env &&
+          !cloud &&
+          h.div.class("draft-actions").children(
+            m.data.providers.includes(agent) &&
+              Button(h, {
+                label: "Open draft terminal",
+                icon: "Terminal",
+                variant: "plain",
+                disabled: m.busy || !m.online,
+                onClick: send(
+                  Action.cases.Start.make({
+                    draftShell: true,
+                    project: p.id,
+                    revision: p.revision,
+                    from: "",
+                    direct: true,
+                    prompt: "Terminal draft",
+                    model: m.provider === agent ? m.model : "",
+                    provider: agent,
+                    ...(m.draftPermission
+                      ? { permission: m.draftPermission }
+                      : undefined),
+                    ...draftFields(m),
+                  }),
+                ),
+              }),
+            !p.folder &&
+              Button(h, {
+                label: "Worktree options",
+                icon: "GitBranch",
+                variant: "plain",
+                onClick: set("modal", "Worktrees"),
+              }),
+            !p.folder &&
+              Button(h, {
+                label: "Automations",
+                icon: "History",
+                variant: "plain",
+                onClick: set("modal", "Automations"),
+              }),
+          ),
+        !p.folder &&
+          h.div.class("draft-actions").children(
+            Button(h, {
+              label: (p.inherited ? p.localFactory : p.factory)
+                ? "Edit project factory"
+                : "Create project factory",
+              onClick: Msg.EditLocal(),
+              icon: "Workflow",
+              variant: "plain",
+            }),
+            Button(h, {
+              label: "Design with agent",
+              onClick: Msg.Design({ scope: "project" }),
+              icon: "MessageSquare",
+              variant: "plain",
+            }),
+          ),
+      ),
       !cloud &&
         !env &&
         p.factoryProblem &&

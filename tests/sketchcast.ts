@@ -389,9 +389,9 @@ try {
   );
   await page.setViewportSize({ width: 1366, height: 850 });
   await card.getByText(/The project runner changed/).waitFor();
-  assert(await submit.isDisabled());
+  assert(await submit.isEnabled());
+  assert.equal(await button("Enable project runner").count(), 0);
   await capture("updated-runner");
-  await click("Enable project runner");
   assert.equal(readdirSync(join(home, "factory-runs")).length, 1);
   await submit.click();
   await card.getByText("Review · Waiting for your input").waitFor();
@@ -457,6 +457,9 @@ try {
   await showPanel();
   await pathPanel.getByText("Bug fix", { exact: true }).waitFor();
   assert(!existsSync(join(repo, "factory-fake.txt")));
+  writeFileSync(script, readFileSync(script, "utf8") + "\n// Updated runner\n");
+  await client.act(Action.cases.Refresh.make({ id: project.id }));
+  await page.reload();
   await message.fill("Refine the change");
   await message.press("Enter");
   await click("Start run");
@@ -468,6 +471,14 @@ try {
   await click("Disable project runner");
   await button("Enable project runner").waitFor();
   await message.fill("Try a cloud run");
+  await client.act(Action.cases.Refresh.make({ id: project.id }));
+  assert.equal(
+    (await client.state()).projects.find((p) => p.id === project.id)
+      ?.trustedRunner,
+    undefined,
+  );
+  await page.reload();
+  await button("Enable project runner").waitFor();
 
   if (process.env.TRACE_SCREEN)
     await page.screenshot({

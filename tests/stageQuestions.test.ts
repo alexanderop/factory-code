@@ -45,6 +45,7 @@ it("recovers a matching local report, persists questions and rejects stale or in
   const factory = {
     ...chatFactory("codex"),
     path: "factory.yaml",
+    runnerScope: "checkout",
     sketchcastRunner: "trusted",
   };
 
@@ -112,17 +113,19 @@ it("recovers a matching local report, persists questions and rejects stale or in
     const recovered = savedClarification(home, run);
 
     if (!recovered) throw Error("Missing questions");
-    store.put({
-      id: run.project,
-      path: home,
-      name: "Demo",
-      example: false,
-      branch: "main",
-      revision: "one",
-      problem: "",
-      factory: run.factory,
-      trustedRunner: "trusted",
-    });
+    store.put(
+      {
+        id: run.project,
+        path: home,
+        name: "Demo",
+        example: false,
+        branch: "main",
+        revision: "one",
+        problem: "",
+        factory: run.factory,
+      },
+      true,
+    );
     store.save(run);
     store.save(waitForAnswers(run, recovered));
     store.close();
@@ -169,10 +172,21 @@ it("recovers a matching local report, persists questions and rejects stale or in
     const reviewed = { ...action, runnerRevision: "updated" };
 
     store.put(updated);
-    await expect(deliver(reviewed)).rejects.toThrow(/enable/);
-    store.put({ ...updated, trustedRunner: "updated" });
-    await expect(deliver(action)).rejects.toThrow(/enable/);
+    await expect(deliver(action)).rejects.toThrow(/blueprint changed/);
     await expect(deliver(reviewed)).rejects.toThrow(/each question/);
+
+    store.put(updated, false);
+    store.put(updated);
+    await expect(deliver(reviewed)).rejects.toThrow(/enable/);
+
+    store.put(updated, true);
+    store.saveAll([], {
+      ...updated,
+      factory: { ...updated.factory, runnerScope: "replacement" },
+    });
+    await expect(deliver(reviewed)).rejects.toThrow(/enable/);
+    store.put(updated);
+    await expect(deliver(reviewed)).rejects.toThrow(/enable/);
     await deliver({ ...action, mode: "dismiss" });
     expect(store.get(run.id).status).toBe("cancelled");
     expect(store.get(run.id).questions).toEqual([]);

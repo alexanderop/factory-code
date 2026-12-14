@@ -29,7 +29,7 @@ export interface Store {
   readonly save: (run: Run) => void;
   readonly rewind: (before: Run, after: Run) => void;
   readonly saveAll: (runs: readonly Run[], project?: Project) => void;
-  readonly put: (project: Project) => void;
+  readonly put: (project: Project, trustRunner?: boolean) => void;
   readonly remove: (id: string) => void;
   readonly deleteSide: (id: string) => void;
   readonly deleteScratch: (id: string) => void;

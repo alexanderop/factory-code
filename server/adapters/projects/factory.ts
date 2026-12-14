@@ -407,13 +407,35 @@ export function readFactory(project: string, draft?: string): Factory | null {
     }),
   )(bp["x-sketchcast"]);
 
+  // Approval belongs to this checkout and adapter. The launch fingerprint
+  // also covers the current files, so an in-flight request stays pinned.
+  const gitDir = lstatSync(join(project, ".git"));
+  const repo = def.repositories[0];
+
+  const runnerScope = createHash("sha256")
+    .update(
+      JSON.stringify([
+        extension.localRunner,
+        resolve(project),
+        path,
+        repo.owner.toLowerCase(),
+        repo.name.toLowerCase(),
+        gitDir.dev,
+        gitDir.ino,
+        gitDir.birthtimeMs,
+      ]),
+    )
+    .digest("hex");
+
   return {
     ...factory,
+    runnerScope,
     playbooks: Object.entries(extensionData.routes).map(([id, book]) => ({
       id,
       description: book.description,
     })),
     sketchcastRunner: createHash("sha256")
+      .update(runnerScope)
       .update(sketchcastRunner)
       .update(JSON.stringify(steps))
       .digest("hex"),

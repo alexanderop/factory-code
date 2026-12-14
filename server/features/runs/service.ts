@@ -33,6 +33,8 @@ import { publish } from "./publication.ts";
 import type { Scope } from "effect";
 import {
   Action,
+  runnerTrusted,
+  localFactoryReady,
   scratchId,
   type Run,
   promptExample,
@@ -97,6 +99,26 @@ export function runService(
 
   const { inspect, createGlobal, writeInstructions, editFactory, effective } =
     files;
+
+  function checkedRunner(run: Run) {
+    const p = store.state().projects.find((item) => item.id === run.project);
+
+    if (!p?.factory || !runnerTrusted(p) || !localFactoryReady(p))
+      throw Error("Enable this project’s local factory runner before sending.");
+
+    // Check before consuming a draft or pending answers. The adapter checks
+    // again immediately before launching the process.
+    const latest = inspect(p.id, p.path, p.example);
+
+    if (latest.factory?.sketchcastRunner !== p.factory.sketchcastRunner) {
+      store.put(latest);
+      throw Error(
+        "The project runner changed. Review the refreshed blueprint and send again.",
+      );
+    }
+
+    return p.factory;
+  }
 
   function act(
     action: Action,
@@ -503,7 +525,6 @@ export function runService(
             "Use Initialize Git to connect a repository in this folder.",
           );
         const latest = inspect(p.id, p.path, p.example);
-        const trust = action.trustRunner ?? p.trustedRunner;
 
         if (
           action.trustRunner &&
@@ -516,9 +537,8 @@ export function runService(
         }
 
         store.put(
-          trust && latest.factory?.sketchcastRunner === trust
-            ? { ...latest, trustedRunner: trust }
-            : latest,
+          latest,
+          action.trustRunner === undefined ? undefined : !!action.trustRunner,
         );
 
         return p.id;
@@ -715,7 +735,11 @@ export function runService(
                 }
               : prev;
 
-          return launch(followUp(ready, action, providers));
+          const current = ready.factory.sketchcastRunner
+            ? { ...ready, factory: checkedRunner(ready) }
+            : ready;
+
+          return launch(followUp(current, action, providers));
         }
 
         if (sessionCommand(prompt) && !action.attachments?.length)
@@ -784,7 +808,8 @@ export function runService(
             hosted ||
             comparison ||
             p.inherited ||
-            old.trustedRunner !== p.factory.sketchcastRunner
+            !runnerTrusted(old) ||
+            old.factory?.sketchcastRunner !== p.factory.sketchcastRunner
           )
             throw Error(
               "Enable this project’s local factory runner before sending.",
@@ -1217,6 +1242,8 @@ export function runService(
       return questions.deliver(action, files.verifyUploads, (run) => {
         if (publishing.has(run.id))
           throw Error("Wait for publication to finish.");
+
+        if (run.factory.sketchcastRunner) checkedRunner(run);
 
         return launch(run);
       });

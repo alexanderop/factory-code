@@ -197,6 +197,7 @@ export const Factory = S.Struct({
   playbooks: S.optionalKey(
     S.Array(S.Struct({ id: S.String, description: S.String })),
   ),
+  runnerScope: S.optionalKey(S.String),
   sketchcastRunner: S.optionalKey(S.String),
   environments: S.optionalKey(EnvironmentPolicy),
   dispatch: S.optionalKey(Dispatch),
@@ -795,8 +796,10 @@ export function hasProjectFactory(p: Project) {
 
 export function runnerTrusted(p: Project) {
   return (
+    !p.inherited &&
     !!p.factory?.sketchcastRunner &&
-    p.trustedRunner === p.factory.sketchcastRunner
+    !!p.factory.runnerScope &&
+    p.trustedRunner === p.factory.runnerScope
   );
 }
 

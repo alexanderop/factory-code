@@ -282,10 +282,7 @@ export function openStore(home: string, providers: readonly string[]) {
         );
       }
 
-      if (project)
-        db.prepare(
-          "INSERT INTO projects VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET path=excluded.path,doc=excluded.doc",
-        ).run(project.id, project.path, JSON.stringify(project));
+      if (project) writeProject(project);
 
       const upsert = db.prepare(
         "INSERT INTO runs VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET project=excluded.project,updated=excluded.updated,doc=excluded.doc",
@@ -344,10 +341,29 @@ export function openStore(home: string, providers: readonly string[]) {
     changed();
   }
 
-  function put(project: Project) {
+  function writeProject(project: Project, trustRunner?: boolean) {
+    // Inspection replaces the project document. Only an explicit user action
+    // can grant trust, and a stale project snapshot cannot undo revocation.
+    const scope = project.factory?.runnerScope;
+
+    const enabled =
+      scope &&
+      (trustRunner ??
+        !!db
+          .prepare(
+            "SELECT 1 FROM projects WHERE id=? AND path=? AND json_extract(doc, '$.trustedRunner')=?",
+          )
+          .get(project.id, project.path, scope));
+
+    const doc = { ...project, trustedRunner: enabled ? scope : undefined };
+
     db.prepare(
       "INSERT INTO projects VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET path=excluded.path,doc=excluded.doc",
-    ).run(project.id, project.path, JSON.stringify(project));
+    ).run(project.id, project.path, JSON.stringify(doc));
+  }
+
+  function put(project: Project, trustRunner?: boolean) {
+    writeProject(project, trustRunner);
     reloadDefaults();
   }
 

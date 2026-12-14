@@ -1,3 +1,4 @@
+import { runnerTrusted } from "../../../shared/contracts.ts";
 import { currentTurn, maxFactorySteps } from "../../../shared/factoryRun.ts";
 import { sessionUsage } from "../../domain/sessionUsage.ts";
 import { beginGoal, pauseGoal, reportGoal } from "./goals.ts";
@@ -477,7 +478,7 @@ export function execution(
       if (
         !sketchcast ||
         !p ||
-        p.trustedRunner !== factory.sketchcastRunner ||
+        !runnerTrusted(p) ||
         p.factory?.sketchcastRunner !== factory.sketchcastRunner ||
         run.remote ||
         run.paired ||

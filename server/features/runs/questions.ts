@@ -2,6 +2,7 @@ import {
   Action,
   SteeringInput,
   localFactoryReady,
+  runnerTrusted,
   type Run,
 } from "../../../shared/contracts.ts";
 import {
@@ -196,12 +197,15 @@ export function questionService(
 
         if (
           !project?.factory?.sketchcastRunner ||
-          project.inherited ||
           !localFactoryReady(project) ||
-          project.trustedRunner !== revision ||
-          project.factory.sketchcastRunner !== revision
+          !runnerTrusted(project)
         )
           throw Error("Review and enable the project runner before answering.");
+
+        if (project.factory.sketchcastRunner !== revision)
+          throw Error(
+            "The blueprint changed. Review the current questions before sending.",
+          );
 
         const { values } = formatAnswers(set, answers);
 

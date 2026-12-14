@@ -75,3 +75,27 @@
   display: flex;
   margin-top: 8px;
 }
+.quick-git {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.quick-git .line {
+  flex-wrap: wrap;
+}
+.quick-files {
+  max-height: min(36vh, 360px);
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+}
+.quick-files .line > code {
+  flex: 1;
+  font-size: 12px;
+}
+.quick-files .line {
+  min-height: 34px;
+}
+.quick-files .rail-row > small {
+  flex-shrink: 0;
+}

@@ -1369,6 +1369,45 @@ export function runService(
 
       if (run.folder) throw Error("Initialize Git before reviewing changes.");
 
+      if (GitRequest.guards.SwitchBranch(action.request)) {
+        const { projects, runs } = store.state();
+        const peers = runs.filter((other) => sameWorkspace(other, run));
+
+        if (peers.some((other) => other.checkoutPull || hasSession(other.id)))
+          throw Error(
+            "Close workspace terminals first. PR checkouts stay on their review branch.",
+          );
+        const project = projects.find((p) => p.path === run.cwd);
+        const git = files.review(run, action.request);
+        const base = git.history[0].sha;
+        store.saveAll(
+          peers.map((peer) =>
+            append(
+              pauseQueue(peer),
+              entry(
+                "",
+                "log",
+                "Switched from " + peer.branch + " to " + git.branch,
+              ),
+              {
+                branch: git.branch,
+                base,
+                diff: "",
+                workspaceVersion: crypto.randomUUID(),
+                nativeSession: null,
+                rewindDraft: null,
+                sidebarVersion: crypto.randomUUID(),
+              },
+            ),
+          ),
+          project
+            ? inspect(project.id, project.path, project.example)
+            : undefined,
+        );
+
+        return { id: run.id, git };
+      }
+
       return { id: run.id, git: files.review(run, action.request) };
     }
 

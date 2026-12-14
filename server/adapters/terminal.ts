@@ -1,9 +1,14 @@
+import { realpathSync } from "node:fs";
 import { readlink } from "node:fs/promises";
 import { basename } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
-import { listeners as listeningServers } from "./listeners.ts";
+import {
+  agentRoots,
+  type ListenerRoot,
+  listeners as listeningServers,
+} from "./listeners.ts";
 import type { ServersRequest } from "../../shared/terminal.ts";
 import type { Script } from "../../shared/projectActions.ts";
 import type { Run } from "../../shared/contracts.ts";
@@ -52,6 +57,8 @@ function openShell(
       : /\bcmd(?:\.exe)?$/i.test(shell)
         ? ["/d", "/c", script.command]
         : ["-c", script.command];
+
+  const physicalRoot = realpathSync(cwd);
 
   const pty = spawn(shell, args, {
     cwd,
@@ -152,6 +159,7 @@ function openShell(
 
   return {
     cwd,
+    physicalRoot,
     touch,
     last: () => last,
     reported: () => reported,
@@ -236,6 +244,13 @@ export function terminals(store: Store) {
         } catch {
           /* OSC 7 is available in integrated shells without lsof. */
         }
+
+        // macOS reports /private/var for worktrees opened through /var.
+        if (
+          cwd === session.physicalRoot ||
+          cwd.startsWith(session.physicalRoot + "/")
+        )
+          cwd = session.cwd + cwd.slice(session.physicalRoot.length);
 
         if (cwd && cwd !== session.directory) {
           session.directory = cwd;
@@ -470,31 +485,58 @@ export function terminals(store: Store) {
     return false;
   }
 
+  function rootsFor(id: string, slot: Slot | null) {
+    const run = store.get(id);
+
+    if (run.remote || run.cloud || run.missing || !run.cwd)
+      throw Error("Choose a local workspace.");
+    const roots = slot ? new Map<number, ListenerRoot>() : agentRoots(run.cwd);
+
+    for (const session of sessions.values()) {
+      if (
+        session.finished() ||
+        session.cwd !== run.cwd ||
+        (slot && (session.id !== id || session.slot !== slot))
+      )
+        continue;
+      roots.set(session.pty.pid, {
+        identity: session.session,
+        source: session.action?.name ?? "Terminal " + session.slot,
+      });
+    }
+
+    if (slot && !roots.size) throw Error("Choose a running terminal.");
+
+    return roots;
+  }
+
   async function servers({ id, slot, stop }: typeof ServersRequest.Type) {
-    const key = id + "/" + slot;
-    const session = sessions.get(key);
+    const items = await listeningServers(rootsFor(id, slot));
 
-    if (!session || session.finished())
-      throw Error("Choose a running terminal.");
-    const items = await listeningServers(session.pty.pid);
+    const current = new Set(
+      Array.from(rootsFor(id, slot).values(), (root) => root.identity),
+    );
 
-    if (sessions.get(key) !== session || session.finished())
-      throw Error("Terminal changed.");
+    const live = items.filter((s) => current.has(s.identity.split("/")[0]));
 
-    if (!stop) return items;
+    if (!stop) return live;
 
-    const found = items.find(
-      (s) => s.pid === stop.pid && s.port === stop.port && s.name === stop.name,
+    const found = live.find(
+      (s) =>
+        s.pid === stop.pid &&
+        s.port === stop.port &&
+        s.name === stop.name &&
+        s.identity === stop.identity &&
+        s.url === stop.url,
     );
 
     if (!found || found.pid <= 1) throw Error("Server changed. Refresh first.");
     process.kill(found.pid, "SIGTERM");
-
     await delay(200);
 
-    if (sessions.get(key) !== session || session.finished()) return [];
+    if (slot && !sessions.has(id + "/" + slot)) return [];
 
-    return listeningServers(session.pty.pid);
+    return listeningServers(rootsFor(id, slot));
   }
 
   return {

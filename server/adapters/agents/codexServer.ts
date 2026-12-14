@@ -1,3 +1,4 @@
+import { trackAgent } from "../listeners.ts";
 import { agentEnvironment } from "../accounts.ts";
 import { MissingSession, type NativeSession } from "./nativeSession.ts";
 import { codexGoal } from "./providerGoals.ts";
@@ -150,6 +151,7 @@ export function codexServer(options: Options) {
       },
     );
 
+    trackAgent(cwd, child);
     const questions = codexQuestions(options.ask, send);
     const approvals = codexApprovals(options.permission, send);
 

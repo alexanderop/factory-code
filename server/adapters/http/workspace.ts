@@ -29,6 +29,8 @@ import { pullRequest } from "../pulls.ts";
 import { PullRequest, type PullReply } from "../../../shared/pulls.ts";
 import { lookupContext } from "../context.ts";
 import { ContextRequest, type ContextResult } from "../../../shared/context.ts";
+import { hostname } from "node:os";
+import { execFileSync } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { resolve, extname } from "node:path";
@@ -65,6 +67,24 @@ const types = new Map(
   }),
 );
 
+function hostName() {
+  if (process.platform === "darwin") {
+    try {
+      return (
+        execFileSync("/usr/sbin/scutil", ["--get", "ComputerName"], {
+          encoding: "utf8",
+          timeout: 1000,
+          stdio: ["ignore", "pipe", "ignore"],
+        }).trim() || hostname()
+      );
+    } catch {
+      /* A computer name is optional on macOS. */
+    }
+  }
+
+  return hostname();
+}
+
 export function listener(
   engine: Pick<
     RunService,
@@ -88,6 +108,7 @@ export function listener(
   tokens: ReadonlyMap<string, string> = new Map(),
 ) {
   const { store } = engine;
+  const machine = hostName();
   const previews = tunnels(engine.runnerPreview);
 
   const disconnectActions = engine.actions.connect({
@@ -212,6 +233,7 @@ export function listener(
               "data: " +
                 JSON.stringify({
                   ...store.state(),
+                  machine,
                   steering: engine.steering.snapshot(),
                   approvals: engine.permissions.snapshot(),
                 }) +

@@ -97,6 +97,37 @@ try {
     process.env.HOME = home;
     process.env.USERPROFILE = home;
   }, home);
+
+  const editors = await page.evaluate(() =>
+    window.factoryCodeDesktop?.editors(),
+  );
+
+  assert(editors);
+
+  if (editors.length) {
+    await page
+      .getByRole("button", { name: "Open in " + editors[0], exact: true })
+      .waitFor();
+    await assert.rejects(
+      page.evaluate(
+        (id) => window.factoryCodeDesktop?.open(id, false, "/bin/sh"),
+        thread,
+      ),
+      /Editor unavailable/,
+    );
+
+    if (editors.length > 1) {
+      await page.getByRole("button", { name: "Choose editor" }).click();
+      const picker = page.getByRole("dialog", { name: "Choose editor" });
+
+      for (const editor of editors)
+        await picker
+          .getByRole("button", { name: "Open in " + editor, exact: true })
+          .waitFor();
+      await page.keyboard.press("Escape");
+    }
+  }
+
   const mod = process.platform === "darwin" ? "Meta" : "Control";
   await page.keyboard.press(mod + "+Alt+a");
   await page.getByRole("dialog", { name: "Appearance" }).waitFor();

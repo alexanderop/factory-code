@@ -552,6 +552,7 @@ export const Run = S.Struct({
 export type Run = typeof Run.Type;
 
 export const State = S.Struct({
+  machine: S.optionalKey(S.String),
   daily: S.optionalKey(Daily),
   approvals: S.optionalKey(S.Array(Approval)),
   scripts: S.optionalKey(Catalog),

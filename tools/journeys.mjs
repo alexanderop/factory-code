@@ -7,6 +7,7 @@ const journeys = [
   "environments",
   "runnerInput",
   "worktree",
+  "workspacePanel",
   "terminals",
   "actions",
   "daily",

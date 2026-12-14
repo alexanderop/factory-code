@@ -92,6 +92,8 @@ export function localLinks(line: string) {
 }
 
 export const ListeningServer = S.Struct({
+  source: S.String,
+  identity: S.String,
   pid: S.Int,
   name: S.String,
   port: S.Int,
@@ -101,6 +103,7 @@ export const ListeningServer = S.Struct({
 export type ListeningServer = typeof ListeningServer.Type;
 
 export const ServersRequest = S.Struct({
-  ...target,
+  id: S.String,
+  slot: S.NullOr(Slot),
   stop: S.NullOr(ListeningServer),
 });

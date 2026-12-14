@@ -65,14 +65,35 @@ function drop(m: Model, slot: Slot) {
 }
 
 export const terminalUpdates = {
-  Servers: Workspace.update("Servers", ($, { id, slot, stop }) =>
-    $.evolve({ serversOpen: true, serverList: null }).run(
-      InspectServers.make({ id, slot, stop }),
-    ),
-  ),
-  Listeners: Workspace.update("Listeners", ($, { id, slot, items, error }) =>
-    $.evolve({ serverList: { id, slot, items, error } }),
-  ),
+  Servers: Workspace.update("Servers", ($, { id, slot, stop }) => {
+    if (id !== $.model.thread || (!slot && $.model.scanning && !stop))
+      return $.model;
+
+    const { workspaceServers, serverList } = $.model;
+
+    const keep = (item: { identity: string; pid: number }) =>
+      item.pid !== stop?.pid || item.identity !== stop.identity;
+
+    return $.evolve({
+      scanning: !slot || $.model.scanning,
+      serversOpen: !!slot || $.model.serversOpen,
+      serverList:
+        slot || !serverList
+          ? null
+          : { ...serverList, items: serverList.items.filter(keep) },
+      workspaceServers:
+        stop && workspaceServers
+          ? { ...workspaceServers, items: workspaceServers.items.filter(keep) }
+          : workspaceServers,
+    }).run(InspectServers.make({ id, slot, stop }));
+  }),
+  Listeners: Workspace.update("Listeners", ($, { id, slot, items, error }) => {
+    if (id !== $.model.thread) return $.model;
+
+    return slot
+      ? $.evolve({ serverList: { id, slot, items, error } })
+      : $.evolve({ scanning: false, workspaceServers: { id, items, error } });
+  }),
   ShellList: Workspace.update("ShellList", ($, { items }) => {
     const m = $.model;
     const terminals = { ...m.terminals };

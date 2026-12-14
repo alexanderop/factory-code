@@ -124,12 +124,48 @@ try {
     `node -e 'require("http").createServer().listen(0,"127.0.0.1",()=>console.log("server-"+123))'`,
     "server-123",
   );
+  await page
+    .getByRole("button", { name: /localhost:\d+ Terminal 1/ })
+    .waitFor({ timeout: 10000 });
   await click("Running servers");
   await page.getByRole("button", { name: /^Stop server on port / }).click();
   await page.getByText("No listening servers").waitFor();
   await click("Refresh servers");
   await page.getByText("No listening servers").waitFor();
   await click("Running servers");
+  await pane(1).locator(".xterm-helper-textarea").focus();
+  await command(
+    1,
+    `node -e 'require("http").createServer((req,res)=>res.end("panel preview")).listen(0,"127.0.0.1",()=>console.log("panel-"+123))'`,
+    "panel-123",
+  );
+  await click("Hide terminal");
+
+  const serverRow = page.getByRole("button", {
+    name: /localhost:\d+ Terminal 1/,
+  });
+
+  await serverRow.waitFor({ timeout: 10000 });
+  const port = (await serverRow.innerText()).match(/localhost:(\d+)/)?.[1];
+  assert(port);
+  await serverRow.click();
+  const address = page.getByRole("textbox", { name: "Browser address" });
+  await address.waitFor();
+  await page.waitForFunction(
+    (port) =>
+      document
+        .querySelector<HTMLInputElement>('[aria-label="Browser address"]')
+        ?.value.includes(":" + port),
+    port,
+  );
+  await click("Hide browser");
+  await page
+    .getByRole("button", { name: new RegExp("^Stop .* on port " + port + "$") })
+    .click();
+  await page.getByText("No running servers", { exact: true }).waitFor();
+  await button("Refresh workspace servers").click();
+  await page.getByText("No running servers", { exact: true }).waitFor();
+  await click("Toggle terminal");
   await pane(1).locator(".xterm-helper-textarea").focus();
 
   const id = await page

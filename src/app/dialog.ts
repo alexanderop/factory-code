@@ -1,3 +1,4 @@
+import { quickGit } from "../features/git/quick.ts";
 import { promptPanel } from "../features/composer/tools.ts";
 import { connectedPanel } from "../features/settings/connected.ts";
 import { dailyPanel } from "../features/settings/daily.ts";
@@ -902,8 +903,30 @@ export function dialog(h: H, m: Model) {
           h.code(f?.path ?? ""),
           h.pre.class("source").children(f?.source ?? ""),
         );
+      case "Choose editor":
+        return h.div(
+          m.editors.map((editor) =>
+            Button(h, {
+              label: "Open in " + editor,
+              icon: "CodeXml",
+              variant: "plain",
+              onClick: Msg.Native({
+                id: r?.id ?? p.id,
+                terminal: false,
+                editor,
+              }),
+            }),
+          ),
+        );
+      case "Switch branch":
+      case "Commit":
+        return r && quickGit(h, m, r);
       case "Workspace":
         return h.div(
+          !r?.remote &&
+            !r?.cloud &&
+            m.data.machine &&
+            Property(h, "Computer", m.data.machine),
           Property(
             h,
             scratch ? (r ? "Scratch folder" : "Scratch folders") : "Project",

@@ -2413,3 +2413,56 @@ button.patch-number:focus-visible {
   min-width: 0;
   color: inherit;
 }
+.workspace-host .workspace-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: 1.25;
+}
+.workspace-host .plain {
+  position: relative;
+}
+.workspace-status {
+  position: absolute;
+  left: 19px;
+  top: calc(50% + 2px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+.workspace-status.connected {
+  background: var(--green);
+}
+.editor-launch .rail-row {
+  flex: 1;
+  min-width: 0;
+}
+.editor-launch .rail-row > .truncate {
+  color: inherit;
+  margin-left: 0;
+}
+.workspace-servers .apart,
+.workspace-servers .server-empty {
+  padding-left: 8px;
+  color: var(--quiet);
+}
+.workspace-servers .rail-row {
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+}
+.workspace-servers .rail-row .server-info {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  margin-left: 0;
+  color: var(--text);
+  text-align: left;
+}
+.workspace-servers .rail-row .ic {
+  margin-top: 2px;
+}
+.workspace-servers .server-info small {
+  color: var(--quiet);
+}

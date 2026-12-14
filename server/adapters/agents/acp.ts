@@ -1,3 +1,4 @@
+import { trackAgent } from "../listeners.ts";
 import { replyLimit } from "../../../shared/streaming.ts";
 import { isAbsolute } from "node:path";
 import { spawn } from "node:child_process";
@@ -85,6 +86,8 @@ export function acpTurn(
       env: agentEnvironment(),
       stdio: "pipe",
     });
+
+    trackAgent(cwd, child);
 
     let ended = false,
       session = "",

@@ -29,5 +29,7 @@ contextBridge.exposeInMainWorld("factoryCodeDesktop", {
     ipcRenderer.invoke("factory-code:external-file", target),
   pick: (folder) => ipcRenderer.invoke("factory-code:pick", folder),
   droppedPath: (file) => webUtils.getPathForFile(file),
-  open: (id, terminal) => ipcRenderer.invoke("factory-code:open", id, terminal),
+  editors: () => ipcRenderer.invoke("factory-code:editors"),
+  open: (id, terminal, editor) =>
+    ipcRenderer.invoke("factory-code:open", id, terminal, editor),
 });

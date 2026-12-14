@@ -161,7 +161,11 @@ export class DesktopWindow extends Command.Service<DesktopWindow>()(
 ) {}
 
 export class Native extends Command.Service<Native>()("FactoryCode.native", {
-  args: { id: Schema.String, terminal: Schema.Boolean },
+  args: {
+    id: Schema.String,
+    terminal: Schema.Boolean,
+    editor: Schema.optionalKey(Schema.String),
+  },
   success: Msg,
 }) {}
 

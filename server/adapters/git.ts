@@ -266,6 +266,64 @@ function bounded(patch: string) {
     : patch;
 }
 
+function localBranches(cwd: string) {
+  return git(
+    cwd,
+    "for-each-ref",
+    "--sort=-committerdate",
+    "--format=%(refname:strip=2)%00%(objectname)%00%(if)%(worktreepath)%(then)yes%(end)",
+    "refs/heads/",
+  )
+    .trimEnd()
+    .split("\n")
+    .filter(Boolean)
+    .map((row) => {
+      const [name, sha, taken] = row.split("\0");
+
+      return { name, sha, occupied: taken === "yes" };
+    });
+}
+
+function switchBranch(cwd: string, name: string, target: string | null) {
+  if (
+    !name ||
+    name.length > 256 ||
+    name.startsWith("-") ||
+    name === "HEAD" ||
+    name === "@"
+  )
+    throw Error("Enter a valid local branch name.");
+
+  try {
+    git(cwd, "check-ref-format", "refs/heads/" + name);
+  } catch {
+    throw Error("Enter a valid local branch name.");
+  }
+
+  const existing = localBranches(cwd).find((branch) => branch.name === name);
+
+  if (target === null ? !!existing : !existing || existing.sha !== target)
+    throw Error("Branch list changed. Refresh and choose again.");
+
+  if (existing?.occupied)
+    throw Error("This branch is already checked out in a worktree.");
+
+  try {
+    git(
+      cwd,
+      "switch",
+      "--no-guess",
+      "--no-overwrite-ignore",
+      "--no-recurse-submodules",
+      ...(target === null ? ["-c", name, "HEAD"] : ["--", name]),
+    );
+  } catch {
+    throw Error(
+      "Cannot switch safely. Check for local files, unfinished Git operations or another worktree.",
+    );
+  }
+}
+
 export function review(
   run: Run,
   request: GitRequest,
@@ -291,7 +349,11 @@ export function review(
         "Git state changed. Refresh and review the staged files again.",
       );
 
-    if (GitRequest.guards.Commit(request)) {
+    if (GitRequest.guards.SwitchBranch(request)) {
+      if (current.files.length)
+        throw Error("Commit or stash local changes before switching branches.");
+      switchBranch(cwd, request.name, request.target);
+    } else if (GitRequest.guards.Commit(request)) {
       const message = request.message.trim();
 
       if (!message || message.length > 4000)
@@ -320,11 +382,13 @@ export function review(
   if (commit && !commits.some((c) => c.sha === commit))
     throw Error("Choose a recent commit.");
 
-  return {
+  const result = {
     ...current,
     history: commits,
     staged: bounded(git(cwd, "diff", "--cached", ...safeDiff, "--")),
-    comparison: bounded(git(cwd, "diff", ...safeDiff, run.base, "HEAD", "--")),
+    comparison: GitRequest.guards.SwitchBranch(request)
+      ? ""
+      : bounded(git(cwd, "diff", ...safeDiff, run.base, "HEAD", "--")),
     working: changes(run, true),
     commit,
     turn,
@@ -335,4 +399,8 @@ export function review(
           ? bounded(git(cwd, "show", "--format=", ...safeDiff, commit, "--"))
           : "",
   };
+
+  return GitRequest.guards.Branches(request)
+    ? { ...result, branches: localBranches(cwd) }
+    : result;
 }

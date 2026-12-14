@@ -28,6 +28,7 @@ import { SidebarChange } from "../../shared/sidebar.ts";
 import { groupUpdates } from "../features/threads/groupUpdate.ts";
 import { presetTime } from "../../shared/triage.ts";
 import { pullUpdates } from "../features/pulls/update.ts";
+import { GitRequest } from "../../shared/git.ts";
 import { resetReview } from "../features/git/state.ts";
 import { modelTarget } from "../features/models/catalog.ts";
 import { DiscoverModels, ConnectCommand, SaveOutbox } from "./ports.ts";
@@ -308,7 +309,14 @@ export const update = Workspace.update({
     $.run(SaveRichText.make({ enabled: !$.model.richText })),
   RichTextChanged: ($, { enabled, error }) =>
     $.evolve({ richText: enabled, error }),
-  Native: ($, { id, terminal }) => $.run(Native.make({ id, terminal })),
+  Editors: ($, { items, preferred }) =>
+    $.evolve({
+      editors: items.includes(preferred)
+        ? [preferred, ...items.filter((x) => x !== preferred)]
+        : items,
+      modal: $.model.modal === "Choose editor" ? "" : $.model.modal,
+    }),
+  Native: ($, message) => $.run(Native.make(message)),
   Lost: ($) => $.evolve({ online: false, streaming: {}, runnerTransfers: [] }),
   Connect: ($, { request }) =>
     $.evolve({ reportBusy: true, report: [], error: "" }).run(
@@ -470,10 +478,35 @@ export const update = Workspace.update({
                   query: "",
                   expanded: "",
                 }),
+  QuickGit: ($, { branches }) => {
+    const m = $.model;
+    const run = selected(m);
+
+    if (!run || m.busy || !m.online || run.remote || run.cloud || run.folder)
+      return m;
+
+    const request = branches
+      ? GitRequest.cases.Branches.make({})
+      : GitRequest.cases.Status.make({});
+
+    return $.evolve({
+      modal: branches ? "Switch branch" : "Commit",
+      query: "",
+      git: null,
+      busy: true,
+      error: "",
+    }).run(
+      Request.make({ action: Action.cases.Git.make({ id: run.id, request }) }),
+    );
+  },
   ...terminalUpdates,
   ...projectUpdates,
   ShellVisit: ($, { id, url }) => {
-    if (!$.model.shell || $.model.thread !== id || selected($.model)?.remote)
+    if (
+      $.model.thread !== id ||
+      selected($.model)?.remote ||
+      selected($.model)?.cloud
+    )
       return $.model;
 
     const open = actionPreview($.model, url);

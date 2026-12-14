@@ -17,7 +17,8 @@ interface Window {
       target: string,
     ) => Promise<{ name: string; bytes: Uint8Array } | null>;
     pick: (folder?: boolean) => Promise<string>;
-    open: (id: string, terminal: boolean) => Promise<void>;
+    editors: () => Promise<string[]>;
+    open: (id: string, terminal: boolean, editor?: string) => Promise<void>;
   };
 }
 

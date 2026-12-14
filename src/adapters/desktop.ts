@@ -18,7 +18,7 @@ export const windowLayer = DesktopWindow.toLayer(
 );
 
 export const nativeLayer = Native.toLayer(
-  Effect.succeed(({ id, terminal }) =>
+  Effect.succeed(({ id, terminal, editor }) =>
     Effect.tryPromise({
       try: async () => {
         const desktop = window.factoryCodeDesktop;
@@ -26,7 +26,20 @@ export const nativeLayer = Native.toLayer(
         if (!desktop) throw Error("This action requires the desktop app.");
 
         if (!id) return set("path", await desktop.pick());
-        await desktop.open(id, terminal);
+        await desktop.open(id, terminal, editor);
+
+        if (editor) {
+          try {
+            localStorage.setItem("factory-code.editor", editor);
+          } catch {
+            /* Session preference only. */
+          }
+
+          return Msg.Editors({
+            items: await desktop.editors(),
+            preferred: editor,
+          });
+        }
 
         return Msg.Close();
       },

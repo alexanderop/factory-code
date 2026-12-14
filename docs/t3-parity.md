@@ -170,6 +170,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 
 #### Projects, files and diffs
 
+- [x] Show the workspace computer and connection status. Open the selected checkout in an installed desktop editor and remember the choice.
 - [x] Choose a starting local branch, sparse folders and submodule depth. Remove a clean, unshared archived worktree while retaining its branch.
 - [x] Group worktrees by date or project, opt into setup after a move, assign custom action shortcuts and wait for local preview readiness.
 
@@ -199,6 +200,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 - [x] Follow directory changes with OSC 7 and native process metadata, resolve terminal links from that directory and open external files through a picker.
 
 - [x] Attach to opted-in paired runners, dock terminal tabs on the right, and inspect, preview and stop listening servers in the active local shell.
+- [x] Discover, preview and stop listening servers across the checkout’s live terminal, project action and local agent process trees from the workspace panel.
 - [x] Use local terminal groups with up to four panes each, horizontal and vertical splits, rotation, detaching, resizing and per-thread layouts.
 - [x] Discover shells across tabs, reconnect with up to 5,000 lines and 8 MiB of output, restart or kill shells and use fish startup flags.
 - [x] Navigate by keyboard, open web and wrapped workspace links at precise locations and insert selected text into drafts.
@@ -208,6 +210,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 #### Source control and issues
 
 - [x] Publish committed history to a new private or public GitHub repository or connect an existing origin. Pull a remote branch with a clean worktree and a fast-forward check.
+- [x] Search, create and switch local branches in a clean, idle checkout. Open staging, commit, push and PR actions directly from the workspace panel.
 - [x] Stage, unstage, commit, inspect history, push and create draft or open GitHub PRs.
 - [x] Start GitHub Actions factory requests and track their status.
 

@@ -97,11 +97,15 @@ export const environmentUpdates = {
       context: initialContext,
       provider,
       model,
-      effort: "",
+      effort:
+        provider === $.model.provider && model === $.model.model
+          ? $.model.effort
+          : "",
       speed: "",
       comparisons: [],
       query: "",
-      modal: "",
+      modal: model ? "Choose models" : "",
+      modelFilter: provider,
       error: "",
       effortTarget: "",
     });

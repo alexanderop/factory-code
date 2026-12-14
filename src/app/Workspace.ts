@@ -1,4 +1,5 @@
-import { modelTarget } from "../features/models/catalog.ts";
+import { isAcpProvider } from "../../shared/models.ts";
+import { modelTarget, pickerProviders } from "../features/models/catalog.ts";
 import { actionShortcuts } from "../features/actions/state.ts";
 import { firstQueued } from "../features/threads/steering.ts";
 import { Subscription } from "@effect/ui";
@@ -140,6 +141,52 @@ export function workspace(initial: Model, inputs: WorkspaceInputs) {
             },
           )
         : undefined,
+      ...(model.online && model.modal === "Choose models"
+        ? pickerProviders(model)
+            .filter(isAcpProvider)
+            .flatMap((provider) => {
+              const tab = model.modelFilter || model.provider;
+
+              if (
+                !model.query.trim() &&
+                tab !== provider &&
+                tab !== "favorites" &&
+                model.provider !== provider
+              )
+                return [];
+              const { environment, project } = modelTarget(model);
+
+              const acp = {
+                provider,
+                model: model.provider === provider ? model.model : "",
+              };
+
+              return [
+                Subscription.direct<undefined, Msg>(
+                  JSON.stringify([
+                    "picker-acp",
+                    environment,
+                    project,
+                    provider,
+                    acp.model,
+                  ]),
+                  undefined,
+                  undefined,
+                  (_, controls) => {
+                    const task = setTimeout(
+                      () =>
+                        controls.enter(() =>
+                          controls.emit(Msg.Discover({ refresh: false, acp })),
+                        ),
+                      0,
+                    );
+
+                    return () => clearTimeout(task);
+                  },
+                ),
+              ];
+            })
+        : []),
       inputs.folderSearch?.(model),
       inputs.draftSync?.(model),
       ...model.alerts.notices.map(({ key }) =>

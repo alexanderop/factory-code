@@ -6,7 +6,12 @@ import {
 } from "../workspacePanel/state.ts";
 import { emptyPicker, enterPicker } from "../projects/state.ts";
 import { savedLayout } from "../terminal/update.ts";
-import { targets, optionsFor, setEffort, metadata } from "../models/catalog.ts";
+import {
+  activeChoices,
+  optionsFor,
+  setEffort,
+  metadata,
+} from "../models/catalog.ts";
 import { initialUsage } from "../usage/state.ts";
 import { visibleDrafts, openDraft, newThread } from "../drafts/sessions.ts";
 import { activeDraft } from "../../app/model.ts";
@@ -76,7 +81,7 @@ export function execute(m: Model, command: string): Model {
       };
     case "effortUp":
     case "effortDown": {
-      const [choice] = targets(base);
+      const [choice] = activeChoices(base);
 
       if (!choice) return base;
       const options = optionsFor(base, choice);

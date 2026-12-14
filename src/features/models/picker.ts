@@ -4,10 +4,11 @@ import { Effect, Schema } from "effect";
 import { Action, providerName } from "../../../shared/contracts.ts";
 import {
   LocalProvider,
+  isAcpProvider,
   ModelChange,
   effortLabel,
   modelKey,
-  type ModelChoice,
+  type AgentChoice,
 } from "../../../shared/models.ts";
 import { Msg, send, set, type Model } from "../../app/model.ts";
 import { focus, type H } from "../../app/ui.ts";
@@ -23,12 +24,13 @@ import {
   optionsFor,
   pickerProviders,
   pickerRows,
-  targets,
+  activeChoices,
+  acpCatalog,
 } from "./catalog.ts";
 
 const local = Schema.is(LocalProvider);
 
-function displayName(m: Model, choice: ModelChoice) {
+function displayName(m: Model, choice: AgentChoice) {
   return (
     m.data.models.custom.find((row) => modelKey(row) === modelKey(choice))
       ?.name ||
@@ -39,7 +41,7 @@ function displayName(m: Model, choice: ModelChoice) {
 }
 
 export function modelTrigger(h: H, m: Model) {
-  const active = targets(m);
+  const active = activeChoices(m);
 
   const title = active.length
     ? active.map(modelTitle).join(", ")
@@ -141,7 +143,7 @@ const dock = Mount.make("ModelPicker", {}, (node: HTMLElement) =>
   }),
 );
 
-function effortColumn(h: H, m: Model, choice: ModelChoice | undefined) {
+function effortColumn(h: H, m: Model, choice: AgentChoice | undefined) {
   const remote = modelTarget(m).environment !== "local";
   const levels = choice && !remote ? optionsFor(m, choice) : [];
   const info = choice && metadata(m, choice);
@@ -204,17 +206,23 @@ function effortColumn(h: H, m: Model, choice: ModelChoice | undefined) {
               ? "Managed by the paired runner"
               : m.provider === "factory"
                 ? "Set by each factory worker"
-                : "No effort levels",
+                : choice &&
+                    isAcpProvider(choice.provider) &&
+                    acpCatalog(m, choice.provider)?.loading
+                  ? "Checking effort options…"
+                  : "No effort levels",
           ),
     effortIssue(m) && h.small.class("model-warning").children(effortIssue(m)),
   );
 }
 
-function modelList(h: H, m: Model, active: readonly ModelChoice[]) {
+function modelList(h: H, m: Model, active: readonly AgentChoice[]) {
   const multi = canCompare(m);
   const rows = pickerRows(m);
   const { providers } = modelTarget(m);
   const searching = !!m.query.trim();
+  const tab = m.modelFilter || m.provider;
+  const entry = isAcpProvider(tab) ? acpCatalog(m, tab) : undefined;
 
   return h.div.class("model-browser").children(
     h.label.class("model-heading").children(
@@ -230,11 +238,22 @@ function modelList(h: H, m: Model, active: readonly ModelChoice[]) {
         .value(m.query)
         .onMount(focus({}))
         .on("input", (e) => set("query", e.value)),
+      !searching &&
+        tab &&
+        h.small
+          .class("truncate")
+          .children(tab === "favorites" ? "Favorites" : providerName(tab)),
     ),
     h.div
       .key(m.modelFilter + "/" + m.query)
       .class("model-list scroll")
       .children(
+        !searching &&
+          entry?.warning &&
+          h.div
+            .class("model-empty model-warning")
+            .attr("role", "alert")
+            .children(entry.warning),
         !rows.length &&
           h.div
             .class("model-empty")
@@ -245,7 +264,12 @@ function modelList(h: H, m: Model, active: readonly ModelChoice[]) {
             ),
         rows.map((row) => {
           const { provider, model, favorite, custom } = row;
-          const choice = local(provider) ? { provider, model } : undefined;
+
+          const choice =
+            local(provider) || isAcpProvider(provider)
+              ? { provider, model }
+              : undefined;
+
           const key = provider + "/" + model;
           const chosen = active.find((c) => modelKey(c) === key);
 
@@ -260,11 +284,12 @@ function modelList(h: H, m: Model, active: readonly ModelChoice[]) {
           const disabled =
             provider !== "factory" && !providers.includes(provider);
 
-          const info = choice && metadata(m, choice);
+          const info =
+            choice && local(provider) ? metadata(m, choice) : undefined;
 
           const pick = (multiple: boolean) =>
-            choice
-              ? Msg.PickModel({ choice, multiple })
+            local(provider)
+              ? Msg.PickModel({ choice: { provider, model }, multiple })
               : Msg.Provider({ provider, model });
 
           return h.div
@@ -317,6 +342,7 @@ function modelList(h: H, m: Model, active: readonly ModelChoice[]) {
                   ),
                 }),
               multi &&
+                local(provider) &&
                 choice &&
                 Button(h, {
                   label:
@@ -347,7 +373,7 @@ function modelList(h: H, m: Model, active: readonly ModelChoice[]) {
 
 export function modelPicker(h: H, m: Model) {
   const tab = m.modelFilter || m.provider;
-  const active = targets(m);
+  const active = activeChoices(m);
 
   const choice =
     active.find((row) => modelKey(row) === m.effortTarget) ?? active[0];
@@ -356,9 +382,23 @@ export function modelPicker(h: H, m: Model) {
   const fast = choice?.speed === "priority";
 
   const speedAvailable =
-    environment === "local" && choice && (metadata(m, choice)?.fast || fast);
+    environment === "local" &&
+    choice &&
+    !isAcpProvider(tab) &&
+    (metadata(m, choice)?.fast || fast);
 
-  const warning = m.discoveryError || discovery?.warnings.join(" ") || m.error;
+  const acp = isAcpProvider(tab)
+    ? { provider: tab, model: m.provider === tab ? m.model : "" }
+    : undefined;
+
+  const entry = acp && acpCatalog(m, acp.provider);
+
+  const warning = acp
+    ? m.error
+    : m.discoveryError ||
+      discovery?.warnings.find((w) => w.includes(providerName(tab))) ||
+      m.error;
+
   const status = warning || discoveryStatus(m);
 
   return h.div
@@ -411,26 +451,42 @@ export function modelPicker(h: H, m: Model) {
                 }),
               ),
             modelList(h, m, active),
-            effortColumn(h, m, choice),
+            effortColumn(
+              h,
+              m,
+              isAcpProvider(tab) && tab !== choice?.provider
+                ? undefined
+                : choice,
+            ),
           ),
           h.div.class("model-footer").children(
-            providers.includes("codex") &&
+            acp
+              ? Button(h, {
+                  label: "Refresh " + providerName(acp.provider) + " models",
+                  icon: "RefreshCw",
+                  variant: "icon",
+                  disabled: !!entry?.loading || !m.online,
+                  onClick: Msg.Discover({ refresh: true, acp }),
+                })
+              : providers.includes("codex") &&
+                  Button(h, {
+                    label: "Refresh Codex catalog",
+                    icon: "RefreshCw",
+                    variant: "icon",
+                    disabled: !!m.discovering || !m.online,
+                    onClick: Msg.Discover({ refresh: true }),
+                  }),
+            !acp &&
               Button(h, {
-                label: "Refresh Codex catalog",
-                icon: "RefreshCw",
+                label: "Load CLI models",
+                icon: "Box",
                 variant: "icon",
                 disabled: !!m.discovering || !m.online,
-                onClick: Msg.Discover({ refresh: true }),
+                onClick: Msg.Discover({ refresh: false }),
               }),
-            Button(h, {
-              label: "Load CLI models",
-              icon: "Box",
-              variant: "icon",
-              disabled: !!m.discovering || !m.online,
-              onClick: Msg.Discover({ refresh: false }),
-            }),
             speedAvailable &&
               choice &&
+              choice.provider === "codex" &&
               h.button
                 .class("model-fast")
                 .attrs({
@@ -443,13 +499,17 @@ export function modelPicker(h: H, m: Model) {
                     "Fast mode uses more quota. Turn off to request standard speed.",
                 })
                 .disabled(m.busy)
-                .on("click", Msg.ToggleFast({ choice }))
+                .on(
+                  "click",
+                  Msg.ToggleFast({ choice: { ...choice, provider: "codex" } }),
+                )
                 .children(Icon(h, "Zap", 14), "Fast"),
             h.small
               .class("truncate", !!warning && "model-warning")
               .attrs({ role: "status", title: status })
               .children(
-                warning || (speedAvailable ? "Increased usage" : status),
+                warning ||
+                  (speedAvailable && fast ? "Increased usage" : status),
               ),
             permissionButton(h, m, true),
             Button(h, {

@@ -19,6 +19,7 @@ import { actionResult } from "../src/app/actionResult.ts";
 import { runnerModes } from "../src/features/permissions/state.ts";
 import { designForm } from "../src/features/studio/setup.ts";
 import {
+  discoveryStatus,
   pickerProviders,
   pickerRows,
   toggleFast,
@@ -578,4 +579,64 @@ it("queues a speed change instead of steering the running turn and starts with i
     speed: "priority",
     effort: "high",
   });
+});
+
+it("restores selected ACP models and effort without making them comparison targets", () => {
+  const m = {
+    ...model,
+    provider: "copilot" as const,
+    model: "pilot",
+    effort: "high" as const,
+    draft: "Hello",
+    data: { ...state, providers: [...providers, "copilot"] },
+  };
+
+  const restored = fresh(fresh(m, "other"), project.id);
+  expect(restored).toMatchObject({
+    provider: "copilot",
+    model: "pilot",
+    effort: "high",
+    comparisons: [],
+  });
+  expect(targets(restored)).toEqual([]);
+  expect(pick(restored, first, true)).toBe(restored);
+});
+
+it("shows a pending state before an ACP lookup starts and counts only models on this runner", () => {
+  const m = {
+    ...model,
+    online: true,
+    modal: "Choose models",
+    modelFilter: "copilot",
+  };
+
+  expect(discoveryStatus(m)).toBe("GitHub Copilot CLI · Loading models…");
+
+  const entry = {
+    environment: "local",
+    project: project.id,
+    model: "",
+    loading: false,
+    warning: "",
+    models: [
+      {
+        provider: "copilot" as const,
+        model: "pilot",
+        name: "Pilot",
+        levels: [],
+        preferred: "" as const,
+        context: 0,
+      },
+    ],
+  };
+
+  expect(discoveryStatus({ ...m, acpCatalogs: { copilot: entry } })).toBe(
+    "GitHub Copilot CLI · 1 found",
+  );
+  expect(
+    discoveryStatus({
+      ...m,
+      acpCatalogs: { copilot: { ...entry, environment: "remote" } },
+    }),
+  ).toBe("GitHub Copilot CLI · Loading models…");
 });

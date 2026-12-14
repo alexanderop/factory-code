@@ -73,9 +73,13 @@ import {
   ReviewSelection,
   resetReview,
 } from "../features/git/state.ts";
-import { targets } from "../features/models/catalog.ts";
+import { activeChoices } from "../features/models/catalog.ts";
 import {
   ModelChoice,
+  AgentChoice,
+  isAcpProvider,
+  AcpLookup,
+  DiscoveredModel,
   Effort,
   Speed,
   Discovery,
@@ -304,7 +308,7 @@ export const ComposerDraft = S.Struct({
     S.Struct({
       source: S.optionalKey(FactorySource),
       direct: S.Boolean,
-      models: S.Array(ModelChoice),
+      models: S.Array(AgentChoice),
     }),
   ),
   attachments: optionalAttachments,
@@ -403,6 +407,17 @@ export const Model = S.Struct({
   sendingDraft: S.String,
   effort: Effort,
   speed: Speed,
+  acpCatalogs: S.Record(
+    S.String,
+    S.Struct({
+      environment: S.String,
+      project: S.String,
+      model: S.String,
+      loading: S.Boolean,
+      warning: S.String,
+      models: S.Array(DiscoveredModel),
+    }),
+  ),
   discovery: S.NullOr(Discovery),
   discovering: S.String,
   discoveryError: S.String,
@@ -571,6 +586,7 @@ export const initial: Model = {
   sendingDraft: "",
   speed: "",
   effort: "",
+  acpCatalogs: {},
   discovery: null,
   discovering: "",
   discoveryError: "",
@@ -788,14 +804,16 @@ export const Msg = UiSchema.TaggedEnum({
   OutboxSaved: { items: Outbox, error: S.String },
   DailyForm: { values: S.Record(S.String, S.String) },
   Set: { key: S.Literals(fields), value: S.String },
-  Discover: { refresh: S.Boolean },
+  Discover: { refresh: S.Boolean, acp: S.optionalKey(AcpLookup) },
   Discovered: {
+    acp: S.optionalKey(AcpLookup),
+    project: S.optionalKey(S.String),
     environment: S.String,
     result: S.NullOr(Discovery),
     error: S.String,
   },
   ToggleFast: { choice: ModelChoice },
-  Reasoning: { choice: ModelChoice, effort: Effort },
+  Reasoning: { choice: AgentChoice, effort: Effort },
   PickModel: { choice: ModelChoice, multiple: S.Boolean },
   ModelForm: { provider: LocalProvider, model: S.String, name: S.String },
   Provider: { provider: Provider, model: S.optionalKey(S.String) },
@@ -1146,7 +1164,7 @@ export function currentDrafts(
       commit: m.commitMessage,
     };
 
-    const models = targets(m);
+    const models = activeChoices(m);
     drafts[previous] =
       (!m.thread || m.draft || m.attachments.length) &&
       m.runner === "local" &&
@@ -1154,7 +1172,7 @@ export function currentDrafts(
         ? {
             ...draft,
             launch: {
-              direct: m.workflow === "direct",
+              direct: m.workflow === "direct" || isAcpProvider(m.provider),
               models,
               ...(isSource(m.workflow) ? { source: m.workflow } : undefined),
             },
@@ -1352,7 +1370,10 @@ export function draftMode(
       model: first.model,
       effort: first.effort ?? "",
       speed: first.speed ?? "",
-      comparisons: p?.folder ? [] : comparisons,
+      comparisons:
+        p?.folder || isAcpProvider(first.provider)
+          ? []
+          : comparisons.filter(S.is(ModelChoice)),
     };
 
   if (!source) return modeFor(m, !direct && factory, undefined, project);

@@ -404,14 +404,15 @@ export function listener(
           if (url === "/api/model-catalog") {
             const {
               refresh,
+              acp,
               environment = "local",
               project = "",
             } = Schema.decodeUnknownSync(DiscoveryRequest)(data);
 
             const models =
               environment === "local"
-                ? await discover(store.state().providers, refresh, home)
-                : await engine.runnerModels(project, environment, refresh);
+                ? await discover(store.state().providers, refresh, home, acp)
+                : await engine.runnerModels(project, environment, refresh, acp);
 
             return send(res, { ...models, environment });
           }

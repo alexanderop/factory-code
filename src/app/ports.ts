@@ -46,7 +46,7 @@ export class DiscoverModels extends Command.Service<DiscoverModels>()(
   {
     args: DiscoveryRequest.fields,
     success: Msg,
-    mode: "queue",
+    mode: "concurrent",
   },
 ) {}
 

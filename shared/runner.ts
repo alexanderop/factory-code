@@ -1,3 +1,4 @@
+import { AcpLookup } from "./models.ts";
 import { Schema as S } from "effect";
 import { WorkspaceDocument } from "./documents.ts";
 import { SessionArchive } from "./sessionTransfer.ts";
@@ -109,7 +110,11 @@ export const RunnerRequest = S.TaggedUnion({
   ExportSession: { project: S.String, id: S.String, version: S.Number },
   ImportSession: { project: S.String, id: S.String, archive: SessionArchive },
   Inspect: { project: S.String },
-  Models: { project: S.String, refresh: S.Boolean },
+  Models: {
+    project: S.String,
+    refresh: S.Boolean,
+    acp: S.optionalKey(AcpLookup),
+  },
   Skills: { project: S.String, id: S.String, provider: SkillProvider },
   Input: {
     project: S.String,

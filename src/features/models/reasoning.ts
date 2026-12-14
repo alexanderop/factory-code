@@ -15,7 +15,7 @@ import {
   modelTarget,
   metadata,
   optionsFor,
-  targets,
+  activeChoices,
   modelTitle,
 } from "./catalog.ts";
 
@@ -133,7 +133,7 @@ export function discovery(h: H, m: Model) {
 }
 
 export function effortPicker(h: H, m: Model) {
-  const [choice] = targets(m);
+  const [choice] = activeChoices(m);
 
   if (!choice) return h.p("Choose an agent first.");
   const options: readonly Effort[] = ["", ...optionsFor(m, choice)];

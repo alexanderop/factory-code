@@ -75,6 +75,11 @@ echo '{"type":"turn.completed"}'`
   );
 }
 
+// Do not open a real agent session during cross-provider searches.
+for (const cli of ["copilot", "opencode", "gemini"]) {
+  writeFileSync(join(home, cli), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+}
+
 const server = spawn(process.execPath, ["server/main.ts"], {
   env: {
     ...process.env,
@@ -252,17 +257,18 @@ try {
 
   await click("Choose models");
   assert.doesNotMatch(await (await automatic).text(), /PRIVATE|hidden/);
-  await page.getByText(/found · Codex CLI refresh/).waitFor();
+  await see("2 found · Claude CLI aliases");
 
   const catalog = page.waitForResponse((r) =>
     r.url().endsWith("/api/model-catalog"),
   );
 
   await click("Load CLI models");
-  await page.getByText(/found · Bundled Codex catalog/).waitFor();
+  await button("Load CLI models").and(page.locator(":enabled")).waitFor();
   assert.doesNotMatch(await (await catalog).text(), /PRIVATE|hidden/);
   await button("Claude Code · sonnet").waitFor();
   await click("Codex");
+  await see("2 found · Bundled Codex catalog");
   await button("Codex · deep").waitFor();
   await click("Star Codex · deep");
   await button("Unstar Codex · deep").waitFor();

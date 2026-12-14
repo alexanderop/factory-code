@@ -619,3 +619,35 @@ it("recovers only the reviewed remote rewind after a lost reply and desktop rest
   expect(restarted.get(id).entries).toHaveLength(0);
   expect(restarted.get(id).rewindDraft?.prompt).toEqual("Review me");
 });
+
+it("passes an ACP catalog lookup to the registered runner without opening a thread", async () => {
+  const host = setup();
+  const acp = { provider: "copilot" as const, model: "demo" };
+
+  const runner = hostedRuns(
+    host.engine,
+    { demo: host.repo },
+    false,
+    () => "head",
+    uploads(host.store.home).verify,
+    false,
+    undefined,
+    false,
+    async (refresh, lookup) => {
+      expect(lookup).toEqual(acp);
+
+      return { refresh, models: [], warnings: ["Sign in"] };
+    },
+  );
+
+  const response = await runner.handle(
+    RunnerRequest.cases.Models.make({ project: "demo", refresh: true, acp }),
+  );
+
+  expect(response).toEqual({
+    refresh: true,
+    models: [],
+    warnings: ["Sign in"],
+  });
+  expect(host.store.state().runs).toHaveLength(0);
+});

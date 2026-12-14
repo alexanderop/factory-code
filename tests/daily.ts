@@ -26,6 +26,17 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Scheduled 
 const driver = join(home, "acp.cjs");
 
 writeFileSync(
+  join(home, "opencode"),
+  `#!/bin/sh
+if [ "$1" = "models" ]; then echo "demo/quick"; exit 0; fi
+exit 1
+`,
+  { mode: 0o755 },
+);
+
+writeFileSync(join(home, "gemini"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+
+writeFileSync(
   join(home, "copilot"),
   `#!/bin/sh
 test "$*" = "--acp --stdio" || exit 1
@@ -37,13 +48,26 @@ exec node "$FACTORY_CODE_HOME/acp.cjs" copilot
 writeFileSync(
   driver,
   `
-const answer=process.argv[2]==="copilot"?"Copilot answered":"ACP answered"
+const copilot=process.argv[2]==="copilot"
+const answer=copilot?"Copilot answered":"ACP answered"
+let model="auto", effort=""
+function config(){
+  const options=[{id:"engine",category:"model",type:"select",currentValue:model,options:[{value:"auto",name:"Auto"},{value:"pilot-deep",name:"Pilot Deep"}]}]
+  if(model==="pilot-deep")options.push({id:"depth",category:"thought_level",type:"select",currentValue:effort||"low",options:[{value:"low",name:"Low"},{value:"high",name:"High"}]})
+  return options
+}
 const send=frame=>console.log(JSON.stringify({jsonrpc:"2.0",...frame}))
 require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
   const {id,method,params}=JSON.parse(line)
   if(method==="initialize")send({id,result:{protocolVersion:1}})
-  if(method==="session/new")send({id,result:{sessionId:"example"}})
+  if(method==="session/new")send({id,result:{sessionId:"example",configOptions:copilot?config():[]}})
+  if(method==="session/set_config_option"){
+    if(params.configId==="engine")model=params.value
+    if(params.configId==="depth")effort=params.value
+    send({id,result:{configOptions:config()}})
+  }
   if(method==="session/prompt"&&params.prompt[0].text.includes("Prepared request")){
+    if(copilot && (model!=="pilot-deep"||effort!=="high"))return send({id,error:{code:-1}})
     send({method:"session/update",params:{sessionId:"example",update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:answer}}}})
     send({id,result:{stopReason:"end_turn"}})
   }
@@ -120,7 +144,30 @@ try {
   await chooseProvider(page, "acp");
   await click("Send request");
   await page.getByText("ACP answered", { exact: true }).waitFor();
-  await chooseProvider(page, "copilot");
+  await click("Choose models");
+  await click("OpenCode");
+  await button("OpenCode · demo/quick").waitFor();
+  await click("Gemini CLI");
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "Could not read models" })
+    .waitFor();
+  await button("Gemini CLI · Provider default").waitFor();
+  await click("GitHub Copilot CLI");
+  await page
+    .getByText("GitHub Copilot CLI · 2 found", { exact: true })
+    .waitFor();
+  await click("Star GitHub Copilot CLI · pilot-deep");
+  await button("Unstar GitHub Copilot CLI · pilot-deep").waitFor();
+  await click("Favorites");
+  await button("GitHub Copilot CLI · pilot-deep").waitFor();
+  await field("Search models").fill("pilot deep");
+  await click("GitHub Copilot CLI · pilot-deep");
+  await page.getByRole("radio", { name: "High", exact: true }).click();
+  assert.match(
+    (await button("Choose models").getAttribute("title")) ?? "",
+    /pilot-deep · High/,
+  );
   await field("Message").fill("Prepared request for Copilot");
   await click("Send request");
   await page.getByText("Copilot answered", { exact: true }).waitFor();

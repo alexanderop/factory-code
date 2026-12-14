@@ -93,7 +93,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 #### Providers and models
 
 - [x] Run direct threads through GitHub Copilot CLI, OpenCode, Gemini CLI or a configured ACP v1 stdio executable. Use portable history, live text and supervised tool requests.
-- [x] Refresh models when opening the picker locally or on a paired runner. Read active Claude account capabilities with an alias fallback.
+- [x] Refresh models when opening the picker locally or on a paired runner. Read active Claude account capabilities with an alias fallback. Discover OpenCode and ACP models on demand, cache catalogs and apply advertised model and local reasoning controls.
 - [x] Select a provider, model and local reasoning effort from the composer footer. Search across providers, use custom IDs, star favorites, open permissions and compare models with Shift-click.
 
 - [x] Run Codex and Claude Code through their installed CLIs, including per-worker routing.

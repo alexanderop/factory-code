@@ -44,6 +44,7 @@ export function hostedRuns(
   terminal = false,
   models?: (
     refresh: boolean,
+    acp?: import("../../../shared/models.ts").AcpLookup,
   ) => Promise<import("../../../shared/models.ts").Discovery>,
   workspace = false,
   shells?: {
@@ -132,7 +133,7 @@ export function hostedRuns(
       if (!models)
         throw Error("Model discovery is unavailable on this runner.");
 
-      return models(request.refresh);
+      return models(request.refresh, request.acp);
     }
 
     const { id } = request;

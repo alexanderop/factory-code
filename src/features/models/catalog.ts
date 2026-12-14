@@ -1,6 +1,8 @@
 import { Schema } from "effect";
 import {
   AcpProvider,
+  isAcpProvider,
+  type AgentChoice,
   Effort,
   modelOptions,
   effortLabel,
@@ -50,7 +52,27 @@ export function targets(
     : [];
 }
 
-export function modelTitle(choice: ModelChoice) {
+export function activeChoices(
+  m: Parameters<typeof targets>[0],
+): readonly AgentChoice[] {
+  if (isAcpProvider(m.provider))
+    return [
+      { provider: m.provider, model: m.model, ...modelOptions(m.effort) },
+    ];
+
+  return targets(m);
+}
+
+export function acpCatalog(m: Model, provider: string) {
+  const entry = m.acpCatalogs[provider];
+  const { environment, project } = modelTarget(m);
+
+  return entry?.environment === environment && entry.project === project
+    ? entry
+    : undefined;
+}
+
+export function modelTitle(choice: AgentChoice) {
   return (
     providerName(choice.provider) +
     " · " +
@@ -114,6 +136,7 @@ export function canCompare(m: Model) {
   const project = projectOf(m);
 
   return (
+    !isAcpProvider(m.provider) &&
     !m.thread &&
     m.runner === "local" &&
     !!project &&
@@ -195,7 +218,21 @@ export function pickerRows(m: Model) {
     if (local(id)) continue;
     add(id, "", id === "factory" ? providerName(id) : "");
 
-    if (m.provider === id && m.model) add(id, m.model, "");
+    if (isAcpProvider(id)) {
+      const listed = new Set<string>();
+
+      for (const row of acpCatalog(m, id)?.models ?? []) {
+        listed.add(row.model);
+        add(id, row.model, row.name);
+      }
+
+      for (const row of [...(m.data.models.favorites ?? []), m]) {
+        if (row.provider !== id || !row.model || listed.has(row.model))
+          continue;
+        listed.add(row.model);
+        add(id, row.model, "");
+      }
+    }
   }
 
   for (const row of catalog(m)) add(row.provider, row.model, row.name);
@@ -258,11 +295,16 @@ export function pick(m: Model, choice: ModelChoice, multiple: boolean) {
   };
 }
 
-export function metadata(m: Model, choice: ModelChoice) {
+export function metadata(m: Model, choice: AgentChoice) {
+  if (isAcpProvider(choice.provider))
+    return acpCatalog(m, choice.provider)?.models.find((row) =>
+      sameChoice(row, choice),
+    );
+
   return modelTarget(m).discovery?.models.find((c) => sameChoice(c, choice));
 }
 
-export function optionsFor(m: Model, choice: ModelChoice): readonly Effort[] {
+export function optionsFor(m: Model, choice: AgentChoice): readonly Effort[] {
   const discovered = metadata(m, choice);
 
   if (discovered) return discovered.levels;
@@ -279,13 +321,20 @@ export function optionsFor(m: Model, choice: ModelChoice): readonly Effort[] {
   return base;
 }
 
-export function setEffort(m: Model, choice: ModelChoice, effort: Effort) {
+export function setEffort(m: Model, choice: AgentChoice, effort: Effort) {
   if (
     m.busy ||
     modelTarget(m).environment !== "local" ||
     (effort && !optionsFor(m, choice).includes(effort))
   )
     return m;
+
+  if (isAcpProvider(choice.provider)) {
+    return m.provider === choice.provider && m.model === choice.model
+      ? { ...m, effort, error: "" }
+      : m;
+  }
+
   const [first, ...rest] = targets(m);
 
   if (!first) return m;
@@ -343,7 +392,7 @@ export function effortIssue(m: Model) {
       ". Turn it off before sending."
     );
 
-  const invalid = targets(m).find(
+  const invalid = activeChoices(m).find(
     (c) => c.effort && !optionsFor(m, c).includes(c.effort),
   );
 
@@ -357,9 +406,61 @@ export function effortIssue(m: Model) {
 export function discoveryStatus(m: Model) {
   const { environment, providers, discovery: result } = modelTarget(m);
 
+  const tab = m.modelFilter || m.provider;
+
+  if (m.modal === "Choose models" && (m.query.trim() || tab === "favorites")) {
+    const loading = pickerProviders(m).some(
+      (id) => isAcpProvider(id) && acpCatalog(m, id)?.loading,
+    );
+
+    return loading
+      ? "Loading models…"
+      : pickerRows(m).filter((row) => !row.custom).length + " matches";
+  }
+
+  if (m.modal === "Choose models" && isAcpProvider(tab)) {
+    const entry = acpCatalog(m, tab);
+    const count = entry?.models.length ?? 0;
+
+    return [
+      environment !== "local" && "Paired runner",
+      providerName(tab),
+      !entry && !m.online
+        ? "Offline"
+        : !entry || entry.loading
+          ? "Loading models…"
+          : entry.warning && count
+            ? count + " cached"
+            : count + " found",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
   if (m.discovering === environment) return "Reading model metadata…";
 
   if (!result) return "";
+
+  if (m.modal === "Choose models" && local(tab) && !m.query.trim()) {
+    const count = result.models.filter((row) => row.provider === tab).length;
+
+    const source =
+      tab === "codex"
+        ? result.refresh
+          ? "Codex CLI refresh"
+          : "Bundled Codex catalog"
+        : result.accountClaude
+          ? "Claude account"
+          : "Claude CLI aliases";
+
+    return [
+      environment !== "local" && "Paired runner",
+      count + " found",
+      source,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
 
   const sources = [
     environment !== "local" && "Paired runner",

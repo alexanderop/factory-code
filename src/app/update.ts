@@ -367,8 +367,38 @@ export const update = Workspace.update({
 
     return m;
   },
-  Discover: ($, { refresh }) => {
+  Discover: ($, { refresh, acp }) => {
     const { environment, project } = modelTarget($.model);
+
+    if (acp) {
+      const m = $.model;
+      const { provider, model } = acp;
+      const prior = m.acpCatalogs[provider];
+
+      const same =
+        prior?.environment === environment && prior.project === project;
+
+      if (
+        environment === "github" ||
+        !modelTarget(m).providers.includes(provider) ||
+        (same && prior.loading && prior.model === model)
+      )
+        return m;
+
+      return $.evolve({
+        acpCatalogs: {
+          ...m.acpCatalogs,
+          [provider]: {
+            environment,
+            project,
+            model,
+            loading: true,
+            warning: "",
+            models: same ? prior.models : [],
+          },
+        },
+      }).run(DiscoverModels.make({ environment, project, refresh, acp }));
+    }
 
     if (environment === "github" || $.model.discovering === environment)
       return $.model;
@@ -377,7 +407,42 @@ export const update = Workspace.update({
       DiscoverModels.make({ refresh, environment, project }),
     );
   },
-  Discovered: ($, { environment, result, error }) => {
+  Discovered: ($, { environment, result, error, acp, project }) => {
+    if (acp) {
+      const { provider, model } = acp;
+      const pending = $.model.acpCatalogs[provider];
+
+      if (
+        !pending ||
+        pending.environment !== environment ||
+        pending.project !== project ||
+        pending.model !== model
+      )
+        return $.model;
+
+      const found =
+        result?.models.filter((row) => row.provider === provider) ?? [];
+
+      const warning =
+        error ||
+        result?.warnings.join(" ") ||
+        (!found.length
+          ? "No models advertised. Enter a model ID or use the default."
+          : "");
+
+      return $.evolve({
+        acpCatalogs: {
+          ...$.model.acpCatalogs,
+          [provider]: {
+            ...pending,
+            loading: false,
+            warning,
+            models: found.length ? found : pending.models,
+          },
+        },
+      });
+    }
+
     // A queued request for a different runner now owns the loading state.
     if ($.model.discovering !== environment) return $.model;
 

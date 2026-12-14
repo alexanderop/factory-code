@@ -21,6 +21,9 @@ export const discoveryLayer = DiscoverModels.toLayer(
         const data: unknown = await response.json();
 
         return Msg.Discovered({
+          ...(request.acp
+            ? { acp: request.acp, project: request.project ?? "" }
+            : undefined),
           environment: request.environment ?? "local",
           result: Schema.decodeUnknownSync(Discovery)(data),
           error: "",
@@ -28,6 +31,9 @@ export const discoveryLayer = DiscoverModels.toLayer(
       },
       catch: () =>
         Msg.Discovered({
+          ...(request.acp
+            ? { acp: request.acp, project: request.project ?? "" }
+            : undefined),
           environment: request.environment ?? "local",
           result: null,
           error:

@@ -297,6 +297,7 @@ async function execute(
       signal,
       progress,
       control?.permission,
+      effort,
     );
   }
 

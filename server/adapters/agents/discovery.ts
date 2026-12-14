@@ -1,3 +1,4 @@
+import { discoverAcp } from "./acpDiscovery.ts";
 import { agentEnvironment, withAccount, accountId } from "../accounts.ts";
 import {
   skillName,
@@ -13,6 +14,7 @@ import { Effect, Schema as S } from "effect";
 import {
   checkModel,
   levels,
+  type AcpLookup,
   type Discovery,
   type DiscoveredModel,
 } from "../../../shared/models.ts";
@@ -304,7 +306,10 @@ export async function discover(
   providers: readonly string[],
   refresh: boolean,
   home?: string,
+  acp?: AcpLookup,
 ): Promise<Discovery> {
+  if (acp) return discoverAcp(providers, acp, refresh, home);
+
   const lookups = [
     {
       id: "codex",

@@ -3,6 +3,14 @@ import { Schema as S } from "effect";
 export const LocalProvider = S.Literals(["codex", "claude-code"]);
 
 export const AcpProvider = S.Literals(["acp", "opencode", "gemini", "copilot"]);
+
+export type AcpProvider = typeof AcpProvider.Type;
+
+export const AgentProvider = S.Literals([
+  ...LocalProvider.literals,
+  ...AcpProvider.literals,
+]);
+
 export const isAcpProvider = S.is(AcpProvider);
 
 export const Effort = S.Literals([
@@ -52,6 +60,14 @@ export const ModelChoice = S.Struct({
 
 export type ModelChoice = typeof ModelChoice.Type;
 
+// Only native model choices can be compared or saved as project defaults.
+export const AgentChoice = S.Struct({
+  ...ModelChoice.fields,
+  provider: AgentProvider,
+});
+
+export type AgentChoice = typeof AgentChoice.Type;
+
 export const NamedModel = S.Struct({
   provider: LocalProvider,
   model: S.String,
@@ -66,7 +82,7 @@ export const ModelSettings = S.Struct({
   streamCodex: S.optionalKey(S.Boolean),
   revision: S.Int,
   custom: S.Array(NamedModel),
-  favorites: S.optionalKey(S.Array(ModelChoice)),
+  favorites: S.optionalKey(S.Array(AgentChoice)),
   defaults: S.Array(S.Struct({ ...ModelChoice.fields, project: S.String })),
 });
 
@@ -83,7 +99,7 @@ export const ModelChange = S.TaggedUnion({
   ClaudeInput: { enabled: S.Boolean },
   Streaming: { enabled: S.Boolean },
   Save: NamedModel.fields,
-  Favorite: { choice: ModelChoice, favorite: S.Boolean },
+  Favorite: { choice: AgentChoice, favorite: S.Boolean },
   Delete: ModelChoice.fields,
   Default: { project: S.String, choice: S.NullOr(ModelChoice) },
 });
@@ -97,11 +113,11 @@ export const BatchResult = S.Struct({
 
 export type BatchResult = typeof BatchResult.Type;
 
-export function sameChoice(left: ModelChoice, right: ModelChoice) {
+export function sameChoice(left: AgentChoice, right: AgentChoice) {
   return left.provider === right.provider && left.model === right.model;
 }
 
-export function modelKey(choice: ModelChoice) {
+export function modelKey(choice: AgentChoice) {
   return choice.provider + "/" + choice.model;
 }
 
@@ -124,7 +140,10 @@ export function checkChoice(
 
   if (!choice.effort) return;
 
-  if (!levels(choice.provider).includes(choice.effort))
+  if (
+    !isAcpProvider(choice.provider) &&
+    !levels(choice.provider).includes(choice.effort)
+  )
     throw Error("Unsupported reasoning effort for this provider.");
 }
 
@@ -138,14 +157,22 @@ export function modelOptions(effort?: Effort, speed?: Speed) {
   return options;
 }
 
+export const AcpLookup = S.Struct({
+  provider: AcpProvider,
+  model: S.String,
+});
+
+export type AcpLookup = typeof AcpLookup.Type;
+
 export const DiscoveryRequest = S.Struct({
+  acp: S.optionalKey(AcpLookup),
   refresh: S.Boolean,
   environment: S.optionalKey(S.String),
   project: S.optionalKey(S.String),
 });
 
 export const DiscoveredModel = S.Struct({
-  provider: LocalProvider,
+  provider: AgentProvider,
   model: S.String,
   name: S.String,
   levels: S.Array(Effort),

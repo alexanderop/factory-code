@@ -1,3 +1,4 @@
+import { modelOptions } from "../../../shared/models.ts";
 import { Connected } from "../../../shared/connected.ts";
 import { Action } from "../../../shared/contracts.ts";
 import { Access, DailyChange, defaults } from "../../../shared/daily.ts";
@@ -201,6 +202,7 @@ export function connectedPanel(h: H, m: Model) {
                     remoteVersion: run.remote?.version ?? 0,
                     provider: run.provider,
                     model: run.model,
+                    ...modelOptions(run.effort, run.speed),
                     direct: run.provider !== "factory",
                     permission: run.permission ?? "standard",
                     prompt: form.message ?? "",

@@ -9,7 +9,7 @@ import {
   WorkspaceResult,
   type WorkspaceCommand,
 } from "../../../shared/runner.ts";
-import { Discovery } from "../../../shared/models.ts";
+import { Discovery, type AcpLookup } from "../../../shared/models.ts";
 import { Skills, type SkillTarget } from "../../../shared/skills.ts";
 import { goalCommand } from "../../../shared/goals.ts";
 import { checkObjective } from "../runs/goals.ts";
@@ -924,13 +924,18 @@ export function remoteRunner(
     project: string,
     environment: string,
     refresh: boolean,
+    acp?: AcpLookup,
   ) {
     const { env, alias } = target({ project, environment }, true);
 
     return S.decodeUnknownSync(Discovery)(
       await call(
         env,
-        RunnerRequest.cases.Models.make({ project: alias, refresh }),
+        RunnerRequest.cases.Models.make({
+          project: alias,
+          refresh,
+          ...(acp ? { acp } : undefined),
+        }),
       ),
     );
   }

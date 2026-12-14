@@ -3,6 +3,23 @@ import type { Provider } from "../../shared/contracts.ts";
 import { Icon } from "./Icon.ts";
 
 export function ProviderMark<M>(h: Html.H<M>, provider: Provider, size = 16) {
+  if (provider === "opencode")
+    return h.svg
+      .attrs({
+        width: String(size),
+        height: String(size),
+        viewBox: "0 0 24 24",
+        "aria-hidden": "true",
+        fill: "currentColor",
+      })
+      .children(
+        h.path.attrs({
+          d: "M3 2h18v20H3z M7 6v12h10V6z",
+          "fill-rule": "evenodd",
+        }),
+        h.path.attrs({ d: "M7 10h10v8H7z", opacity: "0.42" }),
+      );
+
   if (provider === "copilot")
     return h.svg
       .attrs({

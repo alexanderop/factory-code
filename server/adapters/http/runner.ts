@@ -53,7 +53,8 @@ export function runnerHost(
     (project, id, provider) =>
       listSkills(engine.store.state(), project, id, provider, home),
     allowTerminal,
-    (refresh) => discover(engine.store.state().providers, refresh, home),
+    (refresh, acp) =>
+      discover(engine.store.state().providers, refresh, home, acp),
     workspace,
     shells,
   );

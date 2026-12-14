@@ -3,7 +3,7 @@ import { Action } from "../../../shared/contracts.ts";
 import { Access, DailyChange, defaults } from "../../../shared/daily.ts";
 import { target, SidebarChange } from "../../../shared/sidebar.ts";
 import { Msg, send, selected, set, type Model } from "../../app/model.ts";
-import { Button, inputStyle } from "../../components/controls.ts";
+import { Button, inputStyle, Segmented } from "../../components/controls.ts";
 import { Select } from "../../components/Select.ts";
 import { openPull } from "../pulls/view.ts";
 import type { H } from "../../app/ui.ts";
@@ -72,15 +72,13 @@ export function connectedPanel(h: H, m: Model) {
 
   const tab = form.tab ?? "Workspaces";
 
-  return h.div(
-    h.div.class("line").children(
-      ["Workspaces", "Outbox", "Access", "Services"].map((t) =>
-        Button(h, {
-          label: t,
-          onClick: change("tab", t),
-          selected: t === tab,
-        }),
-      ),
+  return h.div.class("connected-settings").children(
+    Segmented(
+      h,
+      "Connected workspace sections",
+      tab,
+      ["Workspaces", "Outbox", "Access", "Services"],
+      (value) => change("tab", value),
     ),
     tab === "Workspaces" &&
       h.div(

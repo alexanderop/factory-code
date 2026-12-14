@@ -1,3 +1,5 @@
+import { factoryQuestion } from "../../../shared/questions.ts";
+import { retryTarget } from "../../../shared/factoryRun.ts";
 import { dailyService } from "./daily.ts";
 import { sessionTransfers } from "./sessionTransfers.ts";
 import { pauseGoal, changeGoal, checkObjective } from "./goals.ts";
@@ -22,7 +24,7 @@ import { forget, watchService } from "./watch.ts";
 import { linkPull } from "./linkedPulls.ts";
 import { pullThread } from "./pullThread.ts";
 import { capture } from "./checkpoints.ts";
-import { checkChoice, effortFields } from "../../../shared/models.ts";
+import { checkChoice, modelOptions } from "../../../shared/models.ts";
 import { changeModels, startModels } from "./models.ts";
 import { promptSummary } from "../../../shared/context.ts";
 import { referencedRuns } from "./context.ts";
@@ -31,9 +33,10 @@ import { publish } from "./publication.ts";
 import type { Scope } from "effect";
 import {
   Action,
+  runnerTrusted,
+  localFactoryReady,
   scratchId,
   type Run,
-  promptExample,
   permitted,
 } from "../../../shared/contracts.ts";
 import { execution } from "./execution.ts";
@@ -95,6 +98,26 @@ export function runService(
 
   const { inspect, createGlobal, writeInstructions, editFactory, effective } =
     files;
+
+  function checkedRunner(run: Run) {
+    const p = store.state().projects.find((item) => item.id === run.project);
+
+    if (!p?.factory || !runnerTrusted(p) || !localFactoryReady(p))
+      throw Error("Enable this project’s local factory runner before sending.");
+
+    // Check before consuming a draft or pending answers. The adapter checks
+    // again immediately before launching the process.
+    const latest = inspect(p.id, p.path, p.example);
+
+    if (latest.factory?.sketchcastRunner !== p.factory.sketchcastRunner) {
+      store.put(latest);
+      throw Error(
+        "The project runner changed. Review the refreshed blueprint and send again.",
+      );
+    }
+
+    return p.factory;
+  }
 
   function act(
     action: Action,
@@ -446,7 +469,13 @@ export function runService(
           );
         const existing = projects.find((old) => old.path === p.path);
 
-        if (existing) return existing.id;
+        if (existing) {
+          if (!p.folder && existing.factoryRevision !== p.revision)
+            store.put({ ...p, id: existing.id });
+
+          return existing.id;
+        }
+
         store.put(p);
 
         return p.id;
@@ -494,7 +523,22 @@ export function runService(
           throw Error(
             "Use Initialize Git to connect a repository in this folder.",
           );
-        store.put(inspect(p.id, p.path, p.example));
+        const latest = inspect(p.id, p.path, p.example);
+
+        if (
+          action.trustRunner &&
+          (hosted ||
+            p.inherited ||
+            latest.factory?.sketchcastRunner !== action.trustRunner)
+        ) {
+          store.put(latest);
+          throw Error("Factory changed. Review the current project runner.");
+        }
+
+        store.put(
+          latest,
+          action.trustRunner === undefined ? undefined : !!action.trustRunner,
+        );
 
         return p.id;
       },
@@ -504,13 +548,12 @@ export function runService(
 
         if (
           runs.some((r) => r.project === p.id && publishing.has(r.id)) ||
-          p.example ||
           runs.some(
             (r) =>
               r.project === p.id && ["running", "waiting"].includes(r.status),
           )
         )
-          throw Error("Stop active runs first. The example is permanent.");
+          throw Error("Stop active runs first.");
         store.remove(p.id);
 
         return "";
@@ -690,7 +733,11 @@ export function runService(
                 }
               : prev;
 
-          return launch(followUp(ready, action, providers));
+          const current = ready.factory.sketchcastRunner
+            ? { ...ready, factory: checkedRunner(ready) }
+            : ready;
+
+          return launch(followUp(current, action, providers));
         }
 
         if (sessionCommand(prompt) && !action.attachments?.length)
@@ -754,7 +801,38 @@ export function runService(
             "Choose an allowed factory environment or a direct agent.",
           );
 
-        if (!action.design && !action.direct && p.factory?.warning)
+        if (!action.design && !action.direct && p.factory?.sketchcastRunner) {
+          if (
+            hosted ||
+            comparison ||
+            p.inherited ||
+            !runnerTrusted(old) ||
+            old.factory?.sketchcastRunner !== p.factory.sketchcastRunner
+          )
+            throw Error(
+              "Enable this project’s local factory runner before sending.",
+            );
+
+          if (
+            action.provider !== "factory" ||
+            action.model ||
+            action.effort ||
+            action.speed
+          )
+            throw Error("Sketchcast chooses its own workers and models.");
+
+          if (action.attachments?.length || action.threadAccess?.length)
+            throw Error("The project runner accepts text requests only.");
+
+          if (
+            (action.permission ?? "standard") !== "standard" ||
+            (store.state().managedModes &&
+              !store.state().managedModes?.includes("full"))
+          )
+            throw Error(
+              "This runner needs unrestricted local commands. Check your permission settings.",
+            );
+        } else if (!action.design && !action.direct && p.factory?.warning)
           throw Error(p.factory.warning);
 
         const factory =
@@ -765,7 +843,7 @@ export function runService(
         if (action.provider === "example") {
           if (
             !p.example ||
-            prompt !== promptExample ||
+            !workers.demo ||
             !p.factory ||
             p.factory.start.some((e) => e.when) ||
             p.factory.steps.some((s) => s.edges.some((e) => e.when))
@@ -828,11 +906,8 @@ export function runService(
           instructionSource: p.instructionSource ?? "",
           provider: action.provider,
           model: action.model,
-          ...effortFields(action.effort),
-          title:
-            action.provider === "example"
-              ? "Fix duplicate todos"
-              : promptSummary(prompt.trim().split("\n")[0]).slice(0, 64),
+          ...modelOptions(action.effort, action.speed),
+          title: promptSummary(prompt.trim().split("\n")[0]).slice(0, 64),
           stage: "",
           factory,
           entries: [
@@ -878,13 +953,78 @@ export function runService(
         );
       },
 
+      RetryFactory: (action) => {
+        const run = store.get(action.id);
+        const target = retryTarget(run);
+
+        if (!target || run.updated !== action.version)
+          throw Error(
+            "This factory attempt is no longer available. Review the latest run.",
+          );
+
+        if (publishing.has(run.id))
+          throw Error("Wait for publication to finish.");
+
+        const next = append(
+          run,
+          entry(
+            run.stage,
+            "log",
+            target.kind === "route"
+              ? "Retrying route from " + target.label
+              : "Retrying " + target.label,
+          ),
+          { status: "running" },
+        );
+
+        return launch(next, target.kind);
+      },
+
       Answer: (action) => {
         const run = store.get(action.id);
 
         if (run.remote) throw Error("Use the remote handler.");
 
-        if (run.status !== "waiting" || run.updated !== action.version)
+        if (
+          run.status !== "waiting" ||
+          factoryQuestion(run) ||
+          run.updated !== action.version
+        )
           throw Error("This approval is no longer pending.");
+
+        // The review may have been open while a shell changed the files.
+        // Refresh the persisted evidence and require a new, versioned decision.
+        if (action.approve && !run.cloud && run.factory.path && !run.paired) {
+          const point = run.checkpoints?.at(-1);
+
+          const expected =
+            point?.index ===
+            run.entries.findLastIndex((e) => e.kind === "request")
+              ? point.after
+              : undefined;
+
+          const actual = expected && workers.snapshot?.(run);
+          const diff = workers.changes(run);
+
+          if (
+            diff !== run.diff ||
+            (expected &&
+              actual &&
+              (expected.tree !== actual.tree || expected.head !== actual.head))
+          ) {
+            const warning =
+              "Worktree changed since review. Check the refreshed changes before approving.";
+
+            store.save(
+              append(
+                capture(run, workers.snapshot, "after"),
+                entry(run.stage, "log", warning),
+                { diff },
+              ),
+            );
+            throw Error(warning);
+          }
+        }
 
         const next = append(
           run,
@@ -897,7 +1037,7 @@ export function runService(
           { status: action.approve ? "running" : "cancelled" },
         );
 
-        if (action.approve) return launch(next, true);
+        if (action.approve) return launch(next, "route");
         store.save(forget(pauseQueue(next)));
 
         return next.id;
@@ -1003,21 +1143,6 @@ export function runService(
         );
       else if (!run.remote && run.queue?.items.length && !run.queue.paused)
         store.save(pauseQueue(run));
-
-    if (!store.state().projects.length) {
-      const p = inspect("example", files.example(), true);
-      store.put(p);
-      act(
-        Action.cases.Start.make({
-          project: p.id,
-          provider: "example",
-          prompt: promptExample,
-          from: "",
-          model: "",
-          revision: store.state().projects[0].revision,
-        }),
-      );
-    }
   }
 
   async function handle(
@@ -1103,6 +1228,8 @@ export function runService(
         if (publishing.has(run.id))
           throw Error("Wait for publication to finish.");
 
+        if (run.factory.sketchcastRunner) checkedRunner(run);
+
         return launch(run);
       });
 
@@ -1152,7 +1279,12 @@ export function runService(
       return { id: await sessions.transfer(action) };
 
     if (Action.guards.CreateProject(action)) {
-      const project = await files.createProject(action.name, action.source);
+      const project = await files.createProject(
+        action.name,
+        action.source,
+        action.parent,
+      );
+
       store.put(project);
 
       return { id: project.id };

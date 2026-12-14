@@ -8,7 +8,7 @@ Jump to [remaining work by priority](#remaining-work-by-priority), [implemented 
 
 | Feature area | What you can test now | What remains |
 | --- | --- | --- |
-| [Agents and sessions](#agents-and-sessions) | Codex, Claude Code, OpenCode, Gemini CLI, ACP, accounts, policies and sessions | Additional provider quotas and usage imports |
+| [Agents and sessions](#agents-and-sessions) | Codex, Claude Code, GitHub Copilot CLI, OpenCode, Gemini CLI, ACP, accounts, policies and sessions | Additional provider quotas and usage imports |
 | [Conversations](#conversations) | Threads, drafts, queues, voice input, plans, skills and interactive tasks | Touch selection and thread pop-outs |
 | [Workspace](#workspace) | Worktree policies, cleanup, editing, previews, actions and shell integration | Office and ebook previews |
 | [Git and pull requests](#git-and-pull-requests) | Publish, review conversations, fork updates, stacks, auto-merge and merge queues | Commit links and message preferences |
@@ -93,13 +93,15 @@ Expand device and file support, then fill in the remaining preferences and speci
 
 #### Providers and models
 
-- [x] Run direct threads through OpenCode, Gemini CLI or a configured ACP v1 stdio executable. Use portable history, live text and supervised tool requests.
+- [x] Run direct threads through GitHub Copilot CLI, OpenCode, Gemini CLI or a configured ACP v1 stdio executable. Use portable history, live text and supervised tool requests.
 - [x] Refresh models when opening the picker locally or on a paired runner. Read active Claude account capabilities with an alias fallback.
+- [x] Select a provider, model and local reasoning effort from the composer footer. Search across providers, use custom IDs, star favorites, open permissions and compare models with Shift-click.
 
 - [x] Run Codex and Claude Code through their installed CLIs, including per-worker routing.
 - [x] Manage local Codex and Claude CLI profiles, start sign-in, switch accounts, store secrets and configure stdio MCP servers under Settings → Providers → Accounts and tools.
 - [x] Change provider or model between turns. Save custom model names and IDs, direct chat defaults and per-project model and reasoning defaults.
 - [x] Browse bundled or refreshed Codex catalogs and Claude aliases. Filter models and change reasoning effort for comparisons, queued messages and drafts.
+- [x] Request Fast or standard speed for supported local Codex models, including individual comparison runs and queued turns.
 - [x] Start several local models from the same base commit.
 
 #### Session continuity and goals
@@ -127,14 +129,20 @@ Expand device and file support, then fill in the remaining preferences and speci
 
 #### Threads and triage
 
+- [x] Switch projects from the new thread heading or start without a project. Long project names move below the prompt when space is tight.
+- [x] Open thread actions from the title or the overflow menu. Rename with Enter or the check button.
+- [x] Show reply actions, provider and time below direct replies. Keep worker labels above factory reports and the pipeline alongside factory work.
+
 - [x] Create project and scratch threads, keep isolated drafts, promote scratch folders, move local threads and recover missing folders.
 - [x] Delegate tasks to local Codex or Claude subagents, choose shared or isolated worktrees, monitor status, stop or open a task and return findings to the parent.
 - [x] Open concurrent local side chats with quoted text, share them with the parent and choose a panel or main view.
 - [x] Fork from earlier replies, group related threads, merge findings back once or start fresh in an existing checkout.
 - [x] Search messages, projects, branches and linked PRs, including quoted phrases. Rename, pin, archive and revisit threads.
+- [x] Open a clean workspace on first launch. Start a scratch thread or add a project without getting a sample repository or pending approval.
 - [x] Organize groups and project folders, reorder rows across tabs, resize the sidebar and use drag, touch, keyboard, range selection and undo.
 - [x] Keep multiple drafts per project or group, navigate and recover discarded drafts, start in the background and send to the next thread.
 - [x] Use the inbox, approvals, persistent unread state, bulk read controls, next unread, browser and Electron notifications, banners, sound and badges.
+- [x] Expand Working, Snoozed and Settled at the bottom of the sidebar. Remember each section’s state, count all matching threads and search across collapsed sections with the keyboard.
 - [x] Settle, reopen, snooze or wake threads. Configure inactivity rules and exemptions, the Working section and settled pagination.
 
 #### Composer and activity
@@ -173,6 +181,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 - [x] Choose a starting local branch, sparse folders and submodule depth. Remove a clean, unshared archived worktree while retaining its branch.
 - [x] Group worktrees by date or project, opt into setup after a move, assign custom action shortcuts and wait for local preview readiness.
 
+- [x] Search projects and nearby folders with Cmd/Ctrl + N, complete local paths with Tab, and review project suggestions from Codex or Claude Code. Cmd/Ctrl + Shift + N stays in the current project.
 - [x] Create or clone projects, open plain folders, initialize Git and run agents in separate worktrees.
 - [x] Create and move workspace files, edit UTF-8 documents up to 4 MiB, preview images, audio and video up to 64 MiB, and open external files read-only with the system picker.
 - [x] Find paths, browse folders, edit and search text with CodeMirror, collapse the file list and keep the conversation beside files.
@@ -241,22 +250,26 @@ Expand device and file support, then fill in the remaining preferences and speci
 - [x] Schedule one-time and repeating local runs, pause, edit, resume or run now, open past runs and handle missed intervals after restart.
 
 - [x] Edit and execute Open Factory Spec workflows in Factory Studio, review gated stages and dispatch GitHub Actions.
+- [x] Inspect the current request’s factory stages, attempts, approvals and chosen rules. Refresh changed worktrees before approval and retry an unfinished local worker or routing decision without replaying successful work. See the [local workflow guide](../README.md#follow-a-local-factory-run).
 
 #### Usage
 
 - [x] Inspect per-turn and aggregate Codex and Claude usage, worker breakdowns, cache hit rates, reported and custom costs and model mapping.
-- [x] Filter charts from 24 hours to 90 days by environment, project and original model. View reported Claude limit events with `/usage-limits`.
+- [x] Filter charts from 24 hours to 90 days by environment, provider, project and original model. Compare provider trends and switch from models to hourly or daily breakdowns. View reported Claude limit events with `/usage-limits`.
 
 ### Appearance and distribution
 
 #### Appearance
+
+- [x] Search settings sections and switch between preferences, development tools and factory settings in a shared navigation panel. Open Models or Accounts and tools inside Providers and use the breadcrumb to return.
 
 - [x] Choose light, dark or system mode per device, preview paired themes and customize six built-in palettes.
 - [x] Import and export JSON, import T3 and VS Code colors, select fonts and sizes, reduce motion and update the editor, HTML cards and shell live.
 
 #### Personalization and distribution
 
-- [x] Use keyboard settings, the command palette and global defaults.
+- [x] Search actions, settings, projects, recent threads and messages in the command palette. Type `>` to filter actions or a path to browse folders. Navigate project menus with the keyboard and return to the previous query.
+- [x] Customize keyboard settings and global defaults.
 
 ## Verification
 
@@ -287,7 +300,7 @@ The [testing guide](testing.md) maps local commands to the CI jobs. Tests run wi
 - [Permission tests](../tests/permissions.test.ts) exercise scope, cancellation, stale decisions, draft isolation and provider policy mismatches. The [permission journey](../tests/permissions.ts) drives simulated Codex and Claude processes through the browser, including saved Full access defaults, concurrent requests, decline, access grants, provider switches and Stop. These tests make no model calls.
 - [Streaming journey](../tests/streaming.ts) drives both CLI fixtures through Effect UI, checks live Markdown before the final response, reload, concurrent side chat isolation, app-server approval refusal, failure and Stop. It inspects SQLite for duplicate and premature writes. [Stream tests](../tests/streaming.test.ts) cover stale stages, coalescing, replay, limits, and filtering of non-text and nested Claude events. Local protocol smoke checks used Codex 0.177.1 and Claude Code 2.1.346 with mock HTTP endpoints. They exercised streaming and usage without production credentials. Codex also registered the Factory Code MCP tools and reported an intentionally interrupted stream after internal retries.
 - [Appearance journey](../tests/appearance.ts) checks palette and keyboard commands, live OS mode, storage and cross-tab changes, JSON round trips, reduced motion, narrow layout, shell state and editor undo. [Palette tests](../tests/appearance.test.ts) cover built-in color contrast, invalid input, stale edits, and imported T3 and VS Code colors. [Workspace](../tests/journey.ts) and [Electron](../tests/desktop.ts) check that sandboxed HTML cards change color scheme without losing state.
-- [Usage journey](../tests/usage.ts) checks both CLI fixtures, turn details, a live queue, local limit lookup, filters, keyboard controls, custom costs, model mapping and narrow layout. [Usage tests](../tests/usage.test.ts) exercise replayed and malformed events, cache accounting, time windows, pricing and environment filters. [Engine tests](../tests/engine.test.ts) check persistence after failure, restart and fork. Provider accounts and live billing remain unverified.
+- [Usage journey](../tests/usage.ts) checks per-reply provider labels, turn details, a live queue, local limit lookup, provider filters, hourly and daily breakdowns, keyboard controls, custom costs, model mapping and narrow layout. [Usage tests](../tests/usage.test.ts) exercise replayed and malformed events, cache accounting, time windows, pricing and environment filters. [Engine tests](../tests/engine.test.ts) check persistence after failure, restart and fork. Provider accounts and live billing remain unverified.
 - [Activity journey](../tests/activity.ts) drives Codex and Claude Code CLI fixtures, holds an in-flight command open, inspects output and exit codes, switches visibility and announcement settings, reloads, searches hidden activity, filters a turn diff by file and checks the follow-up context. [Activity tests](../tests/activity.test.ts) exercise event decoding, clipping, redaction, interruption, display modes and status announcements.
 - [Draft journey](../tests/drafts.ts) checks independent models and files, numbered shortcuts, browser storage, multi-tab edits, right-click discard, upload cancellation, undo, expiry and successful send. [Draft tests](../tests/drafts.test.ts) cover project filtering, removed groups, simultaneous edits and conflicts with replacement attachments.
 - [Side chat journey](../tests/sideChats.ts) holds a parent CLI fixture open during a second request, checks the exact history boundary, passage drafts, both aliases, parent references, keyboard and mouse shortcuts, phone layout, the main view setting, unsaved file protection and deletion. [Engine tests](../tests/engine.test.ts) check SQLite restart, access limits, stale cleanup, moves, cancellation, archive undo and scratch deletion.
@@ -296,8 +309,9 @@ The [testing guide](testing.md) maps local commands to the CI jobs. Tests run wi
 - The [handoff journey](../tests/handoff.ts) switches providers across a server restart, verifies the history summary on wide and narrow screens, checks optional tool details and invokes a real MCP client to read an omitted middle section. A simulated Codex rejection checks single-turn fallback. A separate paired runner check switched from Claude Code 2.1.346 to Codex 0.177.1 and back. Local mock endpoints verified that Codex received structured message roles and Claude received all four prior items in order. Persistent provider sessions and real model responses remain unverified.
 - [Thread move journey](../tests/moves.ts) checks palette and context menus, project drops, preserved drafts and links, agent context, replacement shells, shared folder recovery, unsaved edits and fresh scratch space. [Engine tests](../tests/engine.test.ts) exercise restart, worktree isolation, earlier Git checkpoints and rejection of stale file saves, Git operations and follow-ups.
 - [Scratch journey](../tests/scratch.ts) runs a local Codex CLI fixture in a new scratch folder, checks shell and editor access, mentions, follow-up, draft recovery, promotion, an empty first Git commit, deletion with retained files and reopening as a plain folder. [Engine tests](../tests/engine.test.ts) exercise SQLite restart, isolated folders, shared-folder concurrency, stale deletion, root restrictions, promotion and worktree creation after initialization.
+- [First launch](../tests/firstLaunch.ts) covers empty startup, adding and removing the only project and reloading the workspace.
 - [Sidebar journey](../tests/arrange.ts) checks ordering across tabs and reload, mobile-width arrows, dragging into empty sections, range gestures, Escape, undo, moving headings and members, keyboard resizing and recovery from a hidden sidebar. [Order tests](../tests/triage.test.ts) exercise SQLite restart, stale targets, grouped moves, interrupted undo and return from Working.
-- [Group journey](../tests/groups.ts) covers range selection, drag, context menus, collapse across reload, project folder and Working preferences, settled pagination, bulk operations, keyboard and button undo, expiry, isolated drafts and starting a grouped offline example with a gate. [Triage tests](../tests/triage.test.ts) exercise SQLite rollback, stale selections, undo conflicts, cross-project unpin, stable group order and inherited snoozes.
+- [Group journey](../tests/groups.ts) covers bottom placement, inline search, keyboard selection, range selection, drag, context menus, collapse across reload, project folder and Working preferences, settled pagination, bulk operations, keyboard and button undo, expiry, isolated drafts and starting a grouped offline example with a gate. [Triage tests](../tests/triage.test.ts) exercise SQLite rollback, stale selections, undo conflicts, cross-project unpin, stable group order and inherited snoozes.
 - [Notification journey](../tests/notifications.ts) exercises permissions, click-through, in-app banners, manual unread, reload, keyboard navigation and cross-tab clearing. [Electron](../tests/desktop.ts) checks badge and click routing through the preload bridge. Both simulate system delivery. Real OS notification display, audible sound and mobile push remain unverified. [Triage tests](../tests/triage.test.ts) cover stale visits, new approvals, snoozes and PR watch delays.
 - [Triage tests](../tests/triage.test.ts) exercise local clock presets, timer expiry, early wake, pending work, PR closure, stale reads and archive visibility. [Engine tests](../tests/engine.test.ts) reopen SQLite with a snoozed thread and check approval versions. The [worktree journey](../tests/worktree.ts) covers settings validation, indefinite snooze, sidebar filters, reload, keyboard wake and pin restoration. Open shells conservatively block automatic settlement, including idle shells.
 - [Model tests](../tests/models.test.ts) check catalog filtering, provider-specific effort validation, stale levels, SQLite persistence, multi-model drafts and partial checkout failure. The [model journey](../tests/models.ts) checks discovery and refresh with CLI fixtures, keyboard navigation, defaults, draft recovery, per-model reasoning arguments, worktree isolation and background starts. The [composer journey](../tests/composer.ts) verifies reordered queued turns retain their own reasoning overrides. [Engine tests](../tests/engine.test.ts) cover effort inherited from a historical reply. Discovery exposes CLI metadata and cannot establish account entitlements.
@@ -324,6 +338,7 @@ The [testing guide](testing.md) maps local commands to the CI jobs. Tests run wi
 - [Rewind journey](../tests/rewind.ts) checks draft stashing, prompt and attachment recovery, both revert modes, replacement provider input and fresh sessions across reload. [Engine tests](../tests/engine.test.ts) exercise SQLite restart, stale reviews, shared folders, active shells, ignored files, staging and rollback after a failed save.
 - [Checkpoint tests](../tests/checkpoints.test.ts) exercise real linked worktrees, index isolation, checkout, reset, fast-forward, rebase and merge conflict resolution. The [diff journey](../tests/diffs.ts) checks historical patches, persisted display settings, opening files from diffs, editor selections during a delayed file list refresh, cross-file search and both kinds of range feedback in the CLI input. Attribution is per path and depends on available Git history. Mixed upstream and local edits to the same file can appear together.
 - [Terminal journey](../tests/terminals.ts) starts, discovers and stops a real HTTP listener under the focused PTY.
+- [Command palette and project picker journey](../tests/projectPicker.ts) checks grouped search, keyboard navigation, draft recovery, local folder completion, Git URL recognition and project creation. [Folder lookup tests](../tests/projectPicker.test.ts) cover search order and directory boundaries. The [main journey](../tests/journey.ts) checks the agent review step.
 - [Worktree browser journey](../tests/worktree.ts) starts a loopback server and Chromium. It exercises shell isolation and reconnect, nested creation, moves, read-only external text, PNG preview, stale saves, staging, commits, publication and fast-forward pull against a local bare remote, PR creation with a GitHub CLI fixture, thread organization, creation and cloning.
 - [Workspace journey](../tests/journey.ts) checks session drafts and a provider change with two CLI fixtures. [Runner journey](../tests/environments.ts) checks a remote shell across docking and reconnect, remote handoff, restart, approval and usage attribution to the connected project across four remote worker calls and one local call.
 - [Engine tests](../tests/engine.test.ts) check dirty and diverging pulls against a local Git remote and repository creation and visibility with a simulated GitHub API. They also cover SQLite recovery, stale reviews, approval gates and literal Git paths. [File tests](../tests/worktree.test.ts) cover encoding, access boundaries, conflicting writes and project folder ownership.

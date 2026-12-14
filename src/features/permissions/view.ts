@@ -1,4 +1,5 @@
 import { Schema as S } from "effect";
+import { isAcpProvider } from "../../../shared/models.ts";
 import { Action, type Run, providerName } from "../../../shared/contracts.ts";
 import {
   PermissionMode,
@@ -88,7 +89,7 @@ export function permissionsDialog(h: H, m: Model) {
     !!m.data.managedModes &&
       !target &&
       h.p("Available modes are limited by managed policy."),
-    ["gemini", "opencode", "acp"].includes(m.provider) &&
+    isAcpProvider(m.provider) &&
       h.p(
         "ACP agents enforce their own sandbox. Default declines permission requests. Supervised lets you review requests sent by the agent.",
       ),

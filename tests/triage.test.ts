@@ -615,6 +615,12 @@ it("keeps running threads in their projects when Working is hidden, preserving p
     "Active · Release",
     "Working",
   ]);
+  expect(groups(m).flatMap((g) => g.visible)).toEqual([pinned, other]);
+  expect(
+    groups({ ...m, folded: { "shelf/Working": false } }).flatMap(
+      (g) => g.visible,
+    ),
+  ).toEqual([pinned, other, running]);
   const noWorking = { ...m, layout: { working: false, projects: false } };
   expect(groups(noWorking).map((g) => g.title)).toEqual([
     "Pinned",
@@ -640,8 +646,17 @@ it("keeps the selected settled item visible past the page boundary and exposes a
 
   const m = { ...initial, thread: "item-24", data: { ...initial.data, runs } };
   const [heading] = groups(m);
-  expect(heading.visible).toEqual([runs[24]]);
-  const expanded = { ...m, folded: { [heading.key]: false } };
+  expect(heading.visible).toEqual([]);
+  expect(heading.more).toEqual(0);
+  expect(groups({ ...m, filter: "Settled" })[0].visible).toContain(runs[24]);
+  const expanded = { ...m, folded: { "shelf/Settled": false } };
+
+  const collapsed = {
+    ...expanded,
+    folded: { ...expanded.folded, [heading.key]: true },
+  };
+
+  expect(groups(collapsed)[0].visible).toEqual([runs[24]]);
   const [page] = groups(expanded);
   expect(page.rows).toHaveLength(25);
   expect(page.visible).toEqual([...runs.slice(0, 10), runs[24]]);

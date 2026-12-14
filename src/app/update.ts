@@ -1,3 +1,4 @@
+import { pathQuery, ProjectIntent } from "../../shared/projectPicker.ts";
 import { threadMode } from "../features/permissions/state.ts";
 import {
   projectUpdates,
@@ -9,7 +10,7 @@ import { layoutOf, activeGroup } from "../features/terminal/layout.ts";
 import { currentPreview } from "../../shared/streaming.ts";
 import { documentKind } from "../../shared/documents.ts";
 import { defaultPreview, besideFiles } from "../features/viewer/state.ts";
-import { CopyText } from "./ports.ts";
+import { CopyText, SaveSidebar } from "./ports.ts";
 import { appearanceUpdates } from "../features/appearance/update.ts";
 import { Predicate } from "effect";
 import {
@@ -21,7 +22,14 @@ import {
 import { announcement, closedFind } from "../features/activity/state.ts";
 import { sideUpdates, deleted } from "../features/sideChats/update.ts";
 import { draftUpdates } from "../features/drafts/update.ts";
-import { openDraft } from "../features/drafts/sessions.ts";
+import {
+  emptyPicker,
+  emptyResults,
+  folderPickers,
+  enterPicker,
+  completion,
+} from "../features/projects/state.ts";
+import { openDraft, newThread } from "../features/drafts/sessions.ts";
 import { draftAddress } from "./model.ts";
 import { alertUpdates } from "../features/notifications/update.ts";
 import { SidebarChange } from "../../shared/sidebar.ts";
@@ -31,7 +39,13 @@ import { pullUpdates } from "../features/pulls/update.ts";
 import { resetReview } from "../features/git/state.ts";
 import { modelTarget } from "../features/models/catalog.ts";
 import { DiscoverModels, ConnectCommand, SaveOutbox } from "./ports.ts";
-import { pick, setEffort } from "../features/models/catalog.ts";
+import { modelKey } from "../../shared/models.ts";
+import {
+  pick,
+  setEffort,
+  targets,
+  toggleFast,
+} from "../features/models/catalog.ts";
 import { referenceText } from "../../shared/context.ts";
 import { contextUpdates } from "../features/context/update.ts";
 import { initialContext } from "../features/context/state.ts";
@@ -59,6 +73,7 @@ import {
   choose,
   fresh,
   projectOf,
+  workspacePanelOpen,
   defaultsForm,
   selected,
   modeFor,
@@ -66,8 +81,9 @@ import {
 import { FileRequest } from "../../shared/files.ts";
 import {
   Action,
-  localFactoryReady,
+  hasProjectFactory,
   promptLimit,
+  workspaces,
 } from "../../shared/contracts.ts";
 import { actionResult } from "./actionResult.ts";
 import { shortcutUpdates } from "../features/shortcuts/update.ts";
@@ -97,6 +113,65 @@ export const update = Workspace.update({
   ...composerUpdates,
   ...browserUpdates,
   ...shortcutUpdates,
+  CompleteFolder: ($) => $.evolve({ completeFolder: true }),
+  ProjectFolders: ($, { listing }) => {
+    const m = $.model;
+
+    if (listing.input !== m.path || !folderPickers.includes(m.modal)) return m;
+    const path = m.completeFolder ? completion(listing) : "";
+
+    return $.evolve({
+      completeFolder: false,
+      path: path || m.path,
+      projectFolders: path ? null : listing,
+    });
+  },
+  BackPicker: ($) => {
+    const { pickerTrail } = $.model;
+    const previous = pickerTrail.at(-1);
+
+    return previous
+      ? $.evolve({
+          ...emptyResults,
+          ...previous,
+          pickerTrail: pickerTrail.slice(0, -1),
+          error: "",
+        })
+      : $.model;
+  },
+  FocusPicker: ($, { index }) =>
+    $.evolve({ pickerIndex: index, completeFolder: false }),
+  PickProject: ($, { id }) => newThread($.model, id),
+  PinProject: ($, { id }) => {
+    const m = $.model;
+    const pins = m.layout.pinnedProjects ?? [];
+
+    const layout = {
+      ...m.layout,
+      pinnedProjects: pins.includes(id)
+        ? pins.filter((p) => p !== id)
+        : [...pins, id],
+    };
+
+    return $.run(SaveSidebar.make({ folded: m.folded, layout }));
+  },
+  ReviewProject: ($, { intent }) =>
+    $.evolve({
+      path: "",
+      repoName: "",
+      repoUrl: "",
+      ...ProjectIntent.match(intent, {
+        Open: ({ path }) => ({ modal: "Add project", path }),
+        Create: ({ name }) => ({ modal: "New repository", repoName: name }),
+        Clone: ({ name, source }) => ({
+          modal: "Clone repository",
+          repoName: name,
+          repoUrl: source,
+        }),
+      }),
+      ...enterPicker($.model),
+      error: "",
+    }),
   ...studioUpdates,
   ...threadUpdates,
   ...alertUpdates,
@@ -144,7 +219,7 @@ export const update = Workspace.update({
 
     if (
       !m.busy &&
-      m.modal === "Confirm run" &&
+      m.modal === "Review goal" &&
       threadMode(m) !== threadMode($.model)
     )
       return {
@@ -221,6 +296,7 @@ export const update = Workspace.update({
       m.provider = current.provider;
       m.model = current.model;
       m.effort = current.effort ?? "";
+      m.speed = current.speed ?? "";
     }
 
     if (current?.status !== "waiting") m.followUp = false;
@@ -230,11 +306,13 @@ export const update = Workspace.update({
       current &&
       m.provider === previous.provider &&
       m.model === previous.model &&
+      m.speed === (previous.speed ?? "") &&
       m.effort === (previous.effort ?? "")
     ) {
       m.provider = current.provider;
       m.model = current.model;
       m.effort = current.effort ?? "";
+      m.speed = current.speed ?? "";
     }
 
     if (!$.model.loaded) {
@@ -252,11 +330,12 @@ export const update = Workspace.update({
         state.runs.find((r) => !r.archived && r.id === focus) ??
         state.runs.find((r) => !r.sideChat && !r.archived);
 
-      const loaded = newDraft
-        ? openDraft(m, focus)
-        : thread
-          ? choose(m, thread.id)
-          : fresh(m, state.projects[0]?.id ?? "");
+      const loaded =
+        newDraft && workspaces(state).some((p) => p.id === newDraft.project)
+          ? openDraft(m, focus)
+          : thread
+            ? choose(m, thread.id)
+            : fresh(m, "");
 
       return m.incoming ? openLink(loaded, m.incoming) : loaded;
     }
@@ -266,35 +345,65 @@ export const update = Workspace.update({
       m.runner === "local" &&
       projectOf(m) &&
       (!projectOf($.model) ||
-        localFactoryReady(projectOf(m)) !==
-          localFactoryReady(projectOf($.model)))
+        hasProjectFactory(projectOf(m)) !==
+          hasProjectFactory(projectOf($.model)) ||
+        (!!projectOf(m).factory?.sketchcastRunner &&
+          !projectOf($.model).factory?.sketchcastRunner))
     )
-      return { ...m, ...modeFor(m, localFactoryReady(projectOf(m))) };
+      return { ...m, ...modeFor(m, hasProjectFactory(projectOf(m))) };
 
     return m;
   },
-  Discover: ($, { refresh }) =>
-    $.model.discovering
-      ? $.model
-      : $.evolve({ discovering: true, discoveryError: "" }).run(
-          DiscoverModels.make({
-            refresh,
-            environment: modelTarget($.model).environment,
-            project: modelTarget($.model).project,
-          }),
-        ),
-  Discovered: ($, { result, error }) =>
-    $.evolve({
+  Discover: ($, { refresh }) => {
+    const { environment, project } = modelTarget($.model);
+
+    if (environment === "github" || $.model.discovering === environment)
+      return $.model;
+
+    return $.evolve({ discovering: environment, discoveryError: "" }).run(
+      DiscoverModels.make({ refresh, environment, project }),
+    );
+  },
+  Discovered: ($, { environment, result, error }) => {
+    // A queued request for a different runner now owns the loading state.
+    if ($.model.discovering !== environment) return $.model;
+
+    if (modelTarget($.model).environment !== environment)
+      return $.evolve({ discovering: "" });
+
+    return $.evolve({
       discovery: result ?? $.model.discovery,
-      discovering: false,
+      discovering: "",
       discoveryError: error,
-    }),
+    });
+  },
+  ToggleFast: ($, { choice }) => toggleFast($.model, choice),
   Reasoning: ($, { choice, effort }) => {
     const next = setEffort($.model, choice, effort);
 
-    return next.modal === "Pick reasoning" ? { ...next, modal: "" } : next;
+    if (
+      next.modal === "Pick reasoning" ||
+      (next.modal === "Choose models" && !next.comparisons.length)
+    )
+      return { ...next, modal: "", query: "", effortTarget: "" };
+
+    return next;
   },
-  PickModel: ($, { choice, multiple }) => pick($.model, choice, multiple),
+  PickModel: ($, { choice, multiple }) => {
+    const m = $.model;
+    const next = pick(m, choice, multiple);
+
+    if (next === m || m.modal !== "Choose models") return next;
+    const key = modelKey(choice);
+    const chosen = targets(next).some((row) => modelKey(row) === key);
+
+    return {
+      ...next,
+      context: initialContext,
+      modal: "Choose models",
+      effortTarget: chosen ? key : "",
+    };
+  },
   ModelForm: ($, { provider, model, name }) =>
     $.evolve({
       modelProvider: provider,
@@ -345,8 +454,31 @@ export const update = Workspace.update({
     const next = { ...$.model, [key]: value };
 
     switch (key) {
+      case "modelFilter":
+        return { ...next, query: "", effortTarget: "" };
+      case "query":
+        return next.modal === "Command palette"
+          ? { ...next, ...emptyResults, path: pathQuery(value) ? value : "" }
+          : next;
+      case "path":
+        if (next.modal === "Command palette")
+          return {
+            ...next,
+            ...emptyResults,
+            query: value,
+            path: pathQuery(value) ? value : "",
+            error: "",
+          };
+
+        return folderPickers.includes(next.modal)
+          ? {
+              ...next,
+              ...emptyResults,
+              error: "",
+            }
+          : next;
       case "model":
-        return { ...next, effort: "", comparisons: [] };
+        return { ...next, speed: "", effort: "", comparisons: [] };
       case "draft":
         return { ...next, recall: -1 };
       case "editStage":
@@ -370,9 +502,14 @@ export const update = Workspace.update({
       case "modal": {
         const modal = {
           ...next,
+          ...(value === "Add project" ||
+          ($.model.modal === "Command palette" && value === "New thread in")
+            ? enterPicker($.model)
+            : emptyPicker),
           context: initialContext,
           linkText: "",
           modelFilter: "",
+          effortTarget: "",
           error: "",
           query: "",
           pullBase: $.model.pullBase || projectOf($.model)?.branch || "",
@@ -405,22 +542,6 @@ export const update = Workspace.update({
               ],
             ]).get(value) ?? "",
         };
-
-        if (
-          (value === "Choose models" || value === "Models") &&
-          $.model.online
-        ) {
-          const { environment, project } = modelTarget($.model);
-
-          if (environment !== "github")
-            return $.evolve({
-              ...modal,
-              discovering: true,
-              discoveryError: "",
-            }).run(
-              DiscoverModels.make({ environment, project, refresh: true }),
-            );
-        }
 
         return value === "Global defaults"
           ? { ...modal, ...defaultsForm($.model.data.defaults) }
@@ -694,7 +815,9 @@ export const update = Workspace.update({
             panel: true,
             preview: { ...$.model.preview, open: false, recording: false },
           })
-        : { ...$.model, [key]: !$.model[key] },
+        : key === "panel"
+          ? $.evolve({ panel: !workspacePanelOpen($.model) })
+          : { ...$.model, [key]: !$.model[key] },
   Mode: ($, { mode }) => $.evolve({ globalMode: mode }),
   ToggleInstructions: ($) =>
     $.evolve({ globalEnabled: !$.model.globalEnabled }),
@@ -781,7 +904,13 @@ export const update = Workspace.update({
     return open ? $.evolve(open.model).run(open.request) : next;
   },
   Error: ($, { message }) => {
-    const failure = { error: message, busy: false, fileJump: null };
+    const failure = {
+      error: message,
+      busy: false,
+      fileJump: null,
+      afterSend: null,
+      sendingDraft: "",
+    };
 
     if (
       $.model.modal === "Confirm GitHub Actions" ||

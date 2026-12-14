@@ -16,7 +16,7 @@ import {
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-panes-"));
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: {
     ...process.env,
     FACTORY_CODE_PORT: "0",

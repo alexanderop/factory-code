@@ -1,5 +1,5 @@
 import { Schema as S } from "effect";
-import { Action, workspaces } from "../../../shared/contracts.ts";
+import { Action, providerName, workspaces } from "../../../shared/contracts.ts";
 import {
   defaults,
   workspaceDefaults,
@@ -86,7 +86,10 @@ export function dailyPanel(h: H, m: Model) {
           value,
           options: values.map((value) => ({
             value,
-            label: projects.find((p) => p.id === value)?.name ?? value,
+            label:
+              key === "agent"
+                ? providerName(value)
+                : (projects.find((p) => p.id === value)?.name ?? value),
           })),
         },
         onEmit: { Changed: ({ value }) => change(key, value) },
@@ -234,18 +237,14 @@ export function dailyPanel(h: H, m: Model) {
     );
   }
 
-  const agents = [
-    "codex",
-    "claude-code",
-    "factory",
-    "acp",
-    "opencode",
-    "gemini",
-  ].filter((a) =>
-    a === "factory" ? project?.factory : m.data.providers.includes(a),
+  const agents = DailyChange.cases.Schedule.fields.provider.literals.filter(
+    (a) => (a === "factory" ? project?.factory : m.data.providers.includes(a)),
   );
 
-  const provider = val("agent", agents[0] ?? "codex");
+  const provider = S.decodeUnknownSync(
+    DailyChange.cases.Schedule.fields.provider,
+  )(val("agent", agents[0] ?? "codex"));
+
   const next = Date.parse(val("at")) || 0;
 
   return h.div(
@@ -264,7 +263,7 @@ export function dailyPanel(h: H, m: Model) {
             (projects.find((p) => p.id === job.project)?.name ??
               "Missing project") +
               " · " +
-              job.provider +
+              providerName(job.provider) +
               " · " +
               (job.enabled ? new Date(job.next).toLocaleString() : "Paused") +
               (job.minutes ? " · Every " + job.minutes + " min" : " · Once"),
@@ -361,9 +360,7 @@ export function dailyPanel(h: H, m: Model) {
               name: val("name"),
               prompt: val("task"),
               model: provider === "factory" ? "" : val("model"),
-              provider: S.decodeUnknownSync(
-                DailyChange.cases.Schedule.fields.provider,
-              )(provider),
+              provider,
               minutes: num("repeat", 0),
               next,
             }),

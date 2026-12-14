@@ -651,8 +651,11 @@ export function studio(
         m.data.projects.find((project) => project.id === p.id)?.actionsRepo
         ? h.div.class("scope-note cloud-option").children(
             h.span(
-              (f.warning ? "Local factory unavailable. " : "") +
-                "GitHub Actions uses the published default branch.",
+              (f.sketchcastRunner
+                ? "Local project runner available. "
+                : f.warning
+                  ? "Local factory unavailable. "
+                  : "") + "GitHub Actions uses the published default branch.",
             ),
             Button(h, {
               label: "Run on GitHub Actions",
@@ -662,7 +665,8 @@ export function studio(
               disabled: m.busy,
             }),
           )
-        : f.warning &&
+        : !f.sketchcastRunner &&
+            f.warning &&
             h.div
               .class("scope-note")
               .attr("title", f.warning)

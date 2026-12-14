@@ -17,7 +17,8 @@ import {
   inspectCloud,
 } from "../server/features/cloud/workflow.ts";
 import { openStore } from "../server/adapters/sqlite.ts";
-import { git, initExample, inspect } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
+import { git, inspect } from "../server/adapters/workspace.ts";
 
 const repo = "owner/example";
 const workflow = ".github/workflows/factory.yml";

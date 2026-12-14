@@ -2,6 +2,9 @@ import { Schema as S } from "effect";
 
 export const LocalProvider = S.Literals(["codex", "claude-code"]);
 
+export const AcpProvider = S.Literals(["acp", "opencode", "gemini", "copilot"]);
+export const isAcpProvider = S.is(AcpProvider);
+
 export const Effort = S.Literals([
   "",
   "none",
@@ -34,10 +37,17 @@ export function effortLabel(level: Effort) {
   return level[0].toUpperCase() + level.slice(1);
 }
 
+// An empty selection leaves the CLI configuration alone. "default" explicitly
+// restores standard speed after a priority turn on a continuing session.
+export const Speed = S.Literals(["", "priority", "default"]);
+
+export type Speed = typeof Speed.Type;
+
 export const ModelChoice = S.Struct({
   provider: LocalProvider,
   model: S.String,
   effort: S.optionalKey(Effort),
+  speed: S.optionalKey(Speed),
 });
 
 export type ModelChoice = typeof ModelChoice.Type;
@@ -56,6 +66,7 @@ export const ModelSettings = S.Struct({
   streamCodex: S.optionalKey(S.Boolean),
   revision: S.Int,
   custom: S.Array(NamedModel),
+  favorites: S.optionalKey(S.Array(ModelChoice)),
   defaults: S.Array(S.Struct({ ...ModelChoice.fields, project: S.String })),
 });
 
@@ -72,6 +83,7 @@ export const ModelChange = S.TaggedUnion({
   ClaudeInput: { enabled: S.Boolean },
   Streaming: { enabled: S.Boolean },
   Save: NamedModel.fields,
+  Favorite: { choice: ModelChoice, favorite: S.Boolean },
   Delete: ModelChoice.fields,
   Default: { project: S.String, choice: S.NullOr(ModelChoice) },
 });
@@ -93,17 +105,22 @@ export function modelKey(choice: ModelChoice) {
   return choice.provider + "/" + choice.model;
 }
 
+export const validModelId = (model: string) =>
+  /^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,99}$/.test(model);
+
 export function checkModel(model: string) {
-  if (model && !/^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,99}$/.test(model))
-    throw Error("Invalid model name.");
+  if (model && !validModelId(model)) throw Error("Invalid model name.");
 }
 
-export function checkChoice(choice: {
-  provider: string;
-  model: string;
-  effort?: Effort;
-}) {
+type ModelOptions = { effort?: Effort; speed?: Speed };
+
+export function checkChoice(
+  choice: ModelOptions & { provider: string; model: string },
+) {
   checkModel(choice.model);
+
+  if (choice.speed && choice.provider !== "codex")
+    throw Error("Speed overrides require Codex.");
 
   if (!choice.effort) return;
 
@@ -111,8 +128,14 @@ export function checkChoice(choice: {
     throw Error("Unsupported reasoning effort for this provider.");
 }
 
-export function effortFields(effort?: Effort) {
-  return effort ? { effort } : {};
+export function modelOptions(effort?: Effort, speed?: Speed) {
+  const options: ModelOptions = {};
+
+  if (effort) options.effort = effort;
+
+  if (speed) options.speed = speed;
+
+  return options;
 }
 
 export const DiscoveryRequest = S.Struct({
@@ -128,6 +151,7 @@ export const DiscoveredModel = S.Struct({
   levels: S.Array(Effort),
   preferred: Effort,
   context: S.Int,
+  fast: S.optionalKey(S.Boolean),
 });
 
 export type DiscoveredModel = typeof DiscoveredModel.Type;

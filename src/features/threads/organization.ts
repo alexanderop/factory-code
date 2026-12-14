@@ -1,3 +1,4 @@
+import { factoryQuestion } from "../../../shared/questions.ts";
 import { workspaces } from "../../../shared/contracts.ts";
 import { Schema as S } from "effect";
 import { unread, needsReview } from "../../../shared/attention.ts";
@@ -6,10 +7,20 @@ import { groupKey } from "../../../shared/sidebar.ts";
 import type { Run } from "../../../shared/contracts.ts";
 import type { Model } from "../../app/model.ts";
 
-const sections = ["Pinned", "Active", "Working", "Snoozed", "Settled"];
+export const shelves = ["Working", "Snoozed", "Settled"];
+const sections = ["Pinned", "Active", ...shelves];
+
+export function shelfClosed(m: Model, part: string) {
+  return (
+    m.filter === "Threads" &&
+    shelves.includes(part) &&
+    (m.folded["shelf/" + part] ?? true)
+  );
+}
 
 export const SidebarLayout = S.Struct({
   width: S.optionalKey(S.Int),
+  pinnedProjects: S.optionalKey(S.Array(S.String)),
   sideMain: S.optionalKey(S.Boolean),
   working: S.Boolean,
   projects: S.Boolean,
@@ -41,16 +52,16 @@ export function groups(m: Model) {
       (m.filter === "Archived" ? r.archived : !r.archived) &&
       (m.filter !== "Unread" || unread(r)) &&
       (m.filter !== "Inbox" || needsReview(r, m.data.approvals)) &&
-      (m.filter !== "Approvals" || r.status === "waiting") &&
+      (m.filter !== "Approvals" ||
+        (r.status === "waiting" && !factoryQuestion(r))) &&
       (!m.projectFilter || r.project === m.projectFilter) &&
       (!sections.includes(m.filter) || m.filter === section(r, working)),
   );
 
   const result: Heading[] = [];
 
-  for (const part of m.filter === "Threads"
-    ? sections.filter((s) => s !== "Snoozed")
-    : [m.filter]) {
+  for (const part of m.filter === "Threads" ? sections : [m.filter]) {
+    const closed = shelfClosed(m, part);
     const buckets = new Map<string, Run[]>();
 
     const folders = part === "Active" && m.layout.projects;
@@ -85,10 +96,7 @@ export function groups(m: Model) {
         ? (projects.get(project) ?? project)
         : (rows[0].organization?.group ?? "");
 
-      const collapsed =
-        !!bucket &&
-        part !== "Archived" &&
-        (m.folded[key] ?? (part === "Settled" || part === "Snoozed"));
+      const collapsed = !!bucket && part !== "Archived" && !!m.folded[key];
 
       const limit =
         part === "Settled" ? (m.limits[key] ?? pageSize) : rows.length;
@@ -105,12 +113,12 @@ export function groups(m: Model) {
         section: part,
         group,
         project,
-        more: collapsed ? 0 : rows.length - page.length,
+        more: closed || collapsed ? 0 : rows.length - page.length,
         name,
         title: name ? part + " · " + name : part,
         collapsed,
         rows,
-        visible: page,
+        visible: closed ? [] : page,
       });
     }
   }

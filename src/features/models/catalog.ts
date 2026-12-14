@@ -1,17 +1,19 @@
 import { Schema } from "effect";
 import {
+  AcpProvider,
   Effort,
-  effortFields,
+  modelOptions,
   effortLabel,
   levels,
   LocalProvider,
   modelKey,
   sameChoice,
+  validModelId,
   type ModelChoice,
   type NamedModel,
 } from "../../../shared/models.ts";
-import { projectOf, selected } from "../../app/model.ts";
-import { providerName } from "../../../shared/contracts.ts";
+import { projectOf, selected, usesDirect } from "../../app/model.ts";
+import { providerName, type Provider } from "../../../shared/contracts.ts";
 import type { Model } from "../../app/model.ts";
 
 export function modelTarget(m: Model) {
@@ -34,14 +36,14 @@ export function modelTarget(m: Model) {
 const local = Schema.is(LocalProvider);
 
 export function targets(
-  m: Pick<Model, "provider" | "model" | "effort" | "comparisons">,
+  m: Pick<Model, "provider" | "model" | "effort" | "speed" | "comparisons">,
 ): readonly ModelChoice[] {
   return local(m.provider)
     ? [
         {
           provider: m.provider,
           model: m.model.trim(),
-          ...effortFields(m.effort),
+          ...modelOptions(m.effort, m.speed),
         },
         ...m.comparisons,
       ]
@@ -53,7 +55,8 @@ export function modelTitle(choice: ModelChoice) {
     providerName(choice.provider) +
     " · " +
     (choice.model || "Provider default") +
-    (choice.effort ? " · " + effortLabel(choice.effort) : "")
+    (choice.effort ? " · " + effortLabel(choice.effort) : "") +
+    (choice.speed === "priority" ? " · Fast" : "")
   );
 }
 
@@ -75,12 +78,17 @@ export function catalog(m: Model) {
   for (const row of modelTarget(m).discovery?.models ?? [])
     add(row.provider, row.model, row.name);
 
+  for (const row of m.data.models.favorites ?? []) add(row.provider, row.model);
+
   for (const row of targets(m)) add(row.provider, row.model);
 
   for (const row of m.data.models.defaults) add(row.provider, row.model);
 
+  const environment = modelTarget(m).environment;
+
   for (const run of m.data.runs)
-    if (!run.remote && !run.cloud) add(run.provider, run.model);
+    if (!run.cloud && (run.remote?.environment ?? "local") === environment)
+      add(run.provider, run.model);
 
   for (const p of m.data.projects)
     for (const w of p.factory?.workers ?? []) add(w.provider, w.model);
@@ -88,12 +96,131 @@ export function catalog(m: Model) {
   return [...seen.values()];
 }
 
+export function canChooseModels(m: Model) {
+  const run = selected(m);
+
+  if (!run) return m.runner !== "github";
+
+  return (
+    !run.archived &&
+    !run.cloud &&
+    run.provider !== "example" &&
+    (!run.remote || (run.remote.interactive && run.remote.version > 0)) &&
+    (run.status !== "waiting" || m.followUp)
+  );
+}
+
+export function canCompare(m: Model) {
+  const project = projectOf(m);
+
+  return (
+    !m.thread &&
+    m.runner === "local" &&
+    !!project &&
+    !project.folder &&
+    project.branch !== "Preview"
+  );
+}
+
+export function pickerProviders(m: Model) {
+  const run = selected(m);
+  const direct = run ? !run.factory.path : usesDirect(m);
+  const { providers } = modelTarget(m);
+  const ids: Provider[] = ["codex", "claude-code"];
+
+  if (!direct) ids.unshift("factory");
+  else
+    for (const id of AcpProvider.literals) {
+      if (providers.includes(id)) ids.push(id);
+    }
+
+  return ids;
+}
+
+export function pickerRows(m: Model) {
+  const ids = pickerProviders(m);
+  const tab = m.modelFilter || m.provider;
+  const query = m.query.trim();
+  const text = query.toLowerCase();
+  const favorites = new Set(m.data.models.favorites?.map(modelKey));
+
+  const rows: {
+    provider: Provider;
+    model: string;
+    name: string;
+    favorite: boolean;
+    custom: boolean;
+    rank: number;
+  }[] = [];
+
+  function add(
+    provider: Provider,
+    model: string,
+    name: string,
+    custom = false,
+  ) {
+    const favorite = favorites.has(provider + "/" + model);
+
+    if (!text && !(tab === "favorites" ? favorite : tab === provider)) return;
+    const label = (name || model || "Provider default").toLowerCase();
+
+    const keywords =
+      label +
+      " " +
+      model.toLowerCase() +
+      " " +
+      providerName(provider).toLowerCase() +
+      " " +
+      provider;
+
+    if (!custom && !text.split(/\s+/).every((word) => keywords.includes(word)))
+      return;
+
+    const rank = custom
+      ? 5
+      : !text
+        ? 0
+        : label === text || model.toLowerCase() === text
+          ? 0
+          : label.startsWith(text)
+            ? 1
+            : favorite
+              ? 2
+              : 3;
+
+    rows.push({ provider, model, name, favorite, custom, rank });
+  }
+
+  for (const id of ids) {
+    if (local(id)) continue;
+    add(id, "", id === "factory" ? providerName(id) : "");
+
+    if (m.provider === id && m.model) add(id, m.model, "");
+  }
+
+  for (const row of catalog(m)) add(row.provider, row.model, row.name);
+
+  const provider = ids.find((id) => id === tab);
+
+  if (
+    provider &&
+    provider !== "factory" &&
+    validModelId(query) &&
+    !rows.some((row) => row.model === query && row.provider === provider)
+  )
+    add(provider, query, query, true);
+
+  return rows.sort((a, b) => a.rank - b.rank);
+}
+
 export function pick(m: Model, choice: ModelChoice, multiple: boolean) {
   const current = targets(m);
   const found = current.some((c) => sameChoice(c, choice));
 
   if (
-    (modelTarget(m).environment !== "local" && multiple) ||
+    m.busy ||
+    (multiple && !canCompare(m)) ||
+    (choice.model && !validModelId(choice.model)) ||
     (!modelTarget(m).providers.includes(choice.provider) &&
       !(multiple && found && !m.thread))
   )
@@ -104,6 +231,7 @@ export function pick(m: Model, choice: ModelChoice, multiple: boolean) {
       ...m,
       provider: choice.provider,
       model: choice.model,
+      speed: current.find((c) => sameChoice(c, choice))?.speed ?? "",
       effort:
         choice.effort ??
         current.find((c) => sameChoice(c, choice))?.effort ??
@@ -124,6 +252,7 @@ export function pick(m: Model, choice: ModelChoice, multiple: boolean) {
     provider: first.provider,
     model: first.model,
     effort: first.effort ?? "",
+    speed: first.speed ?? "",
     comparisons,
     error: "",
   };
@@ -153,7 +282,7 @@ export function optionsFor(m: Model, choice: ModelChoice): readonly Effort[] {
 export function setEffort(m: Model, choice: ModelChoice, effort: Effort) {
   if (
     m.busy ||
-    m.runner !== "local" ||
+    modelTarget(m).environment !== "local" ||
     (effort && !optionsFor(m, choice).includes(effort))
   )
     return m;
@@ -172,8 +301,47 @@ export function setEffort(m: Model, choice: ModelChoice, effort: Effort) {
   };
 }
 
+export function toggleFast(m: Model, choice: ModelChoice): Model {
+  const active = targets(m).find((row) => sameChoice(row, choice));
+
+  if (
+    m.busy ||
+    !active ||
+    active.provider !== "codex" ||
+    modelTarget(m).environment !== "local"
+  )
+    return m;
+  const speed = active.speed === "priority" ? "default" : "priority";
+
+  if (speed === "priority" && !metadata(m, active)?.fast) return m;
+
+  if (m.provider === active.provider && m.model === active.model)
+    return { ...m, speed, error: "" };
+
+  return {
+    ...m,
+    comparisons: m.comparisons.map((row) =>
+      sameChoice(row, active) ? { ...row, speed } : row,
+    ),
+    error: "",
+  };
+}
+
 export function effortIssue(m: Model) {
-  if (m.runner !== "local") return "";
+  if (modelTarget(m).environment !== "local") return "";
+
+  const unsupported = targets(m).find((row) => {
+    const info = metadata(m, row);
+
+    return row.speed === "priority" && info && !info.fast;
+  });
+
+  if (unsupported)
+    return (
+      "Fast mode is no longer available for " +
+      unsupported.model +
+      ". Turn it off before sending."
+    );
 
   const invalid = targets(m).find(
     (c) => c.effort && !optionsFor(m, c).includes(c.effort),
@@ -184,4 +352,24 @@ export function effortIssue(m: Model) {
         invalid.model +
         " before sending."
     : "";
+}
+
+export function discoveryStatus(m: Model) {
+  const { environment, providers, discovery: result } = modelTarget(m);
+
+  if (m.discovering === environment) return "Reading model metadata…";
+
+  if (!result) return "";
+
+  const sources = [
+    environment !== "local" && "Paired runner",
+    providers.includes("codex") &&
+      (result.refresh ? "Codex CLI refresh" : "Bundled Codex catalog"),
+    providers.includes("claude-code") &&
+      (result.accountClaude ? "Claude account" : "Claude CLI aliases"),
+  ];
+
+  return [result.models.length + " found", ...sources]
+    .filter(Boolean)
+    .join(" · ");
 }

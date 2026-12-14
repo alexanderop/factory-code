@@ -16,7 +16,7 @@ import { manual } from "./pdfFixture.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-pdf-"));
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: { ...process.env, FACTORY_CODE_HOME: home, FACTORY_CODE_PORT: "0" },
   stdio: ["ignore", "pipe", "inherit"],
 });
@@ -210,7 +210,7 @@ try {
   await canvas(1).waitFor();
   await click("Open guide.pdf");
   await canvas(2).waitFor();
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await page
     .getByLabel("Attach files", { exact: true })
     .setInputFiles("tests/fixtures/locked-guide.pdf");

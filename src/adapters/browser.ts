@@ -212,6 +212,7 @@ export function browserModel(): Model {
     stash: savedPrompts(),
     keys: bindings(),
     ...sidebarPreferences(),
+    sidebarNow: Date.now(),
     terminals: terminalLayouts(),
     viewport: window.innerWidth,
     desktop: !!window.factoryCodeDesktop,
@@ -464,33 +465,6 @@ export function browserEvents(state: BrowserState) {
 
           if (!recording && pickerKey(e)) {
             e.preventDefault();
-
-            return;
-          }
-
-          const palette = document.querySelector(".palette");
-
-          if (palette && ["ArrowUp", "ArrowDown", "Enter"].includes(e.key)) {
-            const options = Array.from(palette.querySelectorAll("button"));
-
-            const i = options.findIndex(
-              (item) => item === document.activeElement,
-            );
-
-            if (e.key === "Enter" && i >= 0) return;
-
-            if (!palette.contains(document.activeElement)) return;
-            e.preventDefault();
-
-            if (e.key === "Enter") options[0]?.click();
-            else
-              options[
-                e.key === "ArrowDown"
-                  ? (i + 1) % options.length
-                  : i < 1
-                    ? options.length - 1
-                    : i - 1
-              ]?.focus();
 
             return;
           }

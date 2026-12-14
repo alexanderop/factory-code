@@ -31,6 +31,7 @@ type Options = {
   cwd: string;
   model: string;
   effort: string;
+  speed?: string;
   guidance: string;
   input: string;
   images: string[];
@@ -333,6 +334,7 @@ export function codexServer(options: Options) {
 
     function startTurn(native: boolean) {
       const history = options.handoff;
+      const speed = options.speed ? { serviceTier: options.speed } : {};
 
       if (history?.stats.total)
         progress("", undefined, undefined, undefined, {
@@ -344,6 +346,7 @@ export function codexServer(options: Options) {
         params: {
           threadId,
           effort: effort || null,
+          ...speed,
           input: [
             {
               type: "text",

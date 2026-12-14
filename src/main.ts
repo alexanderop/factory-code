@@ -4,8 +4,9 @@ import { serverLayer } from "./features/terminal/servers.ts";
 import { terminalLayer } from "./adapters/terminalLayout.ts";
 import { appearanceLayer } from "./adapters/appearance.ts";
 import { pricesLayer } from "./adapters/usage.ts";
+import "./features/projects/picker.css";
+import "./features/shortcuts/palette.css";
 import "./features/questions/questions.css";
-import "./features/usage/usage.css";
 import { activityLayer } from "./adapters/activity.ts";
 import "./features/activity/activity.css";
 import { draftSync } from "./adapters/drafts.ts";
@@ -17,9 +18,9 @@ import { discoveryLayer } from "./adapters/discovery.ts";
 import { pullLayer, savePullsLayer } from "./adapters/pulls.ts";
 import "./features/git/diffs.css";
 import { saveDiffLayer } from "./adapters/diffs.ts";
+import { folderSearch } from "./adapters/projectFolders.ts";
 import { lookupLayer } from "./adapters/context.ts";
 import "./features/context/context.css";
-import "./features/models/models.css";
 import { readUploadLayer } from "./adapters/uploads.ts";
 import "./features/attachments/attachments.css";
 import { previewLayer } from "./adapters/preview.ts";
@@ -45,6 +46,11 @@ import {
 } from "./adapters/http.ts";
 import { nativeLayer, windowLayer } from "./adapters/desktop.ts";
 import "./style.css";
+import "./features/threads/conversation.css";
+import "./features/settings/settings.css";
+import "./features/studio/runView.css";
+import "./features/models/models.css";
+import "./features/usage/usage.css";
 import "./features/pdf/pdf.css";
 import "./features/archive/archive.css";
 import "./features/database/database.css";
@@ -56,6 +62,7 @@ import "./features/viewer/viewer.css";
 
 const app = workspace(browserModel(), {
   snapshots,
+  folderSearch,
   browserEvents,
   alerts: alertSubscription,
   draftSync,

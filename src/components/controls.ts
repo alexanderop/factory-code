@@ -54,7 +54,7 @@ export function Button<M>(h: Html.H<M>, props: ButtonProps<M>) {
 export const Property = <M>(h: Html.H<M>, title: string, value: string) =>
   h.div
     .class(
-      "tw:flex tw:items-start tw:justify-between tw:gap-[16px] tw:border-b tw:border-x-0 tw:border-t-0 tw:border-solid tw:border-rule tw:py-[10px]",
+      "property-row tw:flex tw:items-start tw:justify-between tw:gap-[16px] tw:border-b tw:border-x-0 tw:border-t-0 tw:border-solid tw:border-rule tw:py-[10px]",
     )
     .children(
       h.small(title),
@@ -73,6 +73,28 @@ export const Actions = <M>(h: Html.H<M>) =>
 export const inputStyle =
   "input tw:w-full tw:border tw:border-solid tw:border-outline tw:rounded-control tw:py-[9px] tw:px-[11px] tw:my-[7px] tw:bg-field";
 
+export function Segmented<M, Value extends string | number>(
+  h: Html.H<M>,
+  label: string,
+  current: Value,
+  choices: readonly Value[],
+  select: (value: Value) => M,
+  caption: (value: Value) => string = String,
+) {
+  return h.div
+    .class("segments")
+    .attrs({ role: "group", "aria-label": label })
+    .children(
+      choices.map((value) =>
+        h.button
+          .key(String(value))
+          .attrs({ type: "button", "aria-pressed": String(value === current) })
+          .on("click", select(value))
+          .children(caption(value)),
+      ),
+    );
+}
+
 interface NavigationProps<M> {
   readonly label: string;
   readonly detail?: string;
@@ -86,7 +108,7 @@ interface NavigationProps<M> {
 export function NavigationItem<M>(h: Html.H<M>, props: NavigationProps<M>) {
   return h.button
     .class(
-      "tw:flex tw:w-full tw:min-w-0 tw:items-center tw:gap-[12px] tw:rounded-[10px] tw:border tw:border-solid tw:p-[12px] tw:text-left tw:whitespace-normal",
+      "nav-item tw:flex tw:w-full tw:min-w-0 tw:items-center tw:gap-[12px] tw:rounded-[10px] tw:border tw:border-solid tw:p-[12px] tw:text-left tw:whitespace-normal",
       props.current === undefined && "tw:mb-[16px] tw:border-edge",
       props.current === false && "tw:mt-[5px] tw:border-transparent",
       props.current

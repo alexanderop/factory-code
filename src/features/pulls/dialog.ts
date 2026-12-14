@@ -1,4 +1,4 @@
-import { effortLabel, effortFields } from "../../../shared/models.ts";
+import { effortLabel, modelOptions } from "../../../shared/models.ts";
 import { PullAction, type PullDetails } from "../../../shared/pulls.ts";
 import {
   Action,
@@ -189,7 +189,7 @@ export function pullDialog(h: H, m: Model) {
       pull,
       provider,
       model,
-      ...effortFields(effort),
+      ...modelOptions(effort),
       direct: !factory,
       revision: project.revision,
     };

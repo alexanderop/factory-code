@@ -11,6 +11,7 @@ import { focus, type H } from "../../app/ui.ts";
 import { Button } from "../../components/controls.ts";
 import { Select } from "../../components/Select.ts";
 import {
+  discoveryStatus,
   modelTarget,
   metadata,
   optionsFor,
@@ -87,15 +88,9 @@ export function reasoning(
     );
 }
 
-export function composerReasoning(h: H, m: Model) {
-  const [first] = targets(m);
-
-  return first && reasoning(h, m, first, "Reasoning effort");
-}
-
 export function discovery(h: H, m: Model) {
   const { discovery: result, providers, environment } = modelTarget(m);
-  const disabled = !m.online || m.discovering || m.busy;
+  const disabled = !m.online || !!m.discovering || m.busy;
   const codex = providers.includes("codex");
   const claude = providers.includes("claude-code");
 
@@ -122,25 +117,9 @@ export function discovery(h: H, m: Model) {
     h.small
       .attr("role", "status")
       .children(
-        m.discovering
-          ? "Reading model metadata…"
-          : result
-            ? result.models.length +
-              " found · " +
-              [
-                codex &&
-                  (result.refresh
-                    ? "Codex CLI refresh"
-                    : "Bundled Codex catalog"),
-                claude &&
-                  (result.accountClaude
-                    ? "Claude account"
-                    : "Claude CLI aliases"),
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : "Load installed CLI options for this session." +
-              (codex ? " Refresh may contact your Codex provider." : ""),
+        discoveryStatus(m) ||
+          "Load installed CLI options for this session." +
+            (codex ? " Refresh may contact your Codex provider." : ""),
       ),
     result &&
       codex &&

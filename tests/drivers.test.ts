@@ -37,6 +37,10 @@ it("initializes ACP, selects a model, reviews a tool and receives streamed text"
   expect(result).toBe("Test passed");
   expect(acpCommand("gemini")?.args).toEqual(["--acp"]);
   expect(acpCommand("opencode")?.args).toEqual(["acp"]);
+  expect(acpCommand("copilot")).toEqual({
+    cli: "copilot",
+    args: ["--acp", "--stdio"],
+  });
 });
 
 it("scopes Claude initialization to the request and filters capabilities", () => {

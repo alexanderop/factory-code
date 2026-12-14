@@ -2,7 +2,7 @@ import { Action, type Run } from "../../../shared/contracts.ts";
 import { GitRequest } from "../../../shared/git.ts";
 import { canAsk, sideAgent, unused } from "../../../shared/sideChats.ts";
 import { branchPoint } from "../../../shared/forks.ts";
-import { checkChoice, effortFields } from "../../../shared/models.ts";
+import { checkChoice, modelOptions } from "../../../shared/models.ts";
 import { chatFactory } from "../../domain/chatFactory.ts";
 import { referencedRuns } from "./context.ts";
 import { followUp } from "./queue.ts";
@@ -98,7 +98,7 @@ export function sideChats(
         withParent: false,
       },
       ...agent,
-      ...effortFields(action.effort),
+      ...modelOptions(action.effort, action.speed),
       stage: "",
       factory: chatFactory(agent.provider),
       entries: inherited,

@@ -13,7 +13,7 @@ export function pickerKey(e: KeyboardEvent) {
     if (!panel) return false;
 
     const items = panel.querySelectorAll<HTMLButtonElement>(
-      ".model-choice,.command-item",
+      ".model-choice:enabled,.command-item:enabled,.project-option .picker-row:enabled",
     );
 
     if (!e.repeat) items[Number(e.code.slice(-1)) - 1]?.click();
@@ -31,20 +31,34 @@ export function pickerKey(e: KeyboardEvent) {
   const up = e.key === "ArrowUp";
   const down = e.key === "ArrowDown";
 
-  const filters = Array.from(
-    picker.querySelectorAll<HTMLButtonElement>(".model-providers button"),
+  const rail = Array.from(
+    picker.querySelectorAll<HTMLButtonElement>(
+      ".model-providers button[aria-pressed]",
+    ),
   );
 
-  const active = filters.findIndex(
+  const active = rail.findIndex(
     (b) => b.getAttribute("aria-pressed") === "true",
   );
 
-  const search = picker.querySelector<HTMLInputElement>("input");
+  const search = picker.querySelector<HTMLInputElement>(".model-heading input");
 
-  if (mod && e.shiftKey && (up || down) && filters.length) {
-    filters[
-      (active + filters.length + (up ? -1 : 1)) % filters.length
-    ]?.click();
+  const levels = Array.from(
+    picker.querySelectorAll<HTMLButtonElement>(".effort-option:enabled"),
+  );
+
+  const choices = Array.from(
+    picker.querySelectorAll<HTMLButtonElement>(
+      ".model-choice:enabled,.command-item:enabled",
+    ),
+  );
+
+  const step = (items: HTMLButtonElement[], index: number) => {
+    items[(index + items.length + (up ? -1 : 1)) % items.length]?.focus();
+  };
+
+  if (mod && e.shiftKey && (up || down) && rail.length) {
+    rail[(active + rail.length + (up ? -1 : 1)) % rail.length]?.click();
     search?.focus();
 
     return true;
@@ -60,8 +74,10 @@ export function pickerKey(e: KeyboardEvent) {
     }
 
     if (up || down) {
-      const i = filters.findIndex((item) => item === target);
-      filters[(i + filters.length + (up ? -1 : 1)) % filters.length]?.focus();
+      step(
+        rail,
+        rail.findIndex((row) => row === target),
+      );
 
       return true;
     }
@@ -69,44 +85,83 @@ export function pickerKey(e: KeyboardEvent) {
     return false;
   }
 
-  if (target instanceof HTMLSelectElement) {
-    if (e.key !== "ArrowLeft") return false;
-    target
-      .closest(".model-row")
-      ?.querySelector<HTMLButtonElement>(".model-choice")
-      ?.focus();
+  if (target.closest(".effort-options")) {
+    if (e.key === "ArrowLeft") {
+      search?.focus();
 
-    return true;
+      return true;
+    }
+
+    if (up || down) {
+      step(
+        levels,
+        levels.findIndex((row) => row === target),
+      );
+
+      return true;
+    }
+
+    if (e.key.length === 1 && /^[a-z]$/i.test(e.key)) {
+      const match = levels.find((row) =>
+        row
+          .getAttribute("aria-label")
+          ?.toLowerCase()
+          .startsWith(e.key.toLowerCase()),
+      );
+
+      match?.focus();
+
+      return !!match;
+    }
+
+    return false;
   }
 
-  const list = Array.from(
-    picker.querySelectorAll<HTMLButtonElement>(
-      ".model-choice:enabled,.command-item:enabled",
-    ),
-  );
-
-  const i = list.findIndex((item) => item === target);
+  const i = choices.findIndex((row) => row === target);
 
   if (target !== search && i < 0) return false;
 
   if (
-    (e.key === "ArrowLeft" && (target !== search || !search?.value)) ||
-    (target === search && e.shiftKey && e.key === "Tab")
+    !search?.value &&
+    (e.key === "ArrowLeft" ||
+      (target === search && e.shiftKey && e.key === "Tab"))
   ) {
-    filters[active]?.focus();
+    rail[active]?.focus();
 
     return active >= 0;
   }
 
-  if (e.key === "ArrowRight" && i >= 0) {
-    const select = target.closest(".model-row")?.querySelector("select");
-    select?.focus();
+  if (e.key === "ArrowLeft" && i >= 0 && search) {
+    search.focus();
 
-    return !!select;
+    return true;
   }
 
-  if (e.key === "Enter" && target === search) {
-    list[0]?.click();
+  if (
+    e.key === "ArrowRight" &&
+    search &&
+    (i >= 0 || search.selectionStart === search.value.length)
+  ) {
+    if (i >= 0 && choices[i].getAttribute("aria-pressed") !== "true")
+      choices[i].click();
+    else
+      (
+        levels.find((row) => row.getAttribute("aria-checked") === "true") ??
+        levels[0]
+      )?.focus();
+
+    return true;
+  }
+
+  if (e.key === "Enter" && (target === search || e.shiftKey)) {
+    const row = choices[Math.max(0, i)];
+
+    if (e.shiftKey)
+      row
+        ?.closest(".model-row")
+        ?.querySelector<HTMLButtonElement>(".model-compare:enabled")
+        ?.click();
+    else row?.click();
 
     return true;
   }
@@ -114,10 +169,7 @@ export function pickerKey(e: KeyboardEvent) {
   if (!up && !down) return false;
 
   if (up && i === 0 && search) search.focus();
-  else
-    list[
-      down ? (i + 1) % list.length : i < 1 ? list.length - 1 : i - 1
-    ]?.focus();
+  else step(choices, i < 0 && up ? 0 : i);
 
   return true;
 }

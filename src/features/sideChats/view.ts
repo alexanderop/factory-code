@@ -1,7 +1,7 @@
 import { approvalCards } from "../permissions/view.ts";
 import { questionPanel } from "../questions/view.ts";
 import { previewFor, liveReply, incomplete } from "../activity/replies.ts";
-import { effortLabel, effortFields } from "../../../shared/models.ts";
+import { effortLabel, modelOptions } from "../../../shared/models.ts";
 import { handoffReceipt, sessionReceipt } from "../context/history.ts";
 import { rendered } from "../markdown/view.ts";
 import { timeline } from "../activity/state.ts";
@@ -140,7 +140,7 @@ export function sideConfirm(h: H, m: Model, parent: Run) {
         prompt,
         provider: chat.provider,
         model: chat.model,
-        ...effortFields(chat.effort),
+        ...modelOptions(chat.effort, chat.speed),
         workspaceVersion: chat.workspaceVersion ?? "",
         ...request,
       });

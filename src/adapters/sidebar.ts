@@ -37,7 +37,13 @@ export const sidebarLayer = SaveSidebar.toLayer(
       try {
         localStorage.setItem(key, JSON.stringify({ folded, layout }));
 
-        return Msg.SidebarSaved({ folded, error: "" });
+        return Msg.SidebarSaved({
+          folded,
+          error: "",
+          ...(layout.pinnedProjects && {
+            pinnedProjects: layout.pinnedProjects,
+          }),
+        });
       } catch {
         return Msg.SidebarSaved({
           folded,
@@ -202,12 +208,18 @@ export function sidebarEvents(emit: (msg: Msg) => void) {
     options,
   );
 
+  const clock = window.setInterval(
+    () => emit(Msg.SidebarTime({ now: Date.now() })),
+    60000,
+  );
+
   widthEvents(emit, controller.signal);
   const dispose = sweepEvents(emit, controller.signal);
 
   return () => {
     end();
     dispose();
+    window.clearInterval(clock);
     controller.abort();
   };
 }

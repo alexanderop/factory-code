@@ -32,6 +32,8 @@ const guidance = claude
 
 assert.match(guidance, /You are running inside Factory Code/);
 
+assert.match(guidance, /add_project/);
+
 assert.doesNotMatch(
   guidance,
   /first request|Local rules win|runs tests before review/,
@@ -45,6 +47,7 @@ try {
   await client.connect(new StdioClientTransport(config));
   const names = (await client.listTools()).tools.map((t) => t.name);
   assert.deepEqual(names.sort(), [
+    "add_project",
     "ask_user",
     "factory_inspect",
     "factory_propose",
@@ -116,6 +119,26 @@ try {
 
       assert(!rendered.isError);
     } else {
+      assert(
+        (
+          await client.callTool({
+            name: "add_project",
+            arguments: {
+              mode: "clone",
+              name: "bad",
+              source: "https://user:token@example.org/repo",
+            },
+          })
+        ).isError,
+      );
+      assert(
+        !(
+          await client.callTool({
+            name: "add_project",
+            arguments: { mode: "new", name: "agent-project" },
+          })
+        ).isError,
+      );
       assert(
         !(
           await client.callTool({

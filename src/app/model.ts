@@ -1,3 +1,5 @@
+import { emptyPicker } from "../features/projects/state.ts";
+import { FolderListing, ProjectIntent } from "../../shared/projectPicker.ts";
 import { Outbox, Report, Connected, Pending } from "../../shared/connected.ts";
 import { RewindPlan } from "../../shared/rewind.ts";
 import {
@@ -62,6 +64,7 @@ import { targets } from "../features/models/catalog.ts";
 import {
   ModelChoice,
   Effort,
+  Speed,
   Discovery,
   LocalProvider,
   BatchResult,
@@ -109,10 +112,11 @@ import {
   Action,
   CloudPlan,
   RemotePlan,
-  localFactoryReady,
+  hasProjectFactory,
   projectFactory,
   permitted,
   Provider,
+  Project,
   State,
   Mode,
   Defaults,
@@ -164,6 +168,7 @@ const fields = [
   "detail",
   "model",
   "modelFilter",
+  "effortTarget",
   "title",
   "error",
   "filter",
@@ -236,6 +241,7 @@ const values = {
   detail: "",
   model: "",
   modelFilter: "",
+  effortTarget: "",
   title: "",
   error: "",
   filter: "Threads",
@@ -313,6 +319,18 @@ export const threadForm = (settings: State["threadSettings"]) => ({
 });
 
 export const Model = S.Struct({
+  recentThreads: S.Array(S.Struct({ id: S.String, at: S.Number })),
+  pickerIndex: S.Int,
+  pickerTrail: S.Array(
+    S.Struct({
+      modal: S.String,
+      query: S.String,
+      path: S.String,
+      pickerIndex: S.Int,
+    }),
+  ),
+  completeFolder: S.Boolean,
+  projectFolders: S.NullOr(FolderListing),
   actionEditor: ActionEditor,
   markdownRaw: S.String,
   fileJump: S.NullOr(S.Struct({ path: S.String, location: FileLocation })),
@@ -342,6 +360,9 @@ export const Model = S.Struct({
   receipts: S.Array(Receipt),
   layout: SidebarLayout,
   limits: S.Record(S.String, S.Int),
+  sidebarNow: S.Number,
+  sidebarQuery: S.String,
+  sidebarIndex: S.Int,
   folded: S.Record(S.String, S.Boolean),
   viewport: S.Int,
   sidebarPreview: S.NullOr(S.Int),
@@ -359,9 +380,11 @@ export const Model = S.Struct({
   context: ContextState,
   draftEpoch: S.Int,
   afterSend: S.NullOr(S.String),
+  sendingDraft: S.String,
   effort: Effort,
+  speed: Speed,
   discovery: S.NullOr(Discovery),
-  discovering: S.Boolean,
+  discovering: S.String,
   discoveryError: S.String,
   comparisons: S.Array(ModelChoice),
   modelProvider: LocalProvider,
@@ -434,7 +457,7 @@ export const Model = S.Struct({
   narrow: S.Boolean,
   compact: S.Boolean,
   side: S.Boolean,
-  panel: S.Boolean,
+  panel: S.NullOr(S.Boolean),
   shell: S.Boolean,
   runningShells: RunningShells,
   diffs: DiffPreferences,
@@ -462,6 +485,8 @@ export const Model = S.Struct({
 export type Model = typeof Model.Type;
 
 export const initial: Model = {
+  recentThreads: [],
+  ...emptyPicker,
   actionEditor: emptyEditor,
   markdownRaw: "",
   fileReload: 0,
@@ -491,6 +516,9 @@ export const initial: Model = {
   receipts: [],
   layout: defaultLayout,
   limits: {},
+  sidebarNow: 0,
+  sidebarQuery: "",
+  sidebarIndex: 0,
   folded: {},
   viewport: 1280,
   sidebarPreview: null,
@@ -508,9 +536,11 @@ export const initial: Model = {
   ...values,
   draftEpoch: 0,
   afterSend: null,
+  sendingDraft: "",
+  speed: "",
   effort: "",
   discovery: null,
-  discovering: false,
+  discovering: "",
   discoveryError: "",
   comparisons: [],
   modelProvider: "codex",
@@ -581,7 +611,7 @@ export const initial: Model = {
   narrow: false,
   compact: false,
   side: true,
-  panel: true,
+  panel: null,
   shell: false,
   runningShells: [],
   diffs: defaultDiffs,
@@ -600,6 +630,15 @@ export const initial: Model = {
 };
 
 export const Msg = UiSchema.TaggedEnum({
+  ProjectFolders: { listing: FolderListing },
+  CompleteFolder: {},
+  BackPicker: {},
+  SidebarTime: { now: S.Number },
+  SearchSidebar: { query: S.String, index: S.Int },
+  FocusPicker: { index: S.Int },
+  PickProject: { id: S.String },
+  PinProject: { id: S.String },
+  ReviewProject: { intent: ProjectIntent },
   OpenActions: { project: S.String },
   EditScript: { form: Script, remove: S.Boolean },
   ScriptRequest: { request: ProjectRequest },
@@ -701,11 +740,16 @@ export const Msg = UiSchema.TaggedEnum({
   DailyForm: { values: S.Record(S.String, S.String) },
   Set: { key: S.Literals(fields), value: S.String },
   Discover: { refresh: S.Boolean },
-  Discovered: { result: S.NullOr(Discovery), error: S.String },
+  Discovered: {
+    environment: S.String,
+    result: S.NullOr(Discovery),
+    error: S.String,
+  },
+  ToggleFast: { choice: ModelChoice },
   Reasoning: { choice: ModelChoice, effort: Effort },
   PickModel: { choice: ModelChoice, multiple: S.Boolean },
   ModelForm: { provider: LocalProvider, model: S.String, name: S.String },
-  Provider: { provider: Provider },
+  Provider: { provider: Provider, model: S.optionalKey(S.String) },
   Target: { id: S.String },
   Workflow: { value: S.String },
   Configure: { id: S.String },
@@ -810,6 +854,7 @@ export const Msg = UiSchema.TaggedEnum({
   ChangeSource: { source: S.String, stage: S.optionalKey(S.String) },
   ResetSource: {},
   Select: { id: S.String },
+  FactoryDraft: {},
   New: {
     id: S.String,
     group: S.optionalKey(S.String),
@@ -858,7 +903,11 @@ export const Msg = UiSchema.TaggedEnum({
   },
   Send: { action: Action },
   Fold: { key: S.String, collapsed: S.Boolean },
-  SidebarSaved: { error: S.String, folded: S.Record(S.String, S.Boolean) },
+  SidebarSaved: {
+    error: S.String,
+    folded: S.Record(S.String, S.Boolean),
+    pinnedProjects: S.optionalKey(S.Array(S.String)),
+  },
   Layout: { layout: SidebarLayout },
   ShowMore: { key: S.String },
   UndoExpired: { token: S.String },
@@ -876,6 +925,7 @@ export const Msg = UiSchema.TaggedEnum({
     after: S.Boolean,
   },
   Done: {
+    addedProject: S.optionalKey(S.NullOr(Project)),
     rewindPlan: S.optionalKey(S.NullOr(RewindPlan)),
     receipt: S.NullOr(Receipt),
     batch: S.NullOr(BatchResult),
@@ -904,7 +954,9 @@ export const selected = (m: Model) =>
 export const projectOf = (m: Model) =>
   workspaces(m.data).find(
     (p) => p.id === (selected(m)?.project || m.project),
-  ) ?? m.data.projects[0];
+  ) ??
+  m.data.projects[0] ??
+  m.data.scratch;
 
 export function studioTarget(m: Model) {
   const p = projectOf(m),
@@ -976,6 +1028,7 @@ export function currentDrafts(
     | "provider"
     | "model"
     | "effort"
+    | "speed"
     | "comparisons"
     | "runner"
     | "workflow"
@@ -1033,6 +1086,8 @@ export function choose(
 
   return {
     ...m,
+    sidebarQuery: "",
+    sidebarIndex: 0,
     runner: "local",
     runnerPermission: "standard",
     cloudPlan: null,
@@ -1042,6 +1097,13 @@ export function choose(
     sideId: "",
     sideSeed: "",
     opened: m.opened + 1,
+    recentThreads:
+      run && !run.sideChat && !run.archived && id !== m.thread
+        ? [
+            { id, at: Date.now() },
+            ...m.recentThreads.filter((item) => item.id !== id),
+          ].slice(0, 12)
+        : m.recentThreads,
     announce: run?.status === "running" ? "Working" : "",
     activityFind: closedFind,
     draftGroup,
@@ -1071,6 +1133,7 @@ export function choose(
     fileFilter: "",
     provider: agent?.provider ?? m.provider,
     model: agent?.model ?? m.model,
+    speed: agent ? (agent.speed ?? "") : m.speed,
     effort: agent ? (agent.effort ?? "") : m.effort,
     git: null,
     gitTab: "Recorded",
@@ -1130,9 +1193,12 @@ export function dropScratchHistory(m: Model, id: string): Model {
 }
 
 export function fresh(m: Model, id: string, group = "", slot = ""): Model {
-  const p = workspaces(m.data).find((p) => p.id === id) ?? m.data.projects[0];
+  const p =
+    workspaces(m.data).find((p) => p.id === id) ??
+    m.data.projects[0] ??
+    m.data.scratch;
 
-  const project = id || p?.id || "";
+  const project = p?.id ?? id;
   const base = choose(m, "", project, group, slot);
 
   return {
@@ -1152,7 +1218,9 @@ export function draftMode(
   const p = workspaces(m.data).find((p) => p.id === project);
   const draft = pending?.launch;
   const [first, ...comparisons] = draft?.models ?? [];
-  const factory = !!p && localFactoryReady(p);
+  const factory = !!p && hasProjectFactory(p);
+
+  if (p?.factory?.sketchcastRunner) return modeFor(m, true, undefined, project);
 
   return first && draft && (draft.direct || factory)
     ? {
@@ -1160,6 +1228,7 @@ export function draftMode(
         provider: first.provider,
         model: first.model,
         effort: first.effort ?? "",
+        speed: first.speed ?? "",
         comparisons: p?.folder ? [] : comparisons,
       }
     : modeFor(m, factory, undefined, project);
@@ -1170,7 +1239,10 @@ export function modeFor(
   factory: boolean,
   remoteProviders?: readonly string[],
   project = m.project,
-): Pick<Model, "workflow" | "provider" | "model" | "effort" | "comparisons"> {
+): Pick<
+  Model,
+  "workflow" | "provider" | "model" | "effort" | "speed" | "comparisons"
+> {
   const providers = remoteProviders ?? m.data.providers;
 
   if (!factory && !remoteProviders) {
@@ -1183,6 +1255,7 @@ export function modeFor(
         workflow: "direct",
         provider: preferred.provider,
         model: preferred.model,
+        speed: "",
         effort: preferred.effort ?? "",
         comparisons: [],
       };
@@ -1203,6 +1276,7 @@ export function modeFor(
         comparisons: [],
         provider: previous.provider,
         model: previous.model,
+        speed: "",
         effort: previous.effort ?? "",
       };
   }
@@ -1218,6 +1292,7 @@ export function modeFor(
           ? "claude-code"
           : (Provider.literals.find((id) => providers.includes(id)) ?? "codex"),
     model: "",
+    speed: "",
     effort: "",
   };
 }
@@ -1229,13 +1304,20 @@ export function environmentOf(m: Model) {
   return m.data.environments.find((e) => e.id === m.runner);
 }
 
+export function workspacePanelOpen(m: Model) {
+  const factory = selected(m)?.factory ?? projectOf(m)?.factory;
+
+  return m.panel ?? (!!factory?.path && !usesDirect(m));
+}
+
 export function usesDirect(m: Model) {
   const p = projectOf(m);
 
   return (
     !m.thread &&
     m.runner !== "github" &&
+    !(m.runner === "local" && p.factory?.sketchcastRunner) &&
     (m.workflow === "direct" ||
-      (m.runner === "local" ? !localFactoryReady(p) : !projectFactory(p)))
+      (m.runner === "local" ? !hasProjectFactory(p) : !projectFactory(p)))
   );
 }

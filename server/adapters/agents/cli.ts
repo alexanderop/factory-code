@@ -21,20 +21,11 @@ import { watching } from "../../../shared/watches.ts";
 import { linkedPulls, pullUrl } from "../../../shared/linkedPulls.ts";
 import type { Grant } from "../browser/host.ts";
 import { expandReviews } from "../../../shared/context.ts";
-import {
-  accessSync,
-  constants,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, delimiter, join, resolve } from "node:path";
+import { accessSync, constants } from "node:fs";
+import { dirname, delimiter, join } from "node:path";
 import type { Agent } from "../../ports.ts";
-import type { Run, Stage } from "../../../shared/contracts.ts";
 import { harnessInstructions } from "./harness.ts";
 import { attachments } from "./attachments.ts";
-
-const sample = resolve(import.meta.dirname, "../../../example");
 
 export function available(name: string) {
   return (process.env.PATH ?? "").split(delimiter).some((dir) => {
@@ -46,83 +37,6 @@ export function available(name: string) {
       return false;
     }
   });
-}
-
-const regression = `
-test('ignores a repeated submission', () => {
-  const todo = { id: 1, title: 'Get milk' }
-  assert.deepEqual(addTodo([todo], todo), [todo])
-})
-`;
-
-// A fixed, offline exercise. Never execute an imported project's scripts as a demo.
-export async function demo(run: Run, step: Stage, signal: AbortSignal) {
-  const source = "src/todos.mjs",
-    tests = "src/todos.test.mjs";
-
-  const original = readFileSync(join(sample, source), "utf8"),
-    before = readFileSync(join(sample, tests), "utf8");
-
-  const fixed = original.replace(
-    "  return",
-    "  if (list.some(item => item.id === todo.id)) return list\n  return",
-  );
-
-  const file = (path: string) => join(run.cwd, path);
-
-  const check = (path: string, text: string) => {
-    if (
-      realpathSync(file(path)) !== realpathSync(run.cwd) + "/" + path ||
-      readFileSync(file(path), "utf8") !== text
-    )
-      throw Error(
-        "Example files changed. Start a new demo from a clean example.",
-      );
-  };
-
-  if (step.id === "reproduce") {
-    check(source, original);
-    check(tests, before);
-
-    const count = await command(
-      run.cwd,
-      process.execPath,
-      ["--input-type=module"],
-      original + "\nconsole.log(addTodo([{id:1}], {id:1}).length)",
-      signal,
-    );
-
-    if (count !== "2") throw Error("Could not reproduce the duplicate.");
-
-    return "Confirmed the bug. Submitting the same ID twice inserts two rows. addTodo appends every item without checking its ID.";
-  }
-
-  if (step.id === "fix") {
-    check(source, original);
-    check(tests, before);
-    writeFileSync(file(source), fixed);
-    writeFileSync(file(tests), before + regression);
-
-    return "Added an ID check before inserting a todo and a regression test for repeated submissions.";
-  }
-
-  check(source, fixed);
-  check(tests, before + regression);
-
-  if (step.id === "review")
-    return "Both changes match the expected patch. Todos with the same title and different IDs are still allowed.";
-
-  if (step.id !== "verify") throw Error("Unsupported example stage");
-
-  const output = await command(
-    run.cwd,
-    process.execPath,
-    ["--test", tests],
-    "",
-    signal,
-  );
-
-  return "All 3 tests passed.\n\n" + output;
 }
 
 export function agentWithBrowser(
@@ -355,7 +269,10 @@ async function execute(
   const input = prompt(session?.resume ? current : context);
   const effort = run.provider === "factory" ? "" : (run.effort ?? "");
 
-  if (run.provider !== "factory") checkChoice({ provider, model, effort });
+  const speed = run.provider === "codex" ? (run.speed ?? "") : "";
+
+  if (run.provider !== "factory")
+    checkChoice({ provider, model, effort, speed });
   const acp = acpCommand(provider);
 
   if (acp) {
@@ -382,6 +299,8 @@ async function execute(
   if (provider !== "codex" && provider !== "claude-code")
     throw Error("Agent is unavailable.");
   const flags = model ? ["--model", model] : [];
+
+  if (speed) flags.push("-c", "service_tier=" + JSON.stringify(speed));
 
   if (effort) {
     if (provider === "codex")
@@ -499,6 +418,7 @@ async function execute(
         cwd: run.cwd,
         model,
         effort,
+        speed,
         guidance,
         input,
         images,
@@ -545,7 +465,7 @@ async function execute(
 
 export function installed() {
   return [
-    ...["gemini", "opencode"].filter(available),
+    ...["gemini", "opencode", "copilot"].filter(available),
     ...(process.env.FACTORY_CODE_ACP ? ["acp"] : []),
     ...(available("codex") ? ["codex"] : []),
     ...(available("claude") ? ["claude-code"] : []),

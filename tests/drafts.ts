@@ -1,3 +1,4 @@
+import { customModel, selection } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -36,6 +37,7 @@ git(
 writeFileSync(
   join(home, "codex"),
   `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 set -eu
 file="$FACTORY_CODE_HOME/turns"
 pwd -P >> "$FACTORY_CODE_HOME/paths"
@@ -103,7 +105,6 @@ try {
 
   async function send() {
     await click("Send request");
-    await click("Start run");
   }
 
   const value = async (text: string) => {
@@ -121,7 +122,7 @@ try {
   const alpha = "Plan release";
   const beta = "Check docs";
 
-  await field("Default model").fill("alpha");
+  await customModel(page, "alpha");
   await message.fill(alpha);
   await page.getByLabel("Attach files", { exact: true }).setInputFiles({
     name: "outline.txt",
@@ -131,20 +132,21 @@ try {
   await button("Remove outline.txt").waitFor();
   assert.equal(await draft(alpha).count(), 0);
   await page.keyboard.press("Control+n");
+  await field("Search projects").press("Enter");
   await value("");
   await draft(alpha).waitFor();
   assert.equal(await button("Remove outline.txt").count(), 0);
-  await field("Default model").fill("beta");
+  await customModel(page, "beta");
   await message.fill(beta);
   await page.keyboard.press("Control+1");
   await value(alpha);
-  assert.equal(await field("Default model").inputValue(), "alpha");
+  assert.equal((await selection(page)).model, "alpha");
   await button("Remove outline.txt").waitFor();
   await page.keyboard.press("Control+1");
   await value(beta);
   await page.reload();
   await value(beta);
-  assert.equal(await field("Default model").inputValue(), "beta");
+  assert.equal((await selection(page)).model, "beta");
 
   const intercepted = page.waitForEvent("request", (r) =>
     r.url().endsWith("/api/uploads"),
@@ -219,12 +221,12 @@ try {
   await other
     .getByRole("button", { name: "Unsent draft · plain · " + alpha })
     .click();
-  await other
-    .getByRole("textbox", { name: "Default model" })
-    .fill("shared-model");
-  await otherMessage.fill("Updated release");
+  await customModel(other, "shared-model");
+  await otherMessage.getByText(alpha, { exact: true }).waitFor();
+  await otherMessage.press("ControlOrMeta+a");
+  await other.keyboard.insertText("Updated release");
   await value("Updated release");
-  assert.equal(await field("Default model").inputValue(), "shared-model");
+  assert.equal((await selection(page)).model, "shared-model");
   await message.fill(alpha);
   await otherMessage.getByText(alpha, { exact: true }).waitFor();
   await other.close();
@@ -250,12 +252,12 @@ try {
   assert.match(readFileSync(join(home, "message-0"), "utf8"), /outline\.txt/);
   assert.equal(await draft(alpha).count(), 0);
   await message.fill("A follow-up");
-  await field("Default model").fill("follow-up");
+  await customModel(page, "follow-up");
   await click("Discard draft");
   await value("");
   await click("Undo");
   await value("A follow-up");
-  assert.equal(await field("Default model").inputValue(), "follow-up");
+  assert.equal((await selection(page)).model, "follow-up");
   await discard("Other tab");
   await button("Undo").waitFor();
   await button("Undo").waitFor({ state: "hidden" });

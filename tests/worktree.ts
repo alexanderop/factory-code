@@ -31,7 +31,7 @@ esac
   { mode: 0o755 },
 );
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: {
     ...process.env,
     PATH: home + ":" + process.env.PATH,
@@ -347,7 +347,8 @@ try {
   await click("Indefinitely");
   await button("Snoozed (1)").waitFor();
   await page.reload();
-  await click("Snoozed (1)");
+  await click("Filter threads");
+  await click("Snoozed");
   await page.getByRole("heading", { name: /Snoozed · Quality/ }).waitFor();
   await page.keyboard.press("Control+Alt+s");
   await click("Wake thread");
@@ -386,6 +387,7 @@ try {
   await page.getByRole("heading", { name: /Pinned · Quality/ }).waitFor();
   await click("Thread options");
   await click("Settle thread");
+  await click("Settled (1)");
   await page.getByRole("heading", { name: /Settled · Quality/ }).waitFor();
   await click("Filter threads");
   await click("Settled");
@@ -395,7 +397,7 @@ try {
   await click("Clear filters");
   await page.getByRole("heading", { name: /Active · Quality/ }).waitFor();
   await click("Add project");
-  await click("New repository");
+  await click("New project");
   const name = page.getByRole("textbox", { name: "Project folder name" });
   await name.fill("fresh-project");
   await click("Create and open");
@@ -410,7 +412,7 @@ try {
     .getByRole("complementary")
     .getByRole("button", { name: "Add project" })
     .click();
-  await click("Clone repository");
+  await click("Git URL");
   await name.fill("copy");
   await page.getByRole("textbox", { name: "Repository URL" }).fill(project);
   await click("Clone and open");

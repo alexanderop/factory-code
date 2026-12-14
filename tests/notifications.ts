@@ -8,18 +8,19 @@ import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { openStore } from "../server/adapters/sqlite.ts";
-import { initExample, inspect } from "../server/adapters/workspace.ts";
-import { Action, promptExample } from "../shared/contracts.ts";
+import { initExample, promptExample } from "./example.ts";
+import { inspect } from "../server/adapters/workspace.ts";
+import { Action } from "../shared/contracts.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-notices-"));
 const db = openStore(home, []);
-const project = inspect("example", initExample(home), true);
+const project = inspect("fixture", initExample(home), true);
 
 db.put(project);
 
 db.close();
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: { ...process.env, FACTORY_CODE_HOME: home, FACTORY_CODE_PORT: "0" },
   stdio: ["ignore", "pipe", "inherit"],
 });

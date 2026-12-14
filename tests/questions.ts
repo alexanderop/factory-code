@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ const home = mkdtempSync(join(tmpdir(), "factory-code-questions-"));
 writeFileSync(
   join(home, "codex"),
   `#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const home=process.env.FACTORY_CODE_HOME;
@@ -65,6 +67,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 writeFileSync(
   join(home, "claude"),
   `#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 assert.ok(process.argv.includes("--permission-prompt-tool"));
 const send=data=>console.log(JSON.stringify(data));
@@ -155,15 +158,13 @@ try {
     .waitFor();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Alt+n");
-  const provider = page.getByRole("combobox", { name: "Provider" });
 
   const send = async (task: string) => {
     await message.fill(task);
     await click("Send request");
-    await click("Start run");
   };
 
-  await provider.selectOption("codex");
+  await chooseProvider(page, "codex");
   await send("Questions please");
   await see("Waiting for your answer");
   await field("Custom answer").fill("My unsent alternative");
@@ -237,7 +238,7 @@ try {
     .waitFor({ state: "hidden" });
   await click("Close side chat");
   await page.keyboard.press("Control+Alt+n");
-  await provider.selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await send("Ask a multi-select question");
   await click("Tests");
   await click("Lint");

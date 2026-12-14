@@ -4,7 +4,7 @@ import {
   compactCommand,
 } from "../../../shared/sessions.ts";
 import { afterSteer, steerDraft } from "./steering.ts";
-import { effortFields } from "../../../shared/models.ts";
+import { modelOptions } from "../../../shared/models.ts";
 import { effortIssue } from "../models/catalog.ts";
 import { sideCommand } from "../../../shared/sideChats.ts";
 import { accessFields } from "../../../shared/context.ts";
@@ -164,7 +164,7 @@ export const composerUpdates = {
         ...access,
         provider: m.provider,
         model: m.model.trim(),
-        ...effortFields(m.effort),
+        ...modelOptions(m.effort, m.speed),
       }),
     });
 

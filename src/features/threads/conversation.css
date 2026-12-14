@@ -1,0 +1,197 @@
+.direct-factory {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 0 12px 8px;
+  font-size: 12.5px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.direct-factory strong {
+  font-weight: 550;
+  color: var(--text);
+}
+.direct-factory :is(.ic, .plain) {
+  color: var(--blue);
+}
+.thread-actions-trigger {
+  anchor-name: --thread-actions;
+  min-width: 0;
+  gap: 4px;
+  text-align: left;
+}
+.thread-actions-trigger .ic {
+  flex: none;
+  color: var(--dim);
+  opacity: 0;
+}
+.thread-actions-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) .ic {
+  opacity: 1;
+}
+.topbar .right > [aria-label="Thread options"] {
+  anchor-name: --thread-more;
+}
+.thread-rename {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.thread-rename .input {
+  font-size: 14px;
+  font-weight: 500;
+  padding: 7px 10px;
+  min-width: 0;
+  margin: 0;
+}
+.thread-rename .input:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: 0;
+}
+.thread-options .dialog-body {
+  padding: 10px;
+}
+.thread-options .dialog-body > div > .plain,
+.thread-options .dialog-body .actions > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  color: var(--text);
+  border: none;
+  background: none;
+  padding: 7px 10px;
+  font-size: 14px;
+  font-weight: 400;
+  gap: 10px;
+  border-radius: 7px;
+}
+.thread-options .dialog-body .ic {
+  color: var(--dim);
+}
+.thread-options .dialog-body > div > .plain:hover:enabled,
+.thread-options .dialog-body .actions > button:hover:enabled {
+  background: var(--hover);
+}
+.thread-options .dialog-body .actions {
+  gap: 1px;
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.thread-options .dialog-body > div > .line,
+.thread-options .dialog-body .apart {
+  padding: 4px 10px;
+}
+.thread-options .dialog-body .line .input {
+  min-width: 0;
+  padding: 6px 9px;
+}
+.thread-options .nav-item {
+  padding: 8px 10px;
+  border: none;
+  margin-bottom: 2px;
+  gap: 10px;
+}
+.thread-options .nav-item strong {
+  font-weight: 400;
+}
+.thread-options .nav-item small {
+  margin-top: 0;
+}
+@media (min-width: 680px) {
+  .backdrop:has(.thread-options) .dismiss {
+    backdrop-filter: none;
+    background: transparent;
+  }
+  .dialog.thread-options {
+    position: fixed;
+    top: 46px;
+    left: max(12px, calc(50% - 176px));
+    width: 352px;
+    max-height: calc(100dvh - 60px);
+    border-radius: 13px;
+    background: var(--raised);
+    box-shadow:
+      0 12px 48px #0003,
+      0 2px 6px #0002;
+  }
+  @supports (anchor-name: --thread-actions) {
+    .dialog.thread-options {
+      left: auto;
+      right: max(12px, anchor(--thread-more right));
+    }
+    .dialog.thread-options.from-title {
+      right: auto;
+      left: clamp(
+        12px,
+        anchor(--thread-actions left, 50%),
+        calc(100vw - 364px)
+      );
+    }
+  }
+}
+@media (max-width: 679px) {
+  .dialog.thread-options {
+    align-self: end;
+    width: 100%;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .thread-options .dialog-body > div > .plain,
+  .thread-options .dialog-body .actions > button {
+    min-height: 42px;
+  }
+}
+.direct-reply {
+  padding-inline: 4px;
+  margin-bottom: 16px;
+}
+.direct-reply .markdown {
+  color: var(--text);
+}
+.direct-reply .report-title {
+  margin-top: 6px;
+  font-size: 12px;
+  gap: 4px;
+  color: var(--dim);
+}
+.direct-reply.latest-reply .report-title :is(.md-tools, .icon-only.cite-reply) {
+  opacity: 1;
+}
+.direct-reply .report-title .md-tools {
+  margin-left: 0;
+  order: -2;
+}
+.direct-reply .report-title .cite-reply {
+  order: -1;
+}
+.direct-reply .report-title time {
+  margin-left: 4px;
+  font-size: 12px;
+}
+.direct-reply .report-title .tag {
+  max-width: 45%;
+}
+.direct-reply .report-title .tag:before {
+  margin-right: 4px;
+}
+.direct-reply .report-title > svg {
+  margin-left: 6px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .direct-reply .report-title {
+    transition: opacity 0.15s;
+  }
+  .direct-reply:not(
+      .latest-reply,
+      :hover,
+      :focus-within,
+      :has(.plain.cite-reply)
+    )
+    .report-title {
+    opacity: 0;
+  }
+}

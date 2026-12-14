@@ -153,7 +153,6 @@ try {
   const launch = async (message: string) => {
     await field.fill(message);
     await click("Send request");
-    await click("Start run");
   };
 
   await page.goto(url);
@@ -257,7 +256,7 @@ try {
   await page
     .getByRole("complementary")
     .getByRole("button", { name: "New thread", exact: true })
-    .click();
+    .click({ modifiers: ["Shift"] });
   await launch("Fails during setup");
   await page
     .getByText(/Prepare failed with exit code 7/)

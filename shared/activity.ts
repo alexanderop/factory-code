@@ -1,3 +1,4 @@
+import { ProjectIntent } from "./projectPicker.ts";
 import { Preview } from "./streaming.ts";
 import { InputContext, Meter } from "./usage.ts";
 import { Schema as S } from "effect";
@@ -54,6 +55,7 @@ export const SessionState = S.Literals([
 export type SessionState = typeof SessionState.Type;
 
 export const WorkspaceOffer = S.TaggedUnion({
+  Project: { intent: ProjectIntent },
   Group: { name: S.String.check(S.isMaxLength(64)) },
   Worktree: { task: S.String.check(S.isMaxLength(4000)) },
 });

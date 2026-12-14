@@ -31,6 +31,18 @@ export function changeModels(
     ClaudeInput: ({ enabled }) => ({ ...next, steerClaude: enabled }),
     NativeSessions: ({ enabled }) => ({ ...next, nativeSessions: enabled }),
     Streaming: ({ enabled }) => ({ ...next, streamCodex: enabled }),
+    Favorite: ({ choice, favorite }) => {
+      checkChoice(choice);
+
+      const favorites = (models.favorites ?? []).filter(
+        (row) => !sameChoice(row, choice),
+      );
+
+      if (favorite)
+        favorites.push({ provider: choice.provider, model: choice.model });
+
+      return { ...next, favorites };
+    },
     Save: ({ provider, model, name }) => {
       checkModel(model);
 

@@ -16,12 +16,13 @@ import {
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { openStore } from "../server/adapters/sqlite.ts";
-import { git, initExample, inspect } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
+import { git, inspect } from "../server/adapters/workspace.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "factory-code-scratch-")));
 const store = openStore(home, []);
 
-store.put(inspect("example", initExample(home), true));
+store.put(inspect("fixture", initExample(home), true));
 
 store.close();
 
@@ -92,8 +93,6 @@ try {
   assert.equal(await page.getByText(/Shift-click a model/).count(), 0);
   await page.keyboard.press("Escape");
   await click("Send request");
-  await page.getByText(/New scratch folder in/).waitFor();
-  await click("Start run");
   await done.waitFor();
   const cwd = read("directories");
   assert(cwd.startsWith(join(home, "scratch") + "/"));
@@ -137,7 +136,6 @@ try {
   await page.getByText("edited from scratch", { exact: true }).waitFor();
   await click("Done");
   await click("Send request");
-  await click("Start run");
   await page
     .getByText("Local agent finished", { exact: true })
     .nth(1)
@@ -165,7 +163,6 @@ try {
   await click("Activity");
   await field.fill("Continue in Git");
   await click("Send request");
-  await click("Start run");
   await page
     .getByText("Local agent finished", { exact: true })
     .nth(2)
@@ -175,7 +172,6 @@ try {
   await page.keyboard.press("Control+Alt+n");
   await field.fill("Temporary notes");
   await click("Send request");
-  await click("Start run");
   await done.waitFor();
   const kept = read("directories").split("\n").at(-1)!;
   await click("Thread options");
@@ -197,7 +193,6 @@ try {
   await page.getByText(/Work directly in this folder/).waitFor();
   await field.fill("Continue in a plain folder");
   await click("Send request");
-  await click("Start run");
   await done.waitFor();
   assert.equal(read("directories").split("\n").at(-1), kept);
   assert.equal(existsSync(join(kept, ".git")), false);

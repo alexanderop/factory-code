@@ -1,4 +1,5 @@
 import { Schema as S } from "effect";
+import { AcpProvider } from "./models.ts";
 
 const text = S.String.check(S.isMaxLength(1024));
 
@@ -31,9 +32,7 @@ const task = {
     "codex",
     "claude-code",
     "factory",
-    "opencode",
-    "gemini",
-    "acp",
+    ...AcpProvider.literals,
   ]),
   model: text,
   next: S.Int,

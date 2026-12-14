@@ -97,7 +97,7 @@ it("keeps both versions and the correct upload destination when tabs conflict", 
   expect(drafts[activeDraft(next)].text).toBe("Local version");
 
   const reviewed = syncDraft(
-    { ...start, draft: "About to send", modal: "Confirm run" },
+    { ...start, draft: "About to send", busy: true },
     primary,
     remote,
     false,

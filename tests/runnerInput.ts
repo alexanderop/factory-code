@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
@@ -15,7 +16,8 @@ import {
   mkdirSync,
 } from "node:fs";
 import assert from "node:assert/strict";
-import { git, initExample } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
+import { git } from "../server/adapters/workspace.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-remote-input-"));
 const checkout = initExample(join(home, "host"));
@@ -240,7 +242,7 @@ try {
   const { url: host, child: initialRunner } = await runner("0");
 
   const desktop = () =>
-    launch("server/main.ts", {
+    launch("tests/fixtureServer.ts", {
       FACTORY_CODE_HOME: join(home, "local-db"),
       FACTORY_CODE_PORT: "0",
       FACTORY_CODE_TOKEN_TEST: token,
@@ -310,9 +312,8 @@ try {
   await click("Studio Mac");
 
   await page.getByRole("combobox", { name: "Workflow" }).selectOption("direct");
-  await click("Choose models");
+  await page.keyboard.press("Control+Shift+m");
   await button("Codex · remote-model").waitFor();
-  await page.keyboard.press("Escape");
   await click("Permissions");
   assert.equal(await button("Full access").count(), 0);
   await click("Supervised");
@@ -451,12 +452,6 @@ try {
   await message.fill("Final task");
   await attach("end.txt", "complete");
   await click("Send request");
-  await page
-    .getByRole("dialog")
-    .getByText(/Studio Mac · demo/)
-    .first()
-    .waitFor();
-  await click("Start run");
   await see("Runner finished follow-up");
   await see("Provider session · resumed");
   assert.equal(readFileSync(join(home, "runner-db/resumes"), "utf8"), "xxx");
@@ -479,18 +474,13 @@ try {
   await click("Auto-accept edits");
   await message.fill("Stop this call");
   await click("Send request");
-  await page
-    .getByRole("dialog")
-    .getByText("Auto-accept edits", { exact: true })
-    .waitFor();
-  await click("Start run");
   await approvals.getByText("pnpm run cancelled-check").waitFor();
   await click("Stop");
   await see("Stopped by you.");
   await approvals.waitFor({ state: "hidden" });
   await message.fill("/goal Remote verification");
   await click("Review goal");
-  await click("Start run");
+  await click("Start goal");
   await click("Thread goal");
   await page.getByRole("dialog").getByText("85", { exact: true }).waitFor();
   await click("Pause goal");
@@ -498,12 +488,9 @@ try {
   await message.fill("/goal clear");
   await click("Goal command");
   await button("Thread goal").waitFor({ state: "hidden" });
-  await page
-    .getByRole("combobox", { name: "Provider", exact: true })
-    .selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await message.fill("Try Claude on the runner");
   await click("Send request");
-  await click("Start run");
   await approvals.getByText(/git status/).waitFor();
   assert.equal(await button("Allow for session").count(), 0);
   await click("Allow request");
@@ -522,7 +509,6 @@ try {
   await see("New session");
   await message.fill("Disconnect while waiting");
   await click("Send request");
-  await click("Start run");
   await approvals.getByText(/git status/).waitFor();
   activeRunner.child.kill();
   await once(activeRunner.child, "exit");

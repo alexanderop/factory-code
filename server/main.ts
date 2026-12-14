@@ -9,7 +9,7 @@ import { uploads } from "./adapters/uploads.ts";
 import { listener } from "./adapters/http/workspace.ts";
 import { browserHost } from "./adapters/browser/host.ts";
 import { agentWithBrowser } from "./adapters/agents/cli.ts";
-import { Engine } from "./application.ts";
+import { Engine, type Dependencies } from "./application.ts";
 import { engineLayer } from "./engine.ts";
 
 // Keep runner credentials out of child processes and the renderer.
@@ -136,12 +136,16 @@ const home = resolve(
 
 const browsers = browserHost(home);
 
-await Effect.runPromise(
-  Effect.scoped(
-    serve.pipe(
-      Effect.provide(
-        engineLayer(home, tokens, agentWithBrowser(browsers.grant)),
+export async function runServer(demo?: Dependencies["workers"]["demo"]) {
+  await Effect.runPromise(
+    Effect.scoped(
+      serve.pipe(
+        Effect.provide(
+          engineLayer(home, tokens, agentWithBrowser(browsers.grant), demo),
+        ),
       ),
     ),
-  ),
-);
+  );
+}
+
+if (import.meta.main) await runServer();

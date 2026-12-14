@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -46,6 +47,7 @@ writeFileSync(
 writeFileSync(
   join(home, "codex"),
   `#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 const send=data=>console.log(JSON.stringify(data));
 if(process.argv[2]==="app-server"){
@@ -71,6 +73,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 writeFileSync(
   join(home, "claude"),
   `#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 assert.ok(process.argv.includes("--input-format"));
 require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
@@ -140,11 +143,6 @@ try {
   const menu = page.getByRole("listbox", { name: "Commands and skills" });
   const option = (name: RegExp) => menu.getByRole("option", { name });
 
-  const provider = page.getByRole("combobox", {
-    name: "Provider",
-    exact: true,
-  });
-
   await message.fill("Keep this draft\n/mod");
   await option(/\/model/).waitFor();
   await message.press("Enter");
@@ -161,7 +159,7 @@ try {
   await message.press("Tab");
   await page.keyboard.type("carefully");
   assert.equal(await message.innerText(), "Try $audit-all carefully");
-  await provider.selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   const reply = page.waitForResponse((r) => r.url().endsWith("/api/context"));
   await message.fill("$check");
   await option(/Check spelling/).waitFor();
@@ -173,10 +171,9 @@ try {
   assert.equal(await option(/audit/).count(), 0);
   await message.press("Escape");
   await menu.waitFor({ state: "hidden" });
-  await provider.selectOption("codex");
+  await chooseProvider(page, "codex");
   await message.fill("Try $audit-all carefully");
   await click("Send request");
-  await click("Start run");
   await see("Codex received skill");
   await message.fill("/");
   await option(/audit-all/).waitFor();
@@ -206,7 +203,7 @@ try {
   await page.keyboard.press("Escape");
   await page.reload();
   await see("Codex received skill");
-  await provider.selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await page.setViewportSize({ width: 390, height: 840 });
   await message.fill("/");
   await option(/\/compact/).waitFor();
@@ -216,7 +213,6 @@ try {
   assert.equal(await message.inputValue(), "Check $check-docs ");
   await page.keyboard.type("spelling please");
   await click("Send request");
-  await click("Start run");
   await see("Claude received skill");
   assert.deepEqual(errors, []);
   console.log(

@@ -41,7 +41,6 @@ try {
     "package.json",
     "pnpm-workspace.yaml",
     "pnpm-lock.yaml",
-    "example",
     "starter",
     "vendor",
     "skills",

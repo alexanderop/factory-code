@@ -179,7 +179,15 @@ it("delivers an optional question from the scoped MCP server without waiting for
 
     const valid = await client.callTool({
       name: "ask_user",
-      arguments: { questions: [{ question: "Why?" }] },
+      arguments: {
+        questions: [
+          { question: "Why?" },
+          {
+            question: "Which scope?",
+            options: [{ label: "Per video", recommended: true }],
+          },
+        ],
+      },
     });
 
     expect(valid.isError).toBeFalsy();
@@ -195,6 +203,13 @@ it("delivers an optional question from the scoped MCP server without waiting for
           header: "",
           question: "Why?",
           options: [],
+          multiple: false,
+          custom: true,
+        },
+        {
+          header: "",
+          question: "Which scope?",
+          options: [{ label: "Per video", description: "", recommended: true }],
           multiple: false,
           custom: true,
         },

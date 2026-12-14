@@ -185,6 +185,7 @@ export function draftSync(m: Model) {
       m.workflow,
       m.model,
       m.effort,
+      m.speed,
       m.provider,
       m.runner,
       identity(m.comparisons),

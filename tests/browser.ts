@@ -66,7 +66,7 @@ exec "${process.execPath}" "${resolve("tests/browser-client.ts")}" "$@"
   { mode: 0o755 },
 );
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: {
     ...process.env,
     PATH: home + ":" + process.env.PATH,
@@ -114,7 +114,6 @@ try {
   const submit = async (value: string) => {
     await message.fill(value);
     await click("Send request");
-    await click("Start run");
   };
 
   const signal = (key: string) => writeFileSync(join(home, key), "yes");

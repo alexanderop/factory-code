@@ -1,5 +1,8 @@
 import type { Html } from "@effect/ui/html";
 import {
+  Zap,
+  Star,
+  Sparkle,
   Copy,
   Crop,
   ListChecks,
@@ -33,6 +36,7 @@ import {
   Pin,
   Pencil,
   Archive,
+  ArrowLeft,
   ArrowRight,
   ArrowDown,
   ChevronLeft,
@@ -60,6 +64,9 @@ import {
   Inbox,
   LoaderCircle,
   MessageSquare,
+  MessageSquareDashed,
+  Keyboard,
+  Palette,
   Monitor,
   Server,
   MoreHorizontal,
@@ -85,6 +92,9 @@ import {
 } from "lucide";
 
 const icons = {
+  Zap,
+  Star,
+  Sparkle,
   Copy,
   Crop,
   ListChecks,
@@ -118,6 +128,7 @@ const icons = {
   Pin,
   Pencil,
   Archive,
+  ArrowLeft,
   ArrowRight,
   ArrowDown,
   ChevronLeft,
@@ -145,6 +156,9 @@ const icons = {
   Inbox,
   LoaderCircle,
   MessageSquare,
+  MessageSquareDashed,
+  Keyboard,
+  Palette,
   Monitor,
   Server,
   MoreHorizontal,

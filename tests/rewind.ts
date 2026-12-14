@@ -97,9 +97,10 @@ try {
     .getByRole("button", { name: "Add project", exact: true })
     .click();
 
+  await see("This repository opens in direct agent mode.");
+
   async function send() {
     await click("Send request");
-    await click("Start run");
   }
 
   await page.getByLabel("Attach files", { exact: true }).setInputFiles({

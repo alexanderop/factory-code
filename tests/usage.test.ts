@@ -326,6 +326,42 @@ describe("usage reports", () => {
         .total,
     ).toBe(43);
   });
+  it("keeps the reporting provider for mapped prices, limits and chart buckets", () => {
+    const mixed = catalog([
+      local,
+      {
+        ...remote,
+        usage: [
+          {
+            ...reading,
+            provider: "claude-code",
+            models: [{ ...tokens, cost: 0.01 }],
+          },
+        ],
+      },
+    ]);
+
+    const alias = {
+      key: JSON.stringify(["claude-code", "base"]),
+      target: base,
+      rates: null,
+    };
+
+    const view = report(
+      mixed,
+      [alias],
+      { ...initialUsage, provider: "claude-code" },
+      now,
+    );
+
+    expect(view.totals).toMatchObject({ total: 43, cost: 0.01 });
+    expect(view.rows).toMatchObject([{ key: base, provider: "claude-code" }]);
+    expect(view.snapshots).toMatchObject([
+      { env: "r", provider: "claude-code" },
+    ]);
+    expect(view.buckets.at(-1)?.providers.get("claude-code")?.total).toBe(43);
+    expect(view.buckets.at(-1)?.providers.has("codex")).toBe(false);
+  });
   it("filters original models before merging and treats free prices as known", () => {
     const prices = [
       {

@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright";
@@ -19,6 +20,7 @@ const home = mkdtempSync(join(tmpdir(), "factory-code-steer-"));
 writeFileSync(
   join(home, "codex"),
   `#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const home=process.env.FACTORY_CODE_HOME;
@@ -64,6 +66,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 writeFileSync(
   join(home, "claude"),
   `#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 assert.ok(process.argv.includes("--replay-user-messages"));
 const fs=require("node:fs");
@@ -155,12 +158,10 @@ try {
     .waitFor();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Alt+n");
-  const provider = page.getByRole("combobox", { name: "Provider" });
 
   const send = async (task: string) => {
     await message.fill(task);
     await click("Send request");
-    await click("Start run");
   };
 
   const db = new DatabaseSync(join(home, "factory-code.sqlite"), {
@@ -185,7 +186,7 @@ try {
       .waitFor();
   }
 
-  await provider.selectOption("codex");
+  await chooseProvider(page, "codex");
   await send("Initial prompt");
   await button("Steer").waitFor();
   await page.reload();
@@ -296,7 +297,7 @@ try {
   await see("Stopped by you.");
   await button("Resume queue").waitFor();
   await page.keyboard.press("Control+Alt+n");
-  await provider.selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await send("Test Claude");
   await button("Steer").waitFor();
   await page.getByLabel("Attach files", { exact: true }).setInputFiles({

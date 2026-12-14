@@ -9,6 +9,7 @@ import type { Schema as S } from "effect";
 import type {
   Action,
   Defaults,
+  FactoryPlan,
   Environment,
   HtmlCard,
   Preferences,
@@ -28,7 +29,7 @@ export interface Store {
   readonly save: (run: Run) => void;
   readonly rewind: (before: Run, after: Run) => void;
   readonly saveAll: (runs: readonly Run[], project?: Project) => void;
-  readonly put: (project: Project) => void;
+  readonly put: (project: Project, trustRunner?: boolean) => void;
   readonly remove: (id: string) => void;
   readonly deleteSide: (id: string) => void;
   readonly deleteScratch: (id: string) => void;
@@ -97,6 +98,7 @@ export interface ProjectFiles {
   readonly createProject: (
     name: string,
     source: string | null,
+    parent?: string,
   ) => Promise<Project>;
   readonly worktreeFiles: (
     cwd: string,
@@ -118,7 +120,6 @@ export interface ProjectFiles {
   readonly review: (run: Run, request: GitRequest) => GitReview;
   readonly inspect: Inspect;
   readonly resolvePath: (input: string) => string;
-  readonly example: () => string;
   readonly checkout: (
     project: Project,
     id: string,
@@ -198,6 +199,23 @@ export type Agent = (
 ) => Promise<string>;
 
 export interface Execution {
+  readonly sketchcast?: (
+    run: Run,
+    root: string,
+    signal: AbortSignal,
+    report: (
+      kind: "running" | "result" | "log" | "hook",
+      stage: string,
+      text: string,
+      plan?: FactoryPlan,
+    ) => void,
+  ) => Promise<
+    | string
+    | {
+        stage: string;
+        questions: readonly import("../shared/questions.ts").QuestionItem[];
+      }
+  >;
   readonly available?: (run: Run) => boolean;
   readonly invoke: Agent;
   readonly summaryOptions?: (
@@ -205,7 +223,7 @@ export interface Execution {
     worker: Worker,
     details: boolean,
   ) => { budget: number; details: boolean };
-  readonly demo: (
+  readonly demo?: (
     run: Run,
     stage: Stage,
     signal: AbortSignal,
@@ -218,6 +236,7 @@ export interface Execution {
     runs: readonly Run[],
     apply?: { revision: string; save: () => void },
   ) => { revision: string; count: number; paths: readonly string[] };
+  readonly hookSnapshot?: (run: Run) => () => Set<string>;
   readonly snapshot?: (run: Run) => Snapshot;
 }
 

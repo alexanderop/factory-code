@@ -16,12 +16,13 @@ import {
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { openStore } from "../server/adapters/sqlite.ts";
-import { initExample, inspect } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
+import { inspect } from "../server/adapters/workspace.ts";
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), "factory-code-moves-")));
 const store = openStore(home, []);
 
-store.put(inspect("example", initExample(home), true));
+store.put(inspect("fixture", initExample(home), true));
 
 const repo = join(home, "destination");
 
@@ -86,8 +87,6 @@ try {
   const run = async (text: string) => {
     await field.fill(text);
     await click("Send request");
-    await click("Start run");
-    await button("Start run").waitFor({ state: "hidden" });
   };
 
   await run("Remember this idea");
@@ -125,7 +124,9 @@ try {
   assert.equal(await row.getAttribute("data-thread-id"), id);
   await click("Toggle terminal");
   await page.locator(".shell-screen[data-connected=true]").waitFor();
-  await page.keyboard.type("pwd -P > moved-shell.txt");
+  await page.keyboard.type(
+    "pwd -P > moved-shell.tmp && mv moved-shell.tmp moved-shell.txt",
+  );
   await page.keyboard.press("Enter");
 
   for (let i = 0; i < 100 && !existsSync(join(repo, "moved-shell.txt")); i++)

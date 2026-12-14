@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
-import { initExample } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
 import { readPrompt } from "./rich-composer.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-daily-"));
@@ -15,6 +16,7 @@ const repo = initExample(join(home, "project"));
 writeFileSync(
   join(home, "codex"),
   `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 cat >/dev/null
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"Scheduled work finished"}}'
 `,
@@ -24,15 +26,25 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Scheduled 
 const driver = join(home, "acp.cjs");
 
 writeFileSync(
+  join(home, "copilot"),
+  `#!/bin/sh
+test "$*" = "--acp --stdio" || exit 1
+exec node "$FACTORY_CODE_HOME/acp.cjs" copilot
+`,
+  { mode: 0o755 },
+);
+
+writeFileSync(
   driver,
   `
+const answer=process.argv[2]==="copilot"?"Copilot answered":"ACP answered"
 const send=frame=>console.log(JSON.stringify({jsonrpc:"2.0",...frame}))
 require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
   const {id,method,params}=JSON.parse(line)
   if(method==="initialize")send({id,result:{protocolVersion:1}})
   if(method==="session/new")send({id,result:{sessionId:"example"}})
   if(method==="session/prompt"&&params.prompt[0].text.includes("Prepared request")){
-    send({method:"session/update",params:{sessionId:"example",update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:"ACP answered"}}}})
+    send({method:"session/update",params:{sessionId:"example",update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:answer}}}})
     send({id,result:{stopReason:"end_turn"}})
   }
 })
@@ -87,6 +99,8 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Add project", exact: true })
     .click();
+  assert.equal(await button("Permissions").count(), 0);
+  await click("Choose models");
   await click("Permissions");
   assert.equal(await button("Full access").count(), 0);
   await page.keyboard.press("Escape");
@@ -103,12 +117,13 @@ try {
   await button("Kill terminal").waitFor();
   assert.equal(await readPrompt(field("Message")), "Prepared request");
   await click("Kill terminal");
-  await page
-    .getByRole("combobox", { name: "Provider", exact: true })
-    .selectOption("acp");
+  await chooseProvider(page, "acp");
   await click("Send request");
-  await click("Start run");
   await page.getByText("ACP answered", { exact: true }).waitFor();
+  await chooseProvider(page, "copilot");
+  await field("Message").fill("Prepared request for Copilot");
+  await click("Send request");
+  await page.getByText("Copilot answered", { exact: true }).waitFor();
   await click("Prompt tools");
   await field("Plan or Markdown checklist").fill("- [ ] Run tests");
   await click("Save plan");
@@ -163,10 +178,13 @@ try {
   await other
     .getByRole("button", { name: "Send now", exact: true })
     .waitFor({ state: "hidden" });
-  await other.getByText("ACP answered", { exact: true }).nth(1).waitFor();
+  await other.getByText("Copilot answered", { exact: true }).nth(1).waitFor();
   await other.close();
   await click("Back to settings");
   await click("Automations");
+  await label("Run with")
+    .getByRole("option", { name: "GitHub Copilot CLI" })
+    .waitFor({ state: "attached" });
   await field("Automation name").fill("Weekly review");
   await field("Scheduled task").fill("Review workspace");
   await label("First run in local time").fill("2099-01-01T10:00");

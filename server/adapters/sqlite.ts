@@ -66,6 +66,19 @@ export function openStore(home: string, providers: readonly string[]) {
  CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, doc TEXT NOT NULL);
  PRAGMA user_version=2;`);
 
+  // Older versions reserved the ID "example" for an auto-created project.
+  // Keep the original documents, events and files. Release the unique path
+  // only for demo-only repositories so the folder can be added explicitly.
+  db.exec(`UPDATE projects
+    SET path = CASE WHEN EXISTS (
+      SELECT 1 FROM runs WHERE project = 'example' AND json_extract(doc, '$.provider') <> 'example'
+    ) THEN path ELSE NULL END,
+    doc = json_set(doc, '$.example', json('false'))
+    WHERE id = 'example' AND json_extract(doc, '$.example') = 1`);
+
+  const visibleRuns = `SELECT id,doc FROM runs
+    WHERE (project <> 'example' OR json_extract(doc, '$.provider') <> 'example')`;
+
   const decodeProject = Schema.decodeUnknownSync(Project),
     decodeRun = Schema.decodeUnknownSync(Run);
 
@@ -222,7 +235,9 @@ export function openStore(home: string, providers: readonly string[]) {
       ...(managedModes ? { managedModes } : undefined),
       defaults,
       projects: (projects ??= db
-        .prepare("SELECT doc FROM projects WHERE id<>? ORDER BY rowid")
+        .prepare(
+          "SELECT doc FROM projects WHERE id<>? AND path IS NOT NULL ORDER BY rowid",
+        )
         .all(scratchId)
         .map(
           (row) =>
@@ -230,14 +245,14 @@ export function openStore(home: string, providers: readonly string[]) {
               .project,
         )),
       runs: db
-        .prepare("SELECT id,doc FROM runs ORDER BY updated DESC")
+        .prepare(visibleRuns + " ORDER BY updated DESC")
         .all()
         .map(hydrate),
     });
   }
 
   function get(id: string) {
-    const row = db.prepare("SELECT id,doc FROM runs WHERE id=?").get(id);
+    const row = db.prepare(visibleRuns + " AND id=?").get(id);
 
     if (!row) throw Error("Unknown thread.");
 
@@ -282,10 +297,7 @@ export function openStore(home: string, providers: readonly string[]) {
         );
       }
 
-      if (project)
-        db.prepare(
-          "INSERT INTO projects VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET path=excluded.path,doc=excluded.doc",
-        ).run(project.id, project.path, JSON.stringify(project));
+      if (project) writeProject(project);
 
       const upsert = db.prepare(
         "INSERT INTO runs VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET project=excluded.project,updated=excluded.updated,doc=excluded.doc",
@@ -344,10 +356,29 @@ export function openStore(home: string, providers: readonly string[]) {
     changed();
   }
 
-  function put(project: Project) {
+  function writeProject(project: Project, trustRunner?: boolean) {
+    // Inspection replaces the project document. Only an explicit user action
+    // can grant trust, and a stale project snapshot cannot undo revocation.
+    const scope = project.factory?.runnerScope;
+
+    const enabled =
+      scope &&
+      (trustRunner ??
+        !!db
+          .prepare(
+            "SELECT 1 FROM projects WHERE id=? AND path=? AND json_extract(doc, '$.trustedRunner')=?",
+          )
+          .get(project.id, project.path, scope));
+
+    const doc = { ...project, trustedRunner: enabled ? scope : undefined };
+
     db.prepare(
       "INSERT INTO projects VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET path=excluded.path,doc=excluded.doc",
-    ).run(project.id, project.path, JSON.stringify(project));
+    ).run(project.id, project.path, JSON.stringify(doc));
+  }
+
+  function put(project: Project, trustRunner?: boolean) {
+    writeProject(project, trustRunner);
     reloadDefaults();
   }
 

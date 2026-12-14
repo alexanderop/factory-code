@@ -21,7 +21,13 @@ import { formatKey } from "../shortcuts/shortcuts.ts";
 export function headingView(h: H, m: Model, g: Heading) {
   if ((!g.group && !g.project) || g.section === "Archived")
     return h.h4
-      .class("thread-heading")
+      .class(
+        "thread-heading",
+        g.section === "Pinned" &&
+          m.filter === "Threads" &&
+          !m.arranging &&
+          "tw:sr-only",
+      )
       .children(g.title, h.small(String(g.rows.length)));
 
   const attention =
@@ -54,7 +60,12 @@ export function headingView(h: H, m: Model, g: Heading) {
           .children(
             Icon(h, g.collapsed ? "ChevronRight" : "ChevronDown", 13),
             g.project && Icon(h, "Folder", 14),
-            h.span.class("truncate").children(g.title),
+            h.span
+              .class("truncate")
+              .children(
+                h.span.class("tw:sr-only").children(g.section + " · "),
+                g.name,
+              ),
             h.small(String(g.rows.length)),
             attention &&
               h.span

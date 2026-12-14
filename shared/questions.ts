@@ -6,7 +6,14 @@ import { currentPreview } from "./streaming.ts";
 export const QuestionItem = S.Struct({
   header: S.String,
   question: S.String,
-  options: S.Array(S.Struct({ label: S.String, description: S.String })),
+  detail: S.optionalKey(S.String),
+  options: S.Array(
+    S.Struct({
+      label: S.String,
+      description: S.String,
+      recommended: S.optionalKey(S.Boolean),
+    }),
+  ),
   multiple: S.Boolean,
   custom: S.Boolean,
 });
@@ -14,6 +21,7 @@ export const QuestionItem = S.Struct({
 export type QuestionItem = typeof QuestionItem.Type;
 
 export const QuestionSet = S.Struct({
+  factoryStage: S.optionalKey(S.String),
   key: S.String,
   index: S.Int,
   position: S.Int,
@@ -22,6 +30,12 @@ export const QuestionSet = S.Struct({
 });
 
 export type QuestionSet = typeof QuestionSet.Type;
+
+export function factoryQuestion(run: Pick<Run, "questions" | "status">) {
+  return run.status === "waiting"
+    ? run.questions?.find((set) => set.factoryStage)
+    : undefined;
+}
 
 export const Answer = S.Struct({
   choices: S.Array(S.Int),
@@ -32,6 +46,7 @@ export const Answer = S.Struct({
 export type Answer = typeof Answer.Type;
 
 export const replyFields = {
+  runnerRevision: S.optionalKey(S.String),
   id: S.String,
   key: S.String,
   token: S.String,
@@ -57,6 +72,7 @@ export function validQuestions(items: readonly QuestionItem[]) {
       (item) =>
         item.question.trim() &&
         item.question.length <= 4000 &&
+        (item.detail?.length ?? 0) <= 12000 &&
         item.header.length <= 160 &&
         (item.custom || item.options.length > 0) &&
         item.options.length <= 24 &&
@@ -72,7 +88,11 @@ export function validQuestions(items: readonly QuestionItem[]) {
   );
 }
 
-export function answerValues(item: QuestionItem, answer: Answer) {
+export function answerValues(
+  item: QuestionItem,
+  answer: Answer,
+  allowNote = false,
+) {
   const { choices, text, attachments } = answer;
 
   if (
@@ -80,7 +100,9 @@ export function answerValues(item: QuestionItem, answer: Answer) {
     new Set(choices).size !== choices.length ||
     choices.some((n) => !item.options[n]) ||
     (!item.custom && (text.trim() || attachments.length)) ||
-    (!item.multiple && choices.length && (text.trim() || attachments.length))
+    (!item.multiple &&
+      choices.length &&
+      ((!allowNote && text.trim()) || attachments.length))
   )
     throw Error("Check the selected options before sending.");
   const values = choices.map((n) => item.options[n].label);
@@ -100,7 +122,10 @@ export function formatAnswers(set: QuestionSet, answers: readonly Answer[]) {
   const issue = attachmentProblem(attachments);
 
   if (issue) throw Error(issue);
-  const values = set.items.map((item, i) => answerValues(item, answers[i]));
+
+  const values = set.items.map((item, i) =>
+    answerValues(item, answers[i], !!set.factoryStage),
+  );
 
   const prompt =
     "Answers to your questions\n\n" +

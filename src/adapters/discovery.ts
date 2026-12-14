@@ -21,12 +21,14 @@ export const discoveryLayer = DiscoverModels.toLayer(
         const data: unknown = await response.json();
 
         return Msg.Discovered({
+          environment: request.environment ?? "local",
           result: Schema.decodeUnknownSync(Discovery)(data),
           error: "",
         });
       },
       catch: () =>
         Msg.Discovered({
+          environment: request.environment ?? "local",
           result: null,
           error:
             "Could not load CLI models. Check the server connection and retry.",

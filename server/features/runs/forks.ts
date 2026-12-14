@@ -1,5 +1,5 @@
 import { branchSession } from "./sessionBranch.ts";
-import { effortFields } from "../../../shared/models.ts";
+import { modelOptions } from "../../../shared/models.ts";
 import { forkFindings } from "../../domain/handoff.ts";
 import { branchPoint, canBranch, mergePoint } from "../../../shared/forks.ts";
 import { groupKey, openGroups } from "../../../shared/sidebar.ts";
@@ -95,7 +95,10 @@ export function branchThread(store: Store, workers: Execution, action: Branch) {
     branch: source.branch,
     base: source.base,
     provider,
-    ...effortFields(agent ? agent.effort : source.effort),
+    ...modelOptions(
+      agent ? agent.effort : source.effort,
+      agent ? agent.speed : source.speed,
+    ),
     model: agent?.model ?? (source.provider === "factory" ? "" : source.model),
     instructions: source.instructions ?? "",
     instructionSource: source.instructionSource ?? "",

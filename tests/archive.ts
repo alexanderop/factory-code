@@ -22,7 +22,7 @@ import {
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-arc-"));
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: { ...process.env, FACTORY_CODE_HOME: home, FACTORY_CODE_PORT: "0" },
   stdio: ["ignore", "pipe", "inherit"],
 });
@@ -186,7 +186,7 @@ try {
   await back();
   await click("Previous entries");
   await button("Preview notes/1.txt").waitFor();
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await page.getByLabel("Attach files", { exact: true }).setInputFiles({
     name: "local.zip",
     mimeType: "application/zip",

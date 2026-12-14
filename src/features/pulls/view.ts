@@ -1,6 +1,6 @@
 import { Schema as S } from "effect";
 import { PullAction, PullFilter, PullSort } from "../../../shared/pulls.ts";
-import { Msg, type Model } from "../../app/model.ts";
+import { Msg, projectOf, selected, type Model } from "../../app/model.ts";
 import type { H } from "../../app/ui.ts";
 import { Button, inputStyle, Icon } from "../../components/controls.ts";
 import { Select } from "../../components/Select.ts";
@@ -12,6 +12,19 @@ import {
   pullNumber,
 } from "./state.ts";
 import { detail } from "./detail.ts";
+
+export function canOpenPulls(m: Model) {
+  const thread = selected(m);
+
+  return (
+    m.section !== "Studio" &&
+    m.section !== "Global Studio" &&
+    !projectOf(m).folder &&
+    !thread?.missing &&
+    !thread?.remote &&
+    !thread?.cloud
+  );
+}
 
 export function openPulls(
   state: Pick<PullState, "filter" | "sort"> = initialPulls,

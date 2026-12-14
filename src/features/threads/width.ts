@@ -1,7 +1,8 @@
 import type { Model } from "../../app/model.ts";
 import type { H } from "../../app/ui.ts";
 
-export const minimum = 225;
+export const minimum = 208;
+const defaultWidth = 256;
 
 export function maximum(viewport: number) {
   return Math.max(minimum, viewport - 640);
@@ -12,15 +13,15 @@ export function clampWidth(width: number, viewport: number) {
 }
 
 export function sidebarWidth(m: Model) {
-  if (m.narrow) return m.side ? 255 : 0;
+  if (m.narrow) return m.side ? defaultWidth : 0;
 
   if (m.sidebarPreview === 0 || (m.sidebarPreview === null && !m.side))
     return 0;
 
-  const auto =
-    m.viewport <= 1150 ? minimum : Math.max(242, Math.min(302, m.viewport / 5));
-
-  return clampWidth(m.sidebarPreview ?? (m.layout.width || auto), m.viewport);
+  return clampWidth(
+    m.sidebarPreview ?? (m.layout.width || defaultWidth),
+    m.viewport,
+  );
 }
 
 export function resizeHandle(h: H, m: Model, width: number) {

@@ -21,8 +21,10 @@ import { ThreadSettings, Triage } from "./triage.ts";
 import { Watch, WatchRequest } from "./watches.ts";
 import { PullCheckout, PullRef, PullLinks } from "./pulls.ts";
 import {
+  AcpProvider,
   ModelChoice,
   Effort,
+  Speed,
   ModelChange,
   ModelSettings,
   BatchResult,
@@ -40,9 +42,7 @@ import { Schema as S } from "effect";
 
 export const Provider = S.Literals([
   "example",
-  "acp",
-  "opencode",
-  "gemini",
+  ...AcpProvider.literals,
   "codex",
   "claude-code",
   "factory",
@@ -54,7 +54,29 @@ export const Edge = S.Struct({ to: S.String, when: S.String });
 
 export type Edge = typeof Edge.Type;
 
+export const EditRule = S.Union([
+  S.Struct({ name: S.String, protect: S.Array(S.String) }),
+  S.Struct({ name: S.String, allowOnly: S.Array(S.String) }),
+]);
+
+export const PassRule = S.Struct({
+  stages: S.Array(S.String),
+  checks: S.Array(S.Literals(["cleanup", "evidence", "page", "report"])),
+});
+
+const Hook = S.Struct({
+  path: S.String,
+  scope: S.Literals(["factory", "workerDefaults", "worker"]),
+  strict: S.Boolean,
+  afterWorker: S.Array(EditRule),
+  afterPass: S.Array(PassRule),
+  diagnostic: S.optionalKey(S.String),
+});
+
+export type Hook = typeof Hook.Type;
+
 const Worker = S.Struct({
+  hooks: S.optionalKey(S.Array(Hook)),
   id: S.String,
   role: S.String,
   body: S.String,
@@ -65,6 +87,7 @@ const Worker = S.Struct({
 export type Worker = typeof Worker.Type;
 
 const Stage = S.Struct({
+  description: S.optionalKey(S.String),
   id: S.String,
   label: S.String,
   worker: S.String,
@@ -162,7 +185,20 @@ export const RemotePlan = S.Struct({
 
 export type RemotePlan = typeof RemotePlan.Type;
 
+export const FactoryPlan = S.Struct({
+  playbook: S.String,
+  size: S.String,
+  stages: S.Array(S.String),
+});
+
+export type FactoryPlan = typeof FactoryPlan.Type;
+
 export const Factory = S.Struct({
+  playbooks: S.optionalKey(
+    S.Array(S.Struct({ id: S.String, description: S.String })),
+  ),
+  runnerScope: S.optionalKey(S.String),
+  sketchcastRunner: S.optionalKey(S.String),
   environments: S.optionalKey(EnvironmentPolicy),
   dispatch: S.optionalKey(Dispatch),
   name: S.String,
@@ -239,6 +275,7 @@ export type CloudRun = typeof CloudRun.Type;
 export const scratchId = "scratch";
 
 export const Project = S.Struct({
+  trustedRunner: S.optionalKey(S.String),
   folder: S.optionalKey(S.Boolean),
   githubRepo: S.optionalKey(S.String),
   actionsRepo: S.optionalKey(S.String),
@@ -299,6 +336,7 @@ export const Entry = S.Struct({
       provider: S.String,
       model: S.String,
       effort: S.optionalKey(Effort),
+      speed: S.optionalKey(Speed),
     }),
   ),
   merged: S.optionalKey(Merge),
@@ -313,6 +351,12 @@ export const Entry = S.Struct({
       head: S.optionalKey(S.String),
     }),
   ),
+  factoryPlan: S.optionalKey(FactoryPlan),
+  factoryQuestions: S.optionalKey(S.Int),
+  hookStatus: S.optionalKey(
+    S.Literals(["configured", "passed", "denied", "warning"]),
+  ),
+  factoryOperation: S.optionalKey(S.Literals(["worker", "route"])),
   decision: S.optionalKey(
     S.Struct({ index: S.Number, to: S.String, when: S.String }),
   ),
@@ -356,6 +400,7 @@ const turn = {
   provider: Provider,
   model: S.String,
   effort: S.optionalKey(Effort),
+  speed: S.optionalKey(Speed),
 };
 
 const queuedFields = { ...turn, resumeToken: S.optionalKey(S.String) };
@@ -485,6 +530,7 @@ export const Run = S.Struct({
   provider: Provider,
   model: S.String,
   effort: S.optionalKey(Effort),
+  speed: S.optionalKey(Speed),
   branch: S.String,
   cwd: S.String,
   base: S.String,
@@ -583,6 +629,7 @@ export const Action = S.TaggedUnion({
     pull: PullCheckout,
     pullActionRevision: S.optionalKey(S.Int),
     effort: S.optionalKey(Effort),
+    speed: S.optionalKey(Speed),
     provider: Provider,
     model: S.String,
     direct: S.Boolean,
@@ -664,9 +711,13 @@ export const Action = S.TaggedUnion({
   CheckFolder: { id: S.String, expected: S.String },
   Promote: { id: S.String },
   InitializeGit: { project: S.String },
-  CreateProject: { name: S.String, source: S.NullOr(S.String) },
+  CreateProject: {
+    name: S.String,
+    source: S.NullOr(S.String),
+    parent: S.optionalKey(S.String),
+  },
   Add: { path: S.String, folder: S.optionalKey(S.Boolean) },
-  Refresh: { id: S.String },
+  Refresh: { id: S.String, trustRunner: S.optionalKey(S.String) },
   Remove: { id: S.String },
   Start: {
     draftShell: S.optionalKey(S.Boolean),
@@ -674,6 +725,7 @@ export const Action = S.TaggedUnion({
     remoteVersion: S.optionalKey(S.Number),
     sideParent: S.optionalKey(S.String),
     effort: S.optionalKey(Effort),
+    speed: S.optionalKey(Speed),
     mergeToken: S.optionalKey(S.String),
     workspaceVersion: S.optionalKey(S.String),
     draftGroup: S.optionalKey(S.String),
@@ -688,6 +740,7 @@ export const Action = S.TaggedUnion({
     from: S.String,
     revision: S.String,
   },
+  RetryFactory: { id: S.String, version: S.Number },
   Answer: {
     id: S.String,
     approve: S.Boolean,
@@ -716,9 +769,6 @@ export const Reply = S.Struct({
   remotePlan: S.optionalKey(RemotePlan),
 });
 
-export const promptExample =
-  "Fix duplicate todos when the same item is submitted twice.";
-
 export const label = (s: string) =>
   s === "qa"
     ? "QA"
@@ -728,6 +778,7 @@ export const providerName = (s: string) =>
   ({
     example: "Local demo",
     codex: "Codex",
+    copilot: "GitHub Copilot CLI",
     gemini: "Gemini CLI",
     opencode: "OpenCode",
     acp: "ACP agent",
@@ -745,11 +796,24 @@ export function permitted(f: Factory | null | undefined, name: string) {
   return !allow || allow.includes(name);
 }
 
+export function hasProjectFactory(p: Project) {
+  return !p.folder && !!(p.factory || p.factoryProblem);
+}
+
+export function runnerTrusted(p: Project) {
+  return (
+    !p.inherited &&
+    !!p.factory?.sketchcastRunner &&
+    !!p.factory.runnerScope &&
+    p.trustedRunner === p.factory.runnerScope
+  );
+}
+
 export function localFactoryReady(p: Project) {
   return (
     !p.folder &&
     !!p.factory &&
-    !p.factory.warning &&
+    (!p.factory.warning || !!p.factory.sketchcastRunner) &&
     permitted(p.factory, "local")
   );
 }

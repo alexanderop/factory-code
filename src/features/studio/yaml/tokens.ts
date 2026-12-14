@@ -170,8 +170,8 @@ export function fieldHelp(
     if (key === "secrets" && !ctx.path)
       detail = "List names only. Keep secret values outside the YAML.";
 
-    if (key === "schemaVersion" && schema.const === "0.1")
-      detail = 'Use "0.1" in quotes so YAML reads a string.';
+    if (key === "schemaVersion" && schema.const === "0.2.0")
+      detail = 'Use "0.2.0" in quotes so YAML reads a string.';
   } else if (
     parent.additionalProperties &&
     parent.additionalProperties !== true

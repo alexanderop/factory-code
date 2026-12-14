@@ -7,7 +7,7 @@ import {
   type Run,
 } from "../../../shared/contracts.ts";
 import { activeControl, steerable } from "../../../shared/steering.ts";
-import { effortFields } from "../../../shared/models.ts";
+import { modelOptions } from "../../../shared/models.ts";
 import { attachmentFields } from "../../../shared/uploads.ts";
 import { selected, type Model } from "../../app/model.ts";
 
@@ -19,7 +19,7 @@ export function draftControl(m: Model, run: Run) {
   const draft = {
     provider: m.provider,
     model: m.model.trim(),
-    ...effortFields(m.effort),
+    ...modelOptions(m.effort, m.speed),
     prompt: m.draft,
     ...attachmentFields(m.attachments),
   };

@@ -202,7 +202,6 @@ export async function viewers(page: Page) {
   await page.keyboard.insertText("Unsaved work");
   await button("Discard edits").waitFor();
   await chat.getByRole("button", { name: "Send request", exact: true }).click();
-  await click("Start run");
   await chat.getByRole("heading", { name: "Ship today" }).nth(1).waitFor();
   await page.locator(".file-editor [contenteditable=true]").waitFor();
   assert.ok((await editor.innerText()).includes("Unsaved work"));

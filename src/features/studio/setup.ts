@@ -1,4 +1,5 @@
 import type { Model } from "../../app/model.ts";
+import { LocalProvider } from "../../../shared/models.ts";
 
 export function setupSuggestion(draft: string) {
   const token = draft.trimStart().toLowerCase();
@@ -27,13 +28,16 @@ export function setupBrief(draft: string) {
 }
 
 export function designForm(m: Model, scope: "project" | "global", idea = "") {
+  const designers = LocalProvider.literals.filter((id) =>
+    m.data.providers.includes(id),
+  );
+
   return {
     modal: "Design with agent",
     scope,
     idea,
     error: "",
-    designer: m.data.providers.includes(m.provider)
-      ? m.provider
-      : (m.data.providers[0] ?? "codex"),
+    designer:
+      designers.find((id) => id === m.provider) ?? designers[0] ?? "codex",
   };
 }

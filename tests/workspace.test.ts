@@ -27,7 +27,7 @@ const app = workspace(
   },
 );
 
-it("asks for confirmation before submitting and keeps the draft after a failed request", () =>
+it("sends immediately, ignores duplicate submits and keeps the draft on failure", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(app, {});
     story
@@ -38,12 +38,11 @@ it("asks for confirmation before submitting and keeps the draft after a failed r
       )
       .send(set("draft", "Fix the preview"))
       .send(Msg.Submit({ background: false }));
-    expect(story.model.modal).toBe("Confirm run");
-    expect(story.pending).toHaveLength(0);
-    story
-      .send(Msg.Submit({ background: false }))
-      .send(Msg.Submit({ background: false }))
-      .expectExact(Request);
+    expect(story.model.modal).toBe("");
+    expect(story.model.busy).toBe(true);
+    expect(story.model.sendingDraft).toBe("new/project");
+    story.expectExact(Request);
+    story.send(Msg.Submit({ background: false })).expectExact(Request);
     expect(story.pending[0].command.args).toEqual({
       action: Action.cases.Start.make({
         project: project.id,
@@ -61,10 +60,61 @@ it("asks for confirmation before submitting and keeps the draft after a failed r
       draft: "Fix the preview",
       busy: false,
       error: "Offline",
+      sendingDraft: "",
     });
   }).pipe(Effect.scoped, Effect.runSync));
 
-it("requires a fresh confirmation if another client changes the default permissions", () =>
+it("keeps a second draft when a slow send completes after navigation", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(app, {});
+    const other = { ...project, id: "other" };
+
+    const state = {
+      ...initial.data,
+      projects: [project, other],
+      providers: ["codex"],
+    };
+
+    story
+      .send(Msg.Live({ state }))
+      .send(set("draft", "First request"))
+      .send(Msg.Submit({ background: false }))
+      .expectExact(Request);
+    story.send(Msg.New({ id: other.id })).send(set("draft", "Next request"));
+    story.resolve(
+      Request,
+      Msg.Done({
+        action: Action.cases.Start.make({
+          project: project.id,
+          revision: project.revision,
+          from: "",
+          prompt: "First request",
+          provider: "codex",
+          model: "",
+          direct: true,
+          permission: "standard",
+        }),
+        id: "first-run",
+        receipt: null,
+        batch: null,
+        files: null,
+        git: null,
+        plan: null,
+        remotePlan: null,
+        defaults: state.defaults,
+      }),
+    );
+    expect(story.model).toMatchObject({
+      project: other.id,
+      draft: "Next request",
+      busy: false,
+      sendingDraft: "",
+    });
+    story.send(Msg.New({ id: project.id }));
+    expect(story.model.draft).toBe("");
+  }).pipe(Effect.scoped, Effect.runSync));
+
+it("closes a goal review if another client changes the default permissions", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(app, {});
 
@@ -76,9 +126,9 @@ it("requires a fresh confirmation if another client changes the default permissi
 
     story
       .send(Msg.Live({ state }))
-      .send(set("draft", "Check this change"))
+      .send(set("draft", "/goal Check this change"))
       .send(Msg.Submit({ background: false }));
-    expect(story.model.modal).toBe("Confirm run");
+    expect(story.model.modal).toBe("Review goal");
     story.send(
       Msg.Live({
         state: {
@@ -93,7 +143,7 @@ it("requires a fresh confirmation if another client changes the default permissi
     expect(story.model.modal).toBe("");
     expect(story.model.error).toMatch(/Permissions changed/);
     expect(story.pending).toHaveLength(0);
-    expect(story.model.draft).toBe("Check this change");
+    expect(story.model.draft).toBe("/goal Check this change");
   }).pipe(Effect.scoped, Effect.runSync));
 
 it("retains the active shortcut until storage confirms the change", () =>
@@ -149,10 +199,7 @@ it("blocks submission while a file uploads and routes completion to the original
     expect(story.model.attachments).toEqual([]);
     story.send(Msg.New({ id: project.id }));
     expect(story.model.attachments).toEqual([file]);
-    story
-      .send(Msg.Submit({ background: false }))
-      .send(Msg.Submit({ background: false }))
-      .expectExact(Request);
+    story.send(Msg.Submit({ background: false })).expectExact(Request);
     expect(story.pending[0].command.args).toMatchObject({
       action: { prompt: "Read this", attachments: [file] },
     });

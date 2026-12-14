@@ -1,3 +1,5 @@
+import { chooseProvider, customModel } from "./modelControls.ts";
+import { runFixture } from "./fixtureWorkspace.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -39,6 +41,7 @@ for (const cli of ["codex", "claude"])
   writeFileSync(
     join(home, cli),
     `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 if [ "$1" = "app-server" ]; then exit 0; fi
 data=$(cat)
 printf '%s\\n' "$@" > "${home}/${cli}-args"
@@ -72,7 +75,7 @@ exit 0
     { mode: 0o755 },
   );
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: {
     ...process.env,
     PATH: home + ":" + process.env.PATH,
@@ -227,7 +230,7 @@ try {
   assert.notEqual(
     await version.evaluate((el) => getComputedStyle(el).color),
     await source
-      .getByText("0.1", { exact: false })
+      .getByText("0.2.0", { exact: false })
       .first()
       .evaluate((el) => getComputedStyle(el).color),
   );
@@ -315,11 +318,10 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: /Fix duplicate todos/ })
     .click();
-  await click("Thread options");
-  await page
-    .getByRole("textbox", { name: "Thread title" })
-    .fill("Checked duplicates");
-  await click("Save name");
+  await click("Thread actions");
+  const threadName = page.getByRole("textbox", { name: "Thread title" });
+  await threadName.fill("Checked duplicates");
+  await threadName.press("Enter");
   await click("Search");
   await page
     .getByRole("textbox", { name: "Search threads and messages" })
@@ -331,8 +333,12 @@ try {
   await page
     .getByRole("complementary")
     .getByRole("button", { name: "New thread", exact: true })
+    .click({ modifiers: ["Shift"] });
+  await runFixture(url);
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /Fix duplicate todos/ })
     .click();
-  await page.getByRole("button", { name: /Run the offline example/ }).click();
   await see("Ready to test?");
   await click("Reject");
   await see("Rejected");
@@ -387,11 +393,19 @@ try {
   await click("Activity");
   await message.fill("first request create widget");
   await click("Send request");
-  await click("Start run");
   await see("Recorded by codex");
   await see("Running a command");
   await button("Join Widget tasks").waitFor();
   await button("Approve isolated task").waitFor();
+  await click("Review project");
+  assert.equal(
+    await page
+      .getByRole("textbox", { name: "Project folder name" })
+      .inputValue(),
+    "agent-project",
+  );
+  assert(!existsSync(join(home, "projects", "agent-project")));
+  await page.keyboard.press("Escape");
   const widget = page.frameLocator('iframe[title="Codex widget"]');
   await widget.getByRole("button", { name: "Compute" }).click();
   await widget.getByText("42").waitFor();
@@ -403,17 +417,14 @@ try {
   await button("Expand preview").waitFor();
   await message.fill("second request");
   await message.press("Enter");
-  await click("Start run");
   await page.getByText("history present", { exact: true }).nth(1).waitFor();
   await page.getByRole("button", { name: /^Changes/ }).click();
   await see("proof.md");
   await page
     .getByRole("complementary")
     .getByRole("button", { name: "New thread", exact: true })
-    .click();
-  await page
-    .getByRole("combobox", { name: "Provider" })
-    .selectOption("claude-code");
+    .click({ modifiers: ["Shift"] });
+  await chooseProvider(page, "claude-code");
   await page.getByLabel("Attach files").setInputFiles({
     name: "notes.md",
     mimeType: "text/markdown",
@@ -422,7 +433,6 @@ try {
   await button("Remove notes.md").waitFor();
   await message.fill("another request create widget");
   await click("Send request");
-  await click("Start run");
   await see("Recorded by claude");
 
   const directory = /--add-dir\n([^\n]+)/.exec(
@@ -450,15 +460,15 @@ try {
   await page.keyboard.press("Control+Shift+[");
   await see("Claude widget");
   assert.equal(await message.innerText(), "Keep me");
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await see("This repository opens in direct agent mode.");
   await page.keyboard.type("Typing works");
   assert.equal(await message.innerText(), "Typing works");
   await message.fill("");
   await page.keyboard.press("Control+1");
   await see("Claude widget");
-  await page.getByRole("combobox", { name: "Provider" }).selectOption("codex");
-  await page.getByRole("textbox", { name: "Default model" }).fill("test-model");
+  await chooseProvider(page, "codex");
+  await customModel(page, "test-model");
   await click("Browse files");
   await click("Open proof.md");
   await click("Mention in chat");
@@ -476,8 +486,6 @@ try {
   );
   await message.fill("first request after handoff");
   await click("Send request");
-  await see("test-model");
-  await click("Start run");
   await see("Recorded by codex");
   await see("Switched to codex · test-model");
   assert.match(
@@ -497,14 +505,10 @@ try {
   await page
     .getByRole("complementary")
     .getByRole("button", { name: "New thread", exact: true })
-    .click();
-  await page
-    .getByRole("combobox", { name: "Provider" })
-    .selectOption("claude-code");
+    .click({ modifiers: ["Shift"] });
+  await chooseProvider(page, "claude-code");
   await message.fill("apply rules");
   await click("Send request");
-  await see("Global + Project");
-  await click("Start run");
   await see("Recorded by claude");
   assert.match(
     readFileSync(join(home, "claude-input"), "utf8"),
@@ -529,18 +533,16 @@ try {
   await page
     .getByRole("complementary")
     .getByRole("button", { name: "New thread", exact: true })
-    .click();
+    .click({ modifiers: ["Shift"] });
   await see("New runs follow the Shared workflow global blueprint.");
   await message.fill("first request in global factory");
   await click("Send request");
-  await see("Global · Shared workflow");
-  await click("Start run");
   await see("Proceed with this plan?");
   assert.match(
     readFileSync(join(home, "codex-input"), "utf8"),
     /Use shared conventions[\s\S]+Local rules win[\s\S]+Make a short plan/,
   );
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   const request = "Set up a local factory that runs tests before review";
   await message.fill(request);
   await click("Send request");
@@ -617,10 +619,9 @@ try {
   await click("Review changes");
   await click("Save factory");
   await page.getByText(/Factory saved/).waitFor();
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await message.fill("first request for routing");
   await click("Send request");
-  await click("Start run");
   await button("Approve & continue").waitFor();
 
   if (await button("Show sidebar").isVisible()) await click("Show sidebar");

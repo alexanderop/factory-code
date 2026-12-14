@@ -1,3 +1,5 @@
+import { canChooseModels } from "../models/catalog.ts";
+import { emptyPicker } from "../projects/state.ts";
 import { canGoal } from "../../../shared/goals.ts";
 import { canClear, contextCommand } from "../../../shared/sessions.ts";
 import { canAsk } from "../../../shared/sideChats.ts";
@@ -23,7 +25,7 @@ export function skillTarget(
   if (
     slash &&
     (m.activity.slashSkills === false ||
-      /^\/(?:context|compact|clear|usage-limits|goal|side|btw|model|stash)$/i.test(
+      /^\/(?:add-project|context|compact|clear|usage-limits|goal|side|btw|model|stash)$/i.test(
         trigger.raw,
       ))
   )
@@ -68,11 +70,14 @@ export function commands(m: Model, trigger: Trigger, queue: boolean) {
 
   if (slash) {
     if (!queue) {
-      if (!run?.remote && m.runner === "local")
-        add("/model", "Choose models and reasoning");
+      if (canChooseModels(m)) add("/model", "Choose models and reasoning");
 
       if (run) add("/context", "See conversation context");
       add("/usage-limits", "View provider limits");
+      add(
+        "/add-project",
+        "Open a local folder, create a project or clone a Git repository",
+      );
       add("/stash", "Browse saved prompts");
 
       if (
@@ -180,11 +185,19 @@ export function openCommand(m: Model, value: string, draft = ""): Model {
     draft,
     query: "",
     modelFilter: "",
+    effortTarget: "",
     error: "",
     recall: -1,
   };
 
   switch (value) {
+    case "/add-project":
+      return {
+        ...next,
+        modal: "Add project",
+        path: "",
+        ...emptyPicker,
+      };
     case "/model":
       return { ...next, modal: "Choose models" };
     case "/stash":
@@ -220,6 +233,7 @@ export function submitCommand(m: Model) {
   if (usageCommand(value)) return openCommand(m, "/usage-limits");
 
   if (
+    value === "/add-project" ||
     value === "/stash" ||
     (value === "/model" && m.runner === "local" && !selected(m)?.remote)
   )

@@ -37,6 +37,10 @@ export function widthEvents(emit: (message: Msg) => void, signal: AbortSignal) {
       const handle = edge(e.target);
 
       if (!handle || e.button !== 0 || !e.isPrimary || drag) return;
+      // As the divider moves, a draggable thread can slide under the press
+      // point. Suppress native drag initiation for this resize gesture.
+      e.preventDefault();
+      handle.focus({ preventScroll: true });
       const start = Number(handle.getAttribute("aria-valuenow"));
       handle.setPointerCapture(e.pointerId);
       drag = { id: e.pointerId, origin: e.clientX, start, width: start };

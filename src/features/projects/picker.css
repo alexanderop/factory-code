@@ -1,0 +1,311 @@
+.dialog.project-dialog {
+  align-self: start;
+  overflow: hidden;
+  width: min(576px, calc(100vw - 32px));
+  margin-top: max(min(25dvh, calc(90dvh - 420px)), 10dvh);
+  border-radius: 16px;
+  max-height: min(80dvh, 420px);
+  box-shadow:
+    0 16px 54px #0004,
+    0 4px 12px #0002;
+}
+.project-picker {
+  display: flex;
+  flex-direction: column;
+  max-height: min(calc(80dvh - 2px), 418px);
+}
+.project-dialog .dialog-body {
+  padding: 0;
+}
+.project-dialog .error {
+  margin: 0 12px 12px;
+}
+.project-picker .picker-search {
+  gap: 10px;
+  min-height: 54px;
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
+}
+.picker-crumb {
+  background: var(--hover);
+  color: var(--text);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.picker-search input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  min-width: 0;
+  font-size: 15px;
+  color: var(--text);
+  outline: none;
+}
+.picker-search input::placeholder {
+  color: var(--dim);
+}
+.picker-search .picker-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text);
+  background: var(--hover);
+}
+.picker-results {
+  padding: 6px;
+  max-height: min(420px, 52dvh);
+}
+.picker-caption,
+.picker-hint {
+  display: block;
+  padding: 7px 10px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 500;
+}
+.picker-row {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 11px;
+  min-height: 46px;
+  text-align: left;
+  border-radius: 8px;
+  color: var(--dim);
+}
+.picker-row.selected,
+.picker-add:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.picker-row:hover {
+  background: var(--line);
+}
+.picker-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+  color: var(--text);
+  font-weight: 500;
+  font-size: 13.5px;
+}
+.picker-row small {
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+}
+.picker-footer {
+  color: var(--dim);
+  font-size: 11.5px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.picker-footer > span {
+  white-space: nowrap;
+}
+.picker-footer .plain {
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .dialog.project-dialog {
+    margin-top: 5dvh;
+  }
+  .picker-crumb {
+    display: none;
+  }
+  .picker-search input {
+    font-size: 16px;
+  }
+  .picker-footer:has(.plain) > span {
+    display: none;
+  }
+}
+.picker-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  color: var(--dim);
+}
+.picker-text .picker-destination {
+  color: var(--dim);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 400;
+}
+.picker-path {
+  direction: rtl;
+  text-align: left;
+}
+.picker-path > span {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.picker-search .picker-add:disabled {
+  opacity: 0.5;
+}
+.picker-search:focus-within {
+  border-color: var(--edge);
+}
+
+.picker-detail {
+  display: flex;
+  white-space: pre;
+  min-width: 0;
+}
+.picker-detail > span:not(.truncate) {
+  flex-shrink: 0;
+}
+
+.backdrop:has(.project-choices) .dismiss {
+  backdrop-filter: blur(5px);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+.dialog:has(.project-choices) {
+  margin-top: clamp(5dvh, (100dvh - 420px) * 0.44, 25dvh);
+  border-color: var(--line);
+  box-shadow:
+    inset 0 1px #ffffff08,
+    0 20px 60px #0004;
+}
+[data-appearance="dark"][data-theme="graphite"]
+  .backdrop:has(.project-choices) {
+  --bg: #031929;
+  --card: #021828;
+  --line: #152c3b;
+  --text: #eeedff;
+  --dim: #9895ae;
+  --quiet: #82819a;
+  --subtle: #c4c1d9;
+  --hover: #102837;
+  --outline: #5d6b77;
+}
+.palette.project-choices .picker-search {
+  gap: 4px;
+  padding-inline: 10px 18px;
+}
+.project-choices .picker-search .icon-only {
+  color: var(--subtle);
+}
+.project-choices .picker-results {
+  max-height: none;
+  padding: 8px 8px 10px;
+}
+@supports (animation-timeline: scroll(self)) {
+  .project-choices .picker-results {
+    animation: project-overflow steps(1, end) both;
+    animation-timeline: scroll(self);
+  }
+  @keyframes project-overflow {
+    from {
+      mask-image: linear-gradient(black calc(100% - 14px), transparent);
+    }
+    to {
+      mask-image: none;
+    }
+  }
+}
+.palette.project-choices .picker-caption {
+  padding: 6px 8px;
+  line-height: 16px;
+}
+.project-choices .picker-row {
+  position: relative;
+  gap: 8px;
+  padding: 6px 16px 6px 8px;
+  min-height: 32px;
+  color: var(--dim);
+  background: transparent;
+}
+.project-choices .picker-row.selected:not(.initial) {
+  background: var(--hover);
+}
+.project-choices .picker-text {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  gap: 0;
+}
+.project-choices .picker-detail {
+  line-height: 16px;
+  color: var(--quiet);
+}
+.project-choices .picker-row > kbd {
+  padding: 0;
+  height: auto;
+  min-width: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.project-option {
+  position: relative;
+  --key-width: 36px;
+}
+.project-option.ctrl-keys {
+  --key-width: 62px;
+}
+.project-option .picker-row > :first-child {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.project-option .picker-text {
+  margin-right: calc(var(--key-width) + 24px);
+}
+.project-option .picker-row > kbd {
+  position: absolute;
+  right: 16px;
+}
+.project-pin {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--key-width) + 4px);
+  transform: translateY(-50%);
+  color: var(--dim);
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  opacity: 0;
+}
+.project-option:is(:focus-within, :has(.selected)) .project-pin,
+.project-pin:hover,
+.project-pin[aria-pressed="true"] {
+  opacity: 1;
+}
+.project-pin:is(:hover, [aria-pressed="true"]) {
+  color: var(--text);
+  background: var(--line);
+}
+.project-pin[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.project-choices .palette-footer {
+  flex: none;
+  font-size: 14px;
+  line-height: 20px;
+  gap: 12px;
+}
+.project-choices .palette-footer kbd {
+  min-width: 20px;
+  height: 20px;
+  font-size: 12px;
+}
+@media (max-width: 500px) {
+  .project-choices .palette-footer {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    padding: 8px 12px;
+    font-size: 12px;
+    gap: 6px 10px;
+  }
+}

@@ -65,7 +65,3 @@
   max-width: 100%;
   text-overflow: ellipsis;
 }
-.bubble button[aria-label^="Review turn"] {
-  display: flex;
-  margin-top: 8px;
-}

@@ -15,6 +15,7 @@ export function steerable(run: Run, turn: Omit<QueuedTurn, "id">) {
   return (
     run.provider === turn.provider &&
     run.model === turn.model &&
+    (run.speed ?? "") === (turn.speed ?? "") &&
     (run.effort ?? "") === (turn.effort ?? "") &&
     !turn.prompt.trimStart().startsWith("/") &&
     !turn.threadAccess?.length &&

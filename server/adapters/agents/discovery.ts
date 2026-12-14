@@ -19,12 +19,15 @@ import {
 
 const catalog = S.Struct({ models: S.Array(S.Unknown) });
 
+const isFastTier = S.is(S.Struct({ id: S.Literals(["priority", "fast"]) }));
+
 const metadata = S.Struct({
   slug: S.String,
   display_name: S.optionalKey(S.String),
   visibility: S.String,
   supported_reasoning_levels: S.Array(S.Struct({ effort: S.String })),
   default_reasoning_level: S.optionalKey(S.NullOr(S.String)),
+  service_tiers: S.optionalKey(S.Unknown),
   context_window: S.optionalKey(S.NullOr(S.Int)),
 });
 
@@ -62,12 +65,19 @@ export function codexModels(text: string): DiscoveredModel[] {
       allowed.find((level) => level === row.default_reasoning_level) ?? "";
 
     const label = row.display_name?.trim().slice(0, 100);
+
+    const speed =
+      Array.isArray(row.service_tiers) && row.service_tiers.some(isFastTier)
+        ? { fast: true }
+        : {};
+
     models.set(row.slug, {
       provider: "codex",
       model: row.slug,
       name: label && !/\p{C}/u.test(label) ? label : "",
       levels: allowed,
       preferred,
+      ...speed,
       context: Math.max(0, row.context_window ?? 0),
     });
 

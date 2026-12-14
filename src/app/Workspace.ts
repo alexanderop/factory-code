@@ -1,3 +1,4 @@
+import { modelTarget } from "../features/models/catalog.ts";
 import { actionShortcuts } from "../features/actions/state.ts";
 import { firstQueued } from "../features/threads/steering.ts";
 import { Subscription } from "@effect/ui";
@@ -14,6 +15,7 @@ export type BrowserState = Pick<
   | "provider"
   | "model"
   | "effort"
+  | "speed"
   | "comparisons"
   | "runner"
   | "workflow"
@@ -39,6 +41,9 @@ export type BrowserState = Pick<
 };
 
 export interface WorkspaceInputs {
+  readonly folderSearch?: (
+    model: Model,
+  ) => Subscription.Subscription<Msg> | undefined;
   readonly draftSync?: (model: Model) => Subscription.Subscription<Msg>;
   readonly alerts?: (model: Model) => Subscription.Subscription<Msg>;
   readonly snapshots: Stream.Stream<Msg>;
@@ -71,6 +76,26 @@ export function workspace(initial: Model, inputs: WorkspaceInputs) {
             },
           )
         : undefined,
+      (model.modal === "Choose models" || model.modal === "Models") &&
+      model.online
+        ? Subscription.direct<undefined, Msg>(
+            "picker-models-" + modelTarget(model).environment,
+            undefined,
+            undefined,
+            (_, controls) => {
+              const task = setTimeout(
+                () =>
+                  controls.enter(() =>
+                    controls.emit(Msg.Discover({ refresh: true })),
+                  ),
+                0,
+              );
+
+              return () => clearTimeout(task);
+            },
+          )
+        : undefined,
+      inputs.folderSearch?.(model),
       inputs.draftSync?.(model),
       ...model.alerts.notices.map(({ key }) =>
         Subscription.direct<string, Msg>(
@@ -112,6 +137,7 @@ export function workspace(initial: Model, inputs: WorkspaceInputs) {
         provider: model.provider,
         model: model.model,
         effort: model.effort,
+        speed: model.speed,
         comparisons: model.comparisons,
         runner: model.runner,
         workflow: model.workflow,

@@ -2,6 +2,11 @@ import {
   validQuestions,
   type QuestionItem,
 } from "../../../shared/questions.ts";
+import {
+  ProjectIntent,
+  projectName,
+  cloneSource,
+} from "../../../shared/projectPicker.ts";
 import { WorkspaceOffer } from "../../../shared/activity.ts";
 import type { AgentPull } from "../../../shared/pulls.ts";
 import { parsePull, pullUrl } from "../../../shared/linkedPulls.ts";
@@ -158,7 +163,7 @@ if (features.includes("questions"))
     "ask_user",
     {
       description:
-        "Ask the user non-blocking questions in this thread. Keep working on independent tasks. The user can steer this turn or answer in a follow-up. Never ask for secrets or tool permissions.",
+        "Ask the user non-blocking questions in this thread. When helpful, mark a recommended option and explain why in its description. Allow custom answers. Keep working on independent tasks. The user can steer this turn or answer in a follow-up. Never ask for secrets or tool permissions.",
       inputSchema: {
         questions: z
           .array(
@@ -170,6 +175,7 @@ if (features.includes("questions"))
                   z.object({
                     label: z.string(),
                     description: z.string().default(""),
+                    recommended: z.boolean().default(false),
                   }),
                 )
                 .default([]),
@@ -214,6 +220,56 @@ function attach(
   renameSync(file + ".tmp", file);
   count++;
 }
+
+server.registerTool(
+  "add_project",
+  {
+    description:
+      "Offer to add a project in Factory Code. Use existing with an absolute or ~/ folder path, new with a repository name, or clone with a name and a Git source. The user reviews and opens it.",
+    inputSchema: {
+      mode: z.enum(["existing", "new", "clone"]),
+      path: z
+        .string()
+        .trim()
+        .max(4096)
+        .regex(/^(?:~\/|\/)[^\0\r\n]*$/)
+        .optional(),
+      name: z.string().trim().regex(projectName).optional(),
+      source: z.string().trim().max(4096).regex(cloneSource).optional(),
+    },
+  },
+  async ({ mode, path, name, source }) => {
+    const intent =
+      mode === "existing" && path
+        ? ProjectIntent.cases.Open.make({ path })
+        : mode === "new" && name
+          ? ProjectIntent.cases.Create.make({ name })
+          : mode === "clone" && name && source
+            ? ProjectIntent.cases.Clone.make({ name, source })
+            : null;
+
+    if (!intent)
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: "Supply path for existing, name for new, or both name and source for clone.",
+          },
+        ],
+      };
+    attach({ offer: WorkspaceOffer.cases.Project.make({ intent }) });
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: "Project offered. The user must review and open it in Factory Code. Nothing has been added yet.",
+        },
+      ],
+    };
+  },
+);
 
 server.registerTool(
   "request_worktree",
@@ -334,7 +390,7 @@ server.registerTool(
         model: w.model,
       })),
       rules:
-        "Open Factory Spec 0.1. Use repositories: [] and workerDefaults.harness with type codex or claude-code and model (empty for CLI default). Preserve blueprint.worker. Use named flat stages with worker, inline prompt and to. Routes are target strings or ordered lists of {stage, when}, first match wins. Start must target a stage. Allow rework loops and disconnected stages, with a path from start to end. Preserve route order and x- extensions. One optional gates.approval per stage with prompt and outputs describing approval. No external servers, secrets, setup or nested workflows. New factories install the starter workers automatically.",
+        "Open Factory Spec 0.2.0. Use repositories: [] and workerDefaults.harness with type codex or claude-code and model (empty for CLI default). Preserve blueprint.worker. Use named flat stages with worker, inline prompt and to. Routes are target strings or ordered lists of {stage, when}, first match wins. Start must target a stage. Allow rework loops and disconnected stages, with a path from start to end. Preserve route order and x- extensions. One optional gates.approval per stage with prompt and outputs describing approval. No external servers, secrets, setup or nested workflows. New factories install the starter workers automatically.",
     };
 
     return { content: [{ type: "text", text: JSON.stringify(info) }] };

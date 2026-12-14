@@ -1,3 +1,10 @@
+import { modelPicker } from "../features/models/picker.ts";
+import {
+  isSettingsPage,
+  providerDetail,
+  settingsNav,
+} from "../features/settings/navigation.ts";
+import { projectPicker, repositoryPicker } from "../features/projects/view.ts";
 import { promptPanel } from "../features/composer/tools.ts";
 import { connectedPanel } from "../features/settings/connected.ts";
 import { dailyPanel } from "../features/settings/daily.ts";
@@ -16,7 +23,6 @@ import {
 } from "../features/permissions/view.ts";
 import { actionDialog } from "../features/actions/view.ts";
 import { effortPicker } from "../features/models/reasoning.ts";
-import { effortLabel } from "../../shared/models.ts";
 import { appearancePanel, themeEditor } from "../features/appearance/view.ts";
 import { usagePanel } from "../features/usage/view.ts";
 import { activitySettings } from "../features/activity/view.ts";
@@ -37,7 +43,6 @@ import { moveButton, movePanel } from "../features/threads/relocation.ts";
 import {
   readActions,
   notificationSettings,
-  notificationModeLabel,
 } from "../features/notifications/view.ts";
 import { groupPanel, groupPicker } from "../features/threads/groupView.ts";
 import {
@@ -52,11 +57,7 @@ import { localThread } from "../../shared/linkedPulls.ts";
 import { pullDialog } from "../features/pulls/dialog.ts";
 import { Struct } from "effect";
 import { options } from "../features/git/state.ts";
-import {
-  modelSettings,
-  picker as modelPicker,
-} from "../features/models/view.ts";
-import { targets, modelTitle } from "../features/models/catalog.ts";
+import { modelSettings } from "../features/models/view.ts";
 import { previewContext, accessNote } from "../features/context/view.ts";
 import { attachmentDialog } from "../features/attachments/view.ts";
 import { linkDialog } from "../features/threads/LinkDialog.ts";
@@ -85,7 +86,7 @@ import {
 import { addHtml } from "../features/threads/preview.ts";
 import { keyboard, palette } from "../features/shortcuts/view.ts";
 import { formatKey } from "../features/shortcuts/shortcuts.ts";
-import { defaultsPanel, modes } from "../features/settings/defaults.ts";
+import { defaultsPanel } from "../features/settings/defaults.ts";
 import {
   Msg,
   projectOf,
@@ -96,7 +97,6 @@ import {
   type Model,
 } from "./model.ts";
 import { environments, transferPanel } from "../features/environments/view.ts";
-import { usesDirect } from "./model.ts";
 import { cloudConfirmation } from "../features/cloud/view.ts";
 import {
   Action,
@@ -117,7 +117,7 @@ export function dialog(h: H, m: Model) {
         : (r?.factory ?? p?.factory),
     scope = r ?? p,
     defaults = m.data.defaults,
-    modal = m.modal;
+    modal = m.modal === "Thread actions" ? "Thread options" : m.modal;
 
   const primary = (text: string, action: Msg) =>
     Button(h, {
@@ -127,12 +127,20 @@ export function dialog(h: H, m: Model) {
       disabled: m.busy || !m.online,
     });
 
-  const add = send(Action.cases.Add.make({ path: m.path }));
+  if (modal === "Choose models") return modelPicker(h, m);
+  const settings = isSettingsPage(modal);
+
+  const picker = [
+    "Command palette",
+    "New thread in",
+    "Add project",
+    "New repository",
+    "Clone repository",
+  ].includes(modal);
 
   const matches =
     modal === "Search" || modal === "Run history" ? findThreads(m) : [];
 
-  const provider = m.provider;
   const org = r?.organization ?? ungrouped;
   const scratch = p.id === scratchId;
 
@@ -150,6 +158,28 @@ export function dialog(h: H, m: Model) {
 
   const organize = (organization: typeof org) =>
     send(Action.cases.Organize.make({ id: m.thread, organization }));
+
+  const rename = () =>
+    h.form
+      .class("thread-rename")
+      .on(
+        "submit",
+        send(Action.cases.Rename.make({ id: m.thread, title: m.title })),
+        { preventDefault: true },
+      )
+      .children(
+        TextInput(h, "title", "Thread title", m.title).onMount(focus({})),
+        h.button
+          .attrs({
+            type: "submit",
+            "aria-label": "Save name",
+            title: "Save name",
+          })
+          .class("icon-only")
+          .disabled(!m.title.trim() || m.busy || !m.online)
+          .children(Icon(h, "Check", 16)),
+        CloseButton(h),
+      );
 
   function body() {
     switch (modal) {
@@ -263,8 +293,6 @@ export function dialog(h: H, m: Model) {
         return effortPicker(h, m);
       case "Permissions":
         return permissionsDialog(h, m);
-      case "Choose models":
-        return modelPicker(h, m);
       case "Models":
         return modelSettings(h, m);
       case "Accounts and tools":
@@ -529,7 +557,7 @@ export function dialog(h: H, m: Model) {
       case "Keyboard shortcuts":
         return keyboard(h, m);
       case "Command palette":
-        return palette(h, m);
+        return m.path ? projectPicker(h, m) : palette(h, m);
       case "Add HTML":
         return addHtml(h, m);
       case "Filter threads":
@@ -618,263 +646,23 @@ export function dialog(h: H, m: Model) {
             ),
         );
       case "New repository":
-      case "Clone repository": {
-        const clone = modal === "Clone repository";
-
-        return h.div(
-          h.p(
-            clone
-              ? "Clone a trusted repository using your local Git credentials."
-              : "Create a Git repository with a README and an initial commit on main.",
-          ),
-          TextInput(
-            h,
-            "repoName",
-            "Project folder name",
-            m.repoName,
-            "my-project",
-          ).onMount(focus({})),
-          clone &&
-            TextInput(
-              h,
-              "repoUrl",
-              "Repository URL",
-              m.repoUrl,
-              "https://github.com/owner/project.git",
-            ),
-          h.p
-            .class("muted")
-            .children(
-              "The folder is created in projects under the Factory Code data directory. Existing folders are preserved.",
-            ),
-          Actions(h).children(
-            Button(h, {
-              label: "Back",
-              onClick: set("modal", "Add project"),
-              disabled: m.busy,
-            }),
-            Button(h, {
-              label: m.busy
-                ? clone
-                  ? "Cloning…"
-                  : "Creating…"
-                : clone
-                  ? "Clone and open"
-                  : "Create and open",
-              variant: "primary",
-              disabled:
-                m.busy ||
-                !m.online ||
-                !m.repoName.trim() ||
-                (clone && !m.repoUrl.trim()),
-              onClick: send(
-                Action.cases.CreateProject.make({
-                  name: m.repoName,
-                  source: clone ? m.repoUrl : null,
-                }),
-              ),
-            }),
-          ),
-        );
-      }
-
+      case "Clone repository":
+        return repositoryPicker(h, m);
+      case "New thread in":
       case "Add project":
-        return h.div(
-          h.p(
-            "Choose a trusted Git repository, preview a factory, or open a plain folder for direct agent work.",
-          ),
-          TextInput(h, "path", "~/Projects/my-app", m.path)
-            .onMount(focus({}))
-            .on("keydown", (e) => (e.key === "Enter" ? add : undefined)),
-          h.p
-            .class("muted")
-            .children(
-              "Factory Code looks for factory.yaml in the root, factory/ or .factory/. Opening a project does not start an agent.",
-            ),
-          Actions(h).children(
-            m.desktop &&
-              Button(h, {
-                label: "Choose folder",
-                onClick: Msg.Native({ id: "", terminal: false }),
-                icon: "Folder",
-              }),
-            primary("Add project", add),
-            Button(h, {
-              label: "Open plain folder",
-              icon: "Folder",
-              disabled: m.busy || !m.online || !m.path.trim(),
-              onClick: send(
-                Action.cases.Add.make({ path: m.path, folder: true }),
-              ),
-            }),
-          ),
-          h.p(
-            "Plain folders have no Git history. Threads edit the original files directly.",
-          ),
-          Actions(h).children(
-            Button(h, {
-              label: "New repository",
-              icon: "FolderPlus",
-              variant: "plain",
-              onClick: set("modal", "New repository"),
-            }),
-            Button(h, {
-              label: "Clone repository",
-              icon: "FolderGit2",
-              variant: "plain",
-              onClick: set("modal", "Clone repository"),
-            }),
-          ),
-        );
+        return projectPicker(h, m);
       case "Confirm GitHub Actions":
         return m.cloudPlan && cloudConfirmation(h, m, m.cloudPlan);
-      case "Confirm run":
+      case "Review goal":
         return h.div(
-          accessNote(h, m, m.draft),
-          permissionReview(h, m),
-          r &&
-            r.entries.length > 0 &&
-            (r.provider !== m.provider ||
-              r.entries.some((e) => e.interrupted) ||
-              m.data.threadSettings.handoffDetails) &&
-            Property(
-              h,
-              "Conversation history",
-              "Earlier messages, unfinished replies and activity outcomes may be shared with this agent." +
-                (m.data.threadSettings.handoffDetails && !r.remote
-                  ? " This can include saved commands, output excerpts and edited paths."
-                  : ""),
-            ),
-          !!m.attachments.length &&
-            Property(
-              h,
-              "Files for the agent",
-              m.attachments.map((f) => f.name).join(", "),
-            ),
-          Property(h, "Project", p.name),
-          r?.checkoutPull &&
-            Property(
-              h,
-              "Checked out",
-              r.checkoutPull.repo +
-                " #" +
-                r.checkoutPull.number +
-                " · " +
-                r.base.slice(0, 8),
-            ),
-          Property(
-            h,
-            "Workspace",
-            r
-              ? r.remote
-                ? r.remote.name + " · " + r.remote.project + " · " + r.branch
-                : r.cwd
-              : scratch
-                ? "New scratch folder in " + p.path
-                : p.folder
-                  ? p.path
-                  : "New worktree from " + p.branch + " HEAD",
-          ),
-          Property(
-            h,
-            "Workflow",
-            usesDirect(m)
-              ? "Direct agent · No factory stages or gates"
-              : r?.design
-                ? "Design · " + r.design + " factory"
-                : (scope.inherited ? "Global · " : "") +
-                  (f?.name ?? "Direct thread"),
-          ),
-          Property(
-            h,
-            "CLAUDE.md",
-            scope.instructionSource || "None added by Factory Code",
-          ),
-          m.afterSend !== null &&
-            Property(
-              h,
-              "After sending",
-              m.data.runs.find((run) => run.id === m.afterSend)?.title ??
-                "New thread in " + p.name,
-            ),
-          r?.remote &&
-            h.p(
-              "The runner receives this message and any files you attach. Changes stay on " +
-                r.remote.name +
-                ".",
-            ),
           goalNotice(h, m),
-          r?.pendingMerge &&
-            Property(h, "Include fork context", r.pendingMerge.title),
-          r?.queue?.paused &&
-            !!r.queue.items.length &&
-            h.p(
-              "After this request succeeds, the remaining queued messages will resume in order.",
-            ),
-          m.comparisons.length
-            ? h.div(
-                h.h4(targets(m).length + " independent runs"),
-                targets(m).map((choice, i) =>
-                  Property(h, "Worktree " + (i + 1), modelTitle(choice)),
-                ),
-                h.p(
-                  "Each provider receives the same request, files and thread access. Each run has its own branch and usage charges.",
-                ),
-              )
-            : Property(h, "Provider", providerName(provider)),
-          !m.comparisons.length &&
-            provider !== "factory" &&
-            Property(h, "Model", m.model.trim() || "Provider default"),
-          !m.comparisons.length &&
-            m.effort &&
-            m.runner === "local" &&
-            Property(h, "Reasoning", effortLabel(m.effort)),
-          r &&
-            provider !== r.provider &&
-            h.p(
-              "The new provider will receive recent conversation history and work in the same folder.",
-            ),
-          usesDirect(m) &&
-            p.factory &&
-            h.p(
-              "This runs outside the factory. Its network policy, secrets, playbooks and approval gates will not apply.",
-            ),
-          provider === "factory" &&
-            f?.workers.map((w) =>
-              Property(
-                h,
-                w.id,
-                providerName(w.provider) + " · " + (w.model || "default"),
-              ),
-            ),
-          h.p(
-            "Only continue with a trusted workspace. The CLI can read and edit files and use tools with your account. Your model provider may receive workspace content and charge for usage.",
-          ),
-          h.p
-            .class("muted")
-            .children(
-              r
-                ? r.design
-                  ? "Design mode is read-only."
-                  : r.origin
-                    ? "This thread uses a direct agent. Edits are visible to threads sharing its folder."
-                    : r.workspaceVersion
-                      ? "This thread edits the destination folder directly."
-                      : "This thread keeps its original factory and instructions."
-                : scratch
-                  ? "The folder is created when you start. Files stay on disk after archiving."
-                  : p.folder
-                    ? "The agent edits this folder directly. There is no Git checkpoint."
-                    : "The worktree starts at HEAD. Factory files and instructions use the current files on disk.",
-            ),
+          h.pre.class("branch-quote scroll").children(m.draft),
+          Property(h, "Provider", providerName(m.provider)),
+          permissionReview(h, m),
+          accessNote(h, m, m.draft),
           Actions(h).children(
             Button(h, { label: "Cancel", onClick: Msg.Close() }),
-            primary(
-              m.comparisons.length
-                ? "Start " + targets(m).length + " runs"
-                : "Start run",
-              Msg.Submit({ background: false }),
-            ),
+            primary("Start goal", Msg.Submit({ background: false })),
           ),
         );
       case "Workers":
@@ -1006,8 +794,7 @@ export function dialog(h: H, m: Model) {
               onClick: send(Action.cases.Refresh.make({ id: p.id })),
               icon: "RefreshCw",
             }),
-          !p.example &&
-            !scratch &&
+          !scratch &&
             Button(h, {
               label: "Remove project",
               onClick: set("modal", "Remove project"),
@@ -1044,7 +831,7 @@ export function dialog(h: H, m: Model) {
       case "Thread options":
         if (r?.sideChat)
           return h.div(
-            TextInput(h, "title", "Thread title", m.title).onMount(focus({})),
+            rename(),
             Actions(h).children(
               Button(h, {
                 label: "Delete side chat",
@@ -1052,17 +839,13 @@ export function dialog(h: H, m: Model) {
                 disabled: m.busy || active(r),
                 onClick: set("modal", "Delete side chat"),
               }),
-              primary(
-                "Save name",
-                send(Action.cases.Rename.make({ id: r.id, title: m.title })),
-              ),
             ),
           );
 
         return (
           r &&
           h.div(
-            TextInput(h, "title", "Thread title", m.title).onMount(focus({})),
+            rename(),
             canAsk(r) &&
               !r.design &&
               Button(h, {
@@ -1154,17 +937,11 @@ export function dialog(h: H, m: Model) {
                 icon: "Archive",
                 disabled: active(r),
               }),
-              primary(
-                "Save name",
-                send(Action.cases.Rename.make({ id: r.id, title: m.title })),
-              ),
             ),
           )
         );
       case "Global defaults":
         return defaultsPanel(h, m);
-      case "Usage":
-        return usagePanel(h, m);
       case "Chat":
         return h.div(
           activitySettings(h, m),
@@ -1262,91 +1039,7 @@ export function dialog(h: H, m: Model) {
         return connectedPanel(h, m);
       case "Settings":
         return h.div(
-          NavigationItem(h, {
-            label: "Connected workspaces",
-            detail: "Repositories, offline queue, access and diagnostics",
-            icon: "Globe",
-            onClick: set("modal", "Connected workspaces"),
-          }),
-          NavigationItem(h, {
-            label: "Automations",
-            detail: "One-time and recurring agent runs",
-            icon: "Workflow",
-            onClick: set("modal", "Automations"),
-          }),
-          NavigationItem(h, {
-            label: "Worktrees",
-            detail: "Branches, folders, setup and previews",
-            icon: "GitBranch",
-            onClick: set("modal", "Worktrees"),
-          }),
-          NavigationItem(h, {
-            label: "Maintenance",
-            detail: "Context, idle time and cleanup",
-            icon: "Settings2",
-            onClick: set("modal", "Maintenance"),
-          }),
-          !!m.data.projects.length &&
-            NavigationItem(h, {
-              label: "Projects",
-              detail: "Actions, setup and cleanup commands",
-              icon: "Folder",
-              onClick: Msg.OpenActions({
-                project: scratch ? m.data.projects[0].id : p.id,
-              }),
-            }),
-          NavigationItem(h, {
-            icon: "Sun",
-            label: "Appearance",
-            detail: "Themes, fonts and motion",
-            onClick: set("modal", "Appearance"),
-          }),
-          NavigationItem(h, {
-            icon: "Bell",
-            label: "Notifications",
-            detail: notificationModeLabel(m.alerts.settings),
-            onClick: set("modal", "Notifications"),
-          }),
-          NavigationItem(h, {
-            label: "Threads",
-            icon: "Moon",
-            detail: "Sidebar, snooze and automatic settlement",
-            onClick: set("modal", "Threads"),
-          }),
-          NavigationItem(h, {
-            label: "Diffs & pull requests",
-            detail: m.diffs.split ? "Split diff" : "Unified diff",
-            icon: "GitPullRequest",
-            onClick: set("modal", "Diffs & pull requests"),
-          }),
-          NavigationItem(h, {
-            label: "Providers",
-            detail: "Models and project defaults",
-            icon: "Terminal",
-            onClick: set("modal", "Providers"),
-          }),
-          NavigationItem(h, {
-            label: "Chat",
-            icon: "MessageSquare",
-            onClick: set("modal", "Chat"),
-            detail: m.richText ? "Rich text composer" : "Plain text composer",
-          }),
-          NavigationItem(h, {
-            label: "Global defaults",
-            icon: "Workflow",
-            onClick: set("modal", "Global defaults"),
-            detail:
-              modes[defaults.mode] +
-              " · CLAUDE.md " +
-              (defaults.enabled ? "on" : "off"),
-          }),
-          NavigationItem(h, {
-            label: "Environments",
-            icon: "Server",
-            onClick: set("modal", "Environments"),
-            detail:
-              "Local · " + m.data.environments.length + " custom connections",
-          }),
+          h.h4("Workspace"),
           Property(h, "Storage", m.data.database),
           Property(
             h,
@@ -1365,18 +1058,22 @@ export function dialog(h: H, m: Model) {
             "Agents use your existing CLI login. Restart Factory Code after installing a provider.",
           ),
           h.h4("Shortcuts"),
-          NavigationItem(h, {
-            label: "Keyboard shortcuts",
-            icon: "SlidersHorizontal",
-            onClick: set("modal", "Keyboard shortcuts"),
-            shortcut: formatKey(m.mac, m.keys.keys),
-          }),
+          Property(h, "Keyboard shortcuts", formatKey(m.mac, m.keys.keys)),
           Property(h, "Command palette", formatKey(m.mac, m.keys.palette)),
         );
       default:
         return h.p("");
     }
   }
+
+  const content = () =>
+    h.div
+      .key(modal)
+      .class("scroll dialog-body")
+      .children(
+        body(),
+        m.error && !m.recording && h.p.class("error").children(m.error),
+      );
 
   return h.div.class("backdrop").children(
     h.button
@@ -1386,28 +1083,55 @@ export function dialog(h: H, m: Model) {
     h.div
       .class(
         "dialog",
-        (modal === "Appearance" || modal === "Theme editor") &&
-          "appearance-dialog",
+        picker && "project-dialog",
+        modal === "Theme editor" && "appearance-dialog",
         modal === "Usage" && "usage-dialog",
+        settings && "settings-dialog",
+        modal === "Thread options" && "thread-options",
+        m.modal === "Thread actions" && "from-title",
         [
           "Attachment",
           "Queue attachment",
           "Global defaults",
-          "Command palette",
           "Add HTML",
         ].includes(modal) && "global-dialog",
       )
       .attr("role", "dialog")
       .attrs({ "aria-modal": "true", "aria-label": modal })
       .children(
-        h.div.class("apart").children(h.h3(modal), CloseButton(h)),
+        !picker &&
+          !settings &&
+          modal !== "Thread options" &&
+          modal !== "Usage" &&
+          h.div.class("apart").children(h.h3(modal), CloseButton(h)),
         transferPanel(h, m),
-        h.div
-          .class("scroll dialog-body")
-          .children(
-            body(),
-            m.error && !m.recording && h.p.class("error").children(m.error),
-          ),
+        modal === "Usage"
+          ? usagePanel(h, m)
+          : settings
+            ? h.div.class("settings-layout").children(
+                settingsNav(h, m),
+                h.div.class("settings-main").children(
+                  h.header.class("settings-header").children(
+                    h.h3("Settings"),
+                    Icon(h, "ChevronRight", 14),
+                    providerDetail(modal) &&
+                      h.button
+                        .attrs({
+                          type: "button",
+                          "aria-label": "Back to providers",
+                        })
+                        .on("click", set("modal", "Providers"))
+                        .children("Providers"),
+                    providerDetail(modal) && Icon(h, "ChevronRight", 14),
+                    h.span
+                      .class("truncate")
+                      .children(modal === "Settings" ? "General" : modal),
+                    CloseButton(h),
+                  ),
+                  content(),
+                ),
+              )
+            : content(),
       ),
   );
 }

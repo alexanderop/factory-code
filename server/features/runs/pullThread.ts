@@ -1,7 +1,7 @@
 import { defaultPermission } from "../../../shared/permissions.ts";
 import type { Action, Run } from "../../../shared/contracts.ts";
 import { localFactoryReady } from "../../../shared/contracts.ts";
-import { checkChoice, effortFields } from "../../../shared/models.ts";
+import { checkChoice, modelOptions } from "../../../shared/models.ts";
 import { chatFactory } from "../../domain/chatFactory.ts";
 import type { Store, ProjectFiles, GitHubApi } from "../../ports.ts";
 import { entry } from "./events.ts";
@@ -87,7 +87,7 @@ export async function pullThread(
     project: project.id,
     provider,
     model,
-    ...effortFields(action.effort),
+    ...modelOptions(action.effort, action.speed),
     factory,
     inherited: !direct && !!project.inherited,
     instructions,

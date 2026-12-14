@@ -246,7 +246,11 @@ export function draftFromLink(m: Model, thread?: string) {
   const validModel =
     !link.model || /^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,99}$/.test(link.model);
 
-  const apply = !link.thread && valid && validModel;
+  const apply =
+    !link.thread &&
+    valid &&
+    validModel &&
+    !projectOf(target)?.factory?.sketchcastRunner;
 
   return {
     ...target,
@@ -257,6 +261,7 @@ export function draftFromLink(m: Model, thread?: string) {
     followUp: run?.status === "waiting",
     provider: apply ? provider : target.provider,
     model: apply ? link.model : target.model,
+    speed: apply ? "" : target.speed,
     effort: apply ? link.effort : target.effort,
     comparisons: apply ? [] : target.comparisons,
     error:

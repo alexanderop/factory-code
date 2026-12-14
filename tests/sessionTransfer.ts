@@ -6,7 +6,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { tmpdir } from "node:os";
 import { writeFileSync, mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
-import { initExample } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-environments-"));
 const checkout = initExample(join(home, "host"));
@@ -119,7 +119,7 @@ try {
   });
 
   const desktop = () =>
-    launch("server/main.ts", {
+    launch("tests/fixtureServer.ts", {
       FACTORY_CODE_HOME: join(home, "local-db"),
       FACTORY_CODE_PORT: "0",
       FACTORY_CODE_TOKEN_TEST: token,
@@ -167,7 +167,6 @@ try {
   async function send(task: string, mode: string, location = "local") {
     await message.fill("JOB-" + task);
     await click("Send request");
-    await click("Start run");
 
     if (task !== "stop")
       await see(location + " thread/" + mode + " JOB-" + task);

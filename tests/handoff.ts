@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ const home = mkdtempSync(join(tmpdir(), "factory-code-handoff-"));
 writeFileSync(
   join(home, "claude"),
   String.raw`#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const input=require("node:fs").readFileSync(0,"utf8");
 const send=data=>console.log(JSON.stringify(data));
 if(input.includes("Follow up with details")){
@@ -29,6 +31,7 @@ if(input.includes("Follow up with details")){
 writeFileSync(
   join(home, "codex"),
   String.raw`#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const home=process.env.FACTORY_CODE_HOME;
@@ -124,10 +127,9 @@ const see = (text: string) =>
   page.getByText(text, { exact: true }).first().waitFor();
 
 const send = async (provider: string, task: string) => {
-  await page.getByRole("combobox", { name: "Provider" }).selectOption(provider);
+  await chooseProvider(page, provider);
   await page.getByRole("textbox", { name: "Message", exact: true }).fill(task);
   await click("Send request");
-  await click("Start run");
 };
 
 try {

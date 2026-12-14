@@ -144,7 +144,6 @@ try {
 
   async function send() {
     await click("Send request");
-    await click("Start run");
   }
 
   await message.fill("Explain **this**");

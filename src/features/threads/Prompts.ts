@@ -64,6 +64,7 @@ export function queuePanel(h: H, m: Model, r: Run) {
               provider,
               model,
               effort,
+              speed,
               attachments,
               resumeToken,
             },
@@ -111,6 +112,7 @@ export function queuePanel(h: H, m: Model, r: Run) {
                   .children(
                     providerName(provider) +
                       (model ? " · " + model : "") +
+                      (speed === "priority" ? " · Fast" : "") +
                       (effort ? " · " + effortLabel(effort) : ""),
                   ),
                 action &&

@@ -7,13 +7,21 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, expect } from "vitest";
-import { Action, Project } from "../shared/contracts.ts";
+import { chatFactory } from "../server/domain/chatFactory.ts";
+import { changeQueue, consume } from "../server/features/runs/queue.ts";
+import { steerable } from "../shared/steering.ts";
+import { Action, Project, QueueChange, Run } from "../shared/contracts.ts";
 import { ModelChange, type ModelChoice } from "../shared/models.ts";
 import { openStore } from "../server/adapters/sqlite.ts";
 import { changeModels, startModels } from "../server/features/runs/models.ts";
 import { initial, modeFor, fresh, Msg } from "../src/app/model.ts";
 import { actionResult } from "../src/app/actionResult.ts";
+import { runnerModes } from "../src/features/permissions/state.ts";
+import { designForm } from "../src/features/studio/setup.ts";
 import {
+  pickerProviders,
+  pickerRows,
+  toggleFast,
   pick,
   targets,
   setEffort,
@@ -63,6 +71,36 @@ const model = {
   ...first,
 };
 
+it("opens the new project's factory even if HTTP finishes before the live project list", () => {
+  const addedProject = {
+    ...project,
+    id: "checkout",
+    path: "/checkout",
+    factory: { ...chatFactory("codex"), path: "factory/factory.yaml" },
+  };
+
+  const done = Msg.Done({
+    addedProject,
+    action: Action.cases.Add.make({ path: addedProject.path }),
+    id: addedProject.id,
+    receipt: null,
+    batch: null,
+    files: null,
+    git: null,
+    plan: null,
+    remotePlan: null,
+    defaults: state.defaults,
+  });
+
+  if (!Msg.guards.Done(done)) throw Error("Expected result");
+  const next = actionResult(model, done);
+  expect(next.project).toBe("checkout");
+  expect(next.workflow).toBe("factory");
+  expect(actionResult(next, done).data.projects).toHaveLength(
+    state.projects.length + 1,
+  );
+});
+
 it("persists named models and defaults on the server and removes defaults with their project", () => {
   const home = mkdtempSync(join(tmpdir(), "factory-model-settings-"));
   let store = openStore(home, providers);
@@ -87,6 +125,7 @@ it("persists named models and defaults on the server and removes defaults with t
     });
 
     save(named);
+    save(ModelChange.cases.Favorite.make({ choice: second, favorite: true }));
     expect(() => save(named, 0)).toThrow(/changed/);
     expect(() =>
       save(
@@ -104,6 +143,9 @@ it("persists named models and defaults on the server and removes defaults with t
     store.close();
     store = openStore(home, providers);
     const saved = store.state().models;
+    expect(saved.favorites).toEqual([second]);
+    save(ModelChange.cases.Favorite.make({ choice: second, favorite: false }));
+    expect(store.state().models.favorites).toEqual([]);
     expect(saved.custom).toEqual([{ ...second, name: "Reviewer" }]);
     expect(saved.defaults).toEqual([{ project: project.id, ...second }]);
     save(ModelChange.cases.Delete.make(second));
@@ -219,7 +261,6 @@ it("pins the base and offers only unsent models when a later checkout fails", ()
       ...model,
       draft: action.prompt,
       comparisons: [second, third],
-      modal: "Confirm run",
       busy: true,
     },
     done,
@@ -385,4 +426,156 @@ it("preserves an unsupported selection for review when discovery changes and all
   const reset = setEffort(stale, first, "");
   expect(effortIssue(reset)).toBe("");
   expect(targets(reset)).toEqual([first]);
+});
+
+it("offers installed Copilot for direct work with ACP permissions and optional model IDs", () => {
+  const m = {
+    ...model,
+    provider: "copilot" as const,
+    model: "",
+    data: { ...state, providers: ["copilot", ...providers] },
+  };
+
+  expect(pickerProviders(model)).not.toContain("copilot");
+  expect(pickerRows(m)).toMatchObject([{ provider: "copilot", model: "" }]);
+  expect(pickerRows({ ...m, query: "model-id" })).toMatchObject([
+    { provider: "copilot", model: "model-id", custom: true },
+  ]);
+  expect(runnerModes(m)).toEqual(["standard", "supervised"]);
+  expect(designForm(m, "project").designer).toBe("codex");
+  const factory = { ...chatFactory("codex"), path: "factory/factory.yaml" };
+  expect(
+    pickerProviders({
+      ...m,
+      workflow: "factory",
+      data: { ...m.data, projects: [{ ...project, factory }] },
+    }),
+  ).not.toContain("copilot");
+});
+
+it("searches every provider, preserves the active tab and only offers valid custom IDs", () => {
+  const m = {
+    ...model,
+    modelFilter: "codex",
+    data: {
+      ...state,
+      models: {
+        ...state.models,
+        favorites: [second],
+        custom: [{ ...second, name: "Reviewer" }],
+      },
+    },
+  };
+
+  expect(pickerRows({ ...m, query: "claude reviewer" })).toMatchObject([
+    { ...second, favorite: true },
+  ]);
+  expect(pickerRows({ ...m, modelFilter: "favorites" })).toMatchObject([
+    second,
+  ]);
+  expect(pickerRows({ ...m, query: "slow" })).toMatchObject([
+    second,
+    { provider: "codex", model: "slow", custom: true },
+  ]);
+  expect(pickerRows({ ...m, query: "--bad" })).toEqual([]);
+  expect(pickerRows({ ...m, query: first.model })).toMatchObject([first]);
+});
+
+it("guards unavailable providers and limits comparison to new local Git threads", () => {
+  const unavailable = { ...model, data: { ...state, providers: ["codex"] } };
+  expect(pick(unavailable, second, false)).toBe(unavailable);
+  const existing = { ...model, thread: "running" };
+  expect(pick(existing, second, true)).toBe(existing);
+
+  const folder = {
+    ...model,
+    data: { ...state, projects: [{ ...project, folder: true }] },
+  };
+
+  expect(pick(folder, second, true)).toBe(folder);
+  expect(pick({ ...model, effort: "high" }, second, false)).toMatchObject({
+    ...second,
+    effort: "",
+  });
+});
+
+it("keeps Fast opt-in and scoped to a supported Codex selection", () => {
+  const discovery = {
+    refresh: true,
+    warnings: [],
+    models: [
+      {
+        ...first,
+        name: "First",
+        levels: [],
+        preferred: "" as const,
+        context: 0,
+        fast: true,
+      },
+    ],
+  };
+
+  const m = { ...model, discovery };
+  expect(toggleFast(model, first)).toBe(model);
+  const fast = toggleFast(m, first);
+  expect(targets(fast)).toEqual([{ ...first, speed: "priority" }]);
+  expect(targets(pick(fast, second, false))).toEqual([second]);
+  expect(toggleFast(fast, first).speed).toBe("default");
+  expect(fresh(fast, "other").speed).toBe("");
+  expect(
+    effortIssue({
+      ...fast,
+      discovery: {
+        ...discovery,
+        models: [{ ...discovery.models[0], fast: false }],
+      },
+    }),
+  ).toContain("Fast mode");
+  expect(() => checkChoice({ ...second, speed: "priority" })).toThrow(/Codex/);
+});
+
+it("queues a speed change instead of steering the running turn and starts with its own options", () => {
+  const active = Run.make({
+    id: "active",
+    project: project.id,
+    title: "Current turn",
+    ...first,
+    branch: "topic",
+    cwd: project.path,
+    base: "",
+    status: "running",
+    stage: "",
+    diff: "",
+    created: 1,
+    updated: 1,
+    archived: false,
+    factory: chatFactory(first.provider),
+    entries: [],
+  });
+
+  const queued = {
+    ...first,
+    speed: "priority",
+    effort: "high",
+    prompt: "Next",
+  } as const;
+
+  expect(steerable(active, queued)).toBe(false);
+
+  const { next } = changeQueue(
+    active,
+    Action.cases.Queue.make({
+      id: active.id,
+      revision: 0,
+      change: QueueChange.cases.Add.make(queued),
+    }),
+    providers,
+  );
+
+  expect(next.queue?.items).toMatchObject([queued]);
+  expect(consume({ ...next, status: "completed" }, providers)).toMatchObject({
+    ...first,
+    speed: "priority",
+    effort: "high",
+  });
 });

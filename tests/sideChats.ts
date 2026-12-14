@@ -107,7 +107,6 @@ try {
 
   async function send() {
     await click("Send request");
-    await click("Start run");
   }
 
   const read = (name: string) => readFileSync(join(home, name), "utf8").trim();

@@ -98,9 +98,14 @@ export function attachments(
         if ("offer" in value) {
           const { offer } = value;
           progress(
-            WorkspaceOffer.guards.Group(offer)
-              ? "Agent suggested group " + offer.name
-              : "Agent requested an isolated worktree for " + offer.task,
+            WorkspaceOffer.guards.Project(offer)
+              ? "Agent suggested adding " +
+                  ("path" in offer.intent
+                    ? offer.intent.path
+                    : offer.intent.name)
+              : WorkspaceOffer.guards.Group(offer)
+                ? "Agent suggested group " + offer.name
+                : "Agent requested an isolated worktree for " + offer.task,
             undefined,
             undefined,
             undefined,
@@ -153,6 +158,7 @@ export function attachments(
       "--mcp-config",
       JSON.stringify({ mcpServers: { factory_code: { command, args } } }),
       "--allowedTools",
+      "mcp__factory_code__add_project",
       "mcp__factory_code__request_worktree",
       "mcp__factory_code__group_thread",
       "mcp__factory_code__link_pull_request",

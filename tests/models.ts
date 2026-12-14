@@ -1,3 +1,4 @@
+import { chooseEffort, selection } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -45,7 +46,7 @@ if [ "$1" = "-c" ] && [ "$3" = "login" ]; then
 fi
 if [ "$1" = "debug" ]; then
  printf '%s\\n' "$@" > "$out-query"
- echo '{"models":[{"slug":"fast-a","display_name":"Fast built-in","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}],"default_reasoning_level":"low","context_window":32768,"base_instructions":"PRIVATE"},{"slug":"deep","display_name":"Deep","visibility":"list","supported_reasoning_levels":[{"effort":"ultra"}]},{"slug":"hidden","visibility":"hide","supported_reasoning_levels":[]}]}'
+ echo '{"models":[{"slug":"fast-a","service_tiers":[{"id":"priority"}],"display_name":"Fast built-in","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}],"default_reasoning_level":"low","context_window":32768,"base_instructions":"PRIVATE"},{"slug":"deep","display_name":"Deep","visibility":"list","supported_reasoning_levels":[{"effort":"ultra"}]},{"slug":"hidden","visibility":"hide","supported_reasoning_levels":[]}]}'
  exit 0
 fi
 if [ "$1" = "--help" ]; then
@@ -125,6 +126,12 @@ try {
   await click("Settings");
   await click("Providers");
   await click("Accounts and tools");
+  await page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: "Providers" })
+    .waitFor();
+  await click("Back to providers");
+  await click("Accounts and tools");
   await field("Codex account name").fill("Development");
   await click("Add Codex account");
   await click("Use Development");
@@ -177,35 +184,39 @@ try {
   await page.keyboard.press("Escape");
   await page.reload();
   await button("New thread").first().click();
-  await button("plain").last().click();
-  assert.equal(await combo("Provider").inputValue(), "claude-code");
-  assert.equal(await field("Default model").inputValue(), "review-b");
-  assert.equal(await combo("Reasoning effort").inputValue(), "medium");
+  await click("Switch project");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "plain", exact: true })
+    .click();
+  assert.equal((await selection(page)).provider, "Claude Code");
+  assert.equal((await selection(page)).model, "review-b");
+  assert.equal((await selection(page)).effort.toLowerCase(), "medium");
   await page.setViewportSize({ width: 390, height: 780 });
-  const controls = page.getByLabel("Model controls", { exact: true });
-  await controls.click();
-  assert.equal(await combo("Provider").inputValue(), "claude-code");
-  assert.equal(await field("Default model").inputValue(), "review-b");
-  await combo("Reasoning effort").selectOption("high");
-  await controls.click();
-  await combo("Provider").waitFor({ state: "hidden" });
+  await click("Choose models");
+  await page
+    .getByRole("button", { name: "Claude Code", exact: true, pressed: true })
+    .waitFor();
+  await page.getByRole("radio", { name: "Medium", checked: true }).waitFor();
+  await page.getByRole("radio", { name: "High", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 1360, height: 875 });
-  assert.equal(await combo("Reasoning effort").inputValue(), "high");
-  await combo("Reasoning effort").selectOption("medium");
+  assert.equal((await selection(page)).effort.toLowerCase(), "high");
+  await chooseEffort(page, "medium");
   await page.keyboard.press("Control+Alt+Period");
-  assert.equal(await combo("Reasoning effort").inputValue(), "high");
+  assert.equal((await selection(page)).effort.toLowerCase(), "high");
   await page.keyboard.press("Control+Alt+Comma");
-  assert.equal(await combo("Reasoning effort").inputValue(), "medium");
+  assert.equal((await selection(page)).effort.toLowerCase(), "medium");
   await page.keyboard.press("Control+Alt+Shift+e");
   await page.getByRole("dialog", { name: "Pick reasoning" }).waitFor();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  assert.equal(await combo("Reasoning effort").inputValue(), "high");
+  assert.equal((await selection(page)).effort.toLowerCase(), "high");
   await page.keyboard.press("Control+Alt+Shift+e");
   await page.getByRole("dialog", { name: "Pick reasoning" }).waitFor();
   await page.keyboard.press("Control+3");
-  assert.equal(await combo("Reasoning effort").inputValue(), "medium");
+  assert.equal((await selection(page)).effort.toLowerCase(), "medium");
   await message.fill("Compare @Fast");
   await page.getByRole("option", { name: /Fast local/ }).click();
   await button("@fast-a:codex").waitFor();
@@ -213,7 +224,7 @@ try {
   await page.keyboard.press("Control+Shift+m");
   const search = field("Search models");
   await search.waitFor();
-  await search.press("Control+Shift+ArrowDown");
+  await search.press("Control+Shift+ArrowUp");
   await page
     .getByRole("button", { name: "Codex", pressed: true, exact: true })
     .waitFor();
@@ -226,13 +237,13 @@ try {
   await search.fill("review-b");
   await search.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
-  assert.ok(
-    await combo("Reasoning for Claude Code · review-b").evaluate(
-      (el) => document.activeElement === el,
-    ),
-  );
+  await page
+    .getByRole("radio", { name: "Medium", checked: true })
+    .and(page.locator(":focus"))
+    .waitFor();
   await search.focus();
   await page.keyboard.press("Control+1");
+  await click("Done");
   await search.waitFor({ state: "hidden" });
 
   const automatic = page.waitForResponse((r) =>
@@ -250,8 +261,18 @@ try {
   await click("Load CLI models");
   await page.getByText(/found · Bundled Codex catalog/).waitFor();
   assert.doesNotMatch(await (await catalog).text(), /PRIVATE|hidden/);
-  await button("Codex · deep").waitFor();
   await button("Claude Code · sonnet").waitFor();
+  await click("Codex");
+  await button("Codex · deep").waitFor();
+  await click("Star Codex · deep");
+  await button("Unstar Codex · deep").waitFor();
+  await click("Favorites");
+  await button("Codex · deep").waitFor();
+  assert.equal(await button("Codex · fast-a").count(), 0);
+  await search.fill("sonnet");
+  await button("Claude Code · sonnet").waitFor();
+  await search.fill("");
+  await click("Codex");
   assert.equal(
     readFileSync(join(home, "codex-query"), "utf8").trim(),
     "debug\nmodels\n--bundled",
@@ -271,20 +292,26 @@ try {
     await page.screenshot({ path: process.env.MODELS_SCREENSHOT });
   await click("Use 2 models");
   await click("Remove Codex · fast-a");
-  assert.equal(await field("Default model").inputValue(), "review-b");
+  assert.equal((await selection(page)).model, "review-b");
   await click("Choose models");
+  await click("Codex");
   await click("Add Codex · fast-a to comparison");
-  const codexEffort = combo("Reasoning for Codex · fast-a");
-  assert.deepEqual(await codexEffort.locator("option").allTextContents(), [
-    "CLI default",
-    "Low",
-    "High",
-  ]);
-  await codexEffort.selectOption("high");
-  assert.equal(
-    await combo("Reasoning for Claude Code · review-b").inputValue(),
-    "medium",
+  await click("Fast mode");
+  await page
+    .getByRole("button", { name: "Fast mode", pressed: true })
+    .waitFor();
+  const levels = page.getByRole("radiogroup", { name: "Reasoning effort" });
+  assert.deepEqual(
+    await levels
+      .getByRole("radio")
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-label"))),
+    ["CLI default", "Low", "High"],
   );
+  await levels.getByRole("radio", { name: "High", exact: true }).click();
+  await click("Claude Code");
+  await click("Reasoning for Claude Code · review-b");
+  assert.equal(await button("Fast mode").count(), 0);
+  await levels.getByRole("radio", { name: "Medium", checked: true }).waitFor();
   await page.setViewportSize({ width: 390, height: 780 });
   const dialog = page.getByRole("dialog");
   assert.ok(
@@ -304,27 +331,23 @@ try {
   await page.reload();
   await button("Remove notes.txt").waitFor();
   await button("Remove Claude Code · review-b · Medium").waitFor();
-  await button("Remove Codex · fast-a · High").waitFor();
+  await button("Remove Codex · fast-a · High · Fast").waitFor();
   await click("Send request");
-  await see("2 independent runs");
-  await page
-    .getByRole("dialog")
-    .getByText("Codex · fast-a · High", { exact: true })
-    .waitFor();
-  await click("Start 2 runs");
   await see("Claude finished");
   const nav = page.getByRole("navigation", { name: "Model runs" });
   await nav.getByRole("button", { name: /Codex · fast-a/ }).click();
   await see("Codex finished");
-  assert.equal(await field("Default model").inputValue(), "fast-a");
+  assert.equal((await selection(page)).model, "fast-a");
   const read = (name: string) => readFileSync(join(home, name), "utf8").trim();
 
+  assert.match(read("codex-args"), /service_tier="priority"/);
+  assert.doesNotMatch(read("claude-args"), /service_tier/);
   assert.match(read("codex-args"), /-c\nmodel_reasoning_effort="high"/);
   assert.match(read("codex-args"), /mcp_servers.local_docs.command/);
   assert.doesNotMatch(read("codex-args"), /fixture-test-key/);
   assert.doesNotMatch(read("claude-args"), /local_docs/);
   assert.match(read("claude-args"), /--effort\nmedium/);
-  assert.equal(await combo("Reasoning effort").inputValue(), "high");
+  assert.equal((await selection(page)).effort.toLowerCase(), "high");
 
   const a = read("codex-dir"),
     b = read("claude-dir");
@@ -358,23 +381,30 @@ try {
   await see("Claude finished");
   await click("Choose models");
   assert.equal(await button("Add Codex · fast-a to comparison").count(), 0);
+  await click("Favorites");
+  await click("Unstar Codex · deep");
+  await see("Star a model to keep it here.");
+  await click("Codex");
   await click("Codex · fast-a");
-  assert.equal(await field("Default model").inputValue(), "fast-a");
-  assert.equal(await combo("Reasoning effort").inputValue(), "");
+  await click("Done");
+  assert.equal((await selection(page)).model, "fast-a");
+  assert.equal((await selection(page)).effort, "CLI default");
   await message.fill("Switch to Codex for review");
-  await combo("Reasoning effort").selectOption("high");
+  await chooseEffort(page, "high");
   await page.reload();
   await button("Send request").waitFor();
-  assert.equal(await combo("Reasoning effort").inputValue(), "high");
-  assert.equal(await field("Default model").inputValue(), "fast-a");
-  await combo("Reasoning effort").selectOption("");
+  assert.equal((await selection(page)).effort.toLowerCase(), "high");
+  assert.equal((await selection(page)).model, "fast-a");
+  await chooseEffort(page, "");
   await click("Send request");
-  await click("Start run");
   await see("Codex finished");
-  assert.doesNotMatch(read("codex-args"), /model_reasoning_effort/);
+  assert.doesNotMatch(
+    read("codex-args"),
+    /model_reasoning_effort|service_tier/,
+  );
   await nav.getByRole("button", { name: /Claude Code · review-b/ }).waitFor();
-  await click("New thread");
-  assert.equal(await field("Default model").inputValue(), "review-b");
+  await page.keyboard.press("Control+Shift+n");
+  assert.equal((await selection(page)).model, "review-b");
   await click("Settings");
   await click("Providers");
   await click("Models");
@@ -388,10 +418,14 @@ try {
   await page.keyboard.press("Escape");
   await message.fill("Background request");
   await message.press("ControlOrMeta+Enter");
-  await see("New thread in plain");
-  await click("Start run");
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await see("What should we work on?");
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /Background request/ })
+    .waitFor();
+  await page
+    .getByRole("heading", { name: /What should we build in/ })
+    .getByText("plain")
+    .waitFor();
   assert.equal((await message.innerText()).trim(), "");
   await page.keyboard.type("Second draft");
   assert.equal((await message.innerText()).trim(), "Second draft");
@@ -404,14 +438,8 @@ try {
   await see("Claude finished");
   await message.fill("Next please");
   await message.press("ControlOrMeta+Enter");
-  await see("After sending");
-  await page
-    .getByRole("dialog")
-    .getByText("Compare this implementation", { exact: true })
-    .waitFor();
-  await click("Start run");
   await nav.waitFor();
-  await click("New thread");
+  await page.keyboard.press("Control+Shift+n");
   assert.equal((await message.innerText()).trim(), "Second draft");
   await thread.click();
   await see("Next please");

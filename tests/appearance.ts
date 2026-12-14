@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-theme-"));
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: {
     ...process.env,
     PATH: home + ":" + process.env.PATH,

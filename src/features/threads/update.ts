@@ -1,13 +1,13 @@
+import { goalCommand } from "../../../shared/goals.ts";
 import { goalReview, goalControl } from "./goals.ts";
 import { submitCommand } from "../context/commands.ts";
 import {
   canClear,
-  clearCommand,
   compactCommand,
   sessionCommand,
 } from "../../../shared/sessions.ts";
 import { threadMode } from "../permissions/state.ts";
-import { effortFields } from "../../../shared/models.ts";
+import { modelOptions } from "../../../shared/models.ts";
 import { sideCommand } from "../../../shared/sideChats.ts";
 import { canBranch, branchPoint, occupant } from "../../../shared/forks.ts";
 import { visibleRuns } from "../shortcuts/shortcuts.ts";
@@ -17,6 +17,7 @@ import { attachmentFields } from "../../../shared/uploads.ts";
 import { uploading } from "../attachments/update.ts";
 import { Workspace } from "../../app/definition.ts";
 import {
+  activeDraft,
   choose,
   fresh,
   draftFields,
@@ -27,8 +28,13 @@ import {
   githubAvailable,
 } from "../../app/model.ts";
 import { setupBrief, designForm } from "../studio/setup.ts";
+import { factoryDraft } from "./factoryDraft.ts";
 import { Request } from "../../app/ports.ts";
-import { Action } from "../../../shared/contracts.ts";
+import {
+  Action,
+  runnerTrusted,
+  localFactoryReady,
+} from "../../../shared/contracts.ts";
 
 export const threadUpdates = {
   Branch: Workspace.update("Branch", ($, { id, reply }) => {
@@ -47,17 +53,28 @@ export const threadUpdates = {
       branch: { reply, expected: branchPoint(run, reply) },
     };
   }),
+  SearchSidebar: Workspace.update("SearchSidebar", ($, { query, index }) =>
+    $.evolve({
+      sidebarQuery: query,
+      sidebarIndex: index,
+      marked: [],
+      anchor: "",
+    }),
+  ),
   Filter: Workspace.update("Filter", ($, { project, filter }) =>
     $.evolve({
       modal: "",
       marked: [],
       anchor: "",
       heading: "",
+      sidebarQuery: "",
+      sidebarIndex: 0,
       projectFilter: project,
       filter,
     }),
   ),
   Select: Workspace.update("Select", ($, { id }) => choose($.model, id)),
+  FactoryDraft: Workspace.update("FactoryDraft", ($) => factoryDraft($.model)),
   New: Workspace.update("New", ($, { id, github, group }) => {
     const draft = fresh($.model, id, group);
 
@@ -102,8 +119,6 @@ export const threadUpdates = {
 
     if (command) return command;
 
-    const clear = clearCommand(m.draft) && !m.attachments.length;
-
     if (
       sessionCommand(m.draft) &&
       !m.attachments.length &&
@@ -112,6 +127,24 @@ export const threadUpdates = {
       return $.evolve({
         error:
           "Choose a local or updated paired thread without pending fork context.",
+      });
+
+    if (!r && m.runner === "local" && !usesDirect(m) && !localFactoryReady(p))
+      return $.evolve({
+        error:
+          p.factoryProblem ||
+          p.factory?.warning ||
+          "Choose an allowed factory environment.",
+      });
+
+    if (
+      !r &&
+      m.runner === "local" &&
+      p.factory?.sketchcastRunner &&
+      !runnerTrusted(p)
+    )
+      return $.evolve({
+        error: "Enable this project’s local factory runner before sending.",
       });
     const issue = effortIssue(m);
 
@@ -126,22 +159,21 @@ export const threadUpdates = {
         error: "Choose a local run or remove thread references.",
       });
 
-    function review() {
-      let afterSend: string | null = null;
+    let afterSend: string | null = null;
 
-      if (background && m.runner === "local") {
-        const runs = visibleRuns(m);
-        const index = runs.findIndex((run) => run.id === m.thread);
-        afterSend = index < 0 ? "" : (runs[index + 1]?.id ?? "");
-      }
-
-      return $.evolve({ modal: "Confirm run", error: "", afterSend });
+    if (background && m.runner === "local") {
+      const runs = visibleRuns(m);
+      const index = runs.findIndex((run) => run.id === m.thread);
+      afterSend = index < 0 ? "" : (runs[index + 1]?.id ?? "");
     }
 
     if (!r && m.comparisons.length && m.runner === "local") {
-      if (m.modal !== "Confirm run") return review();
-
-      return $.evolve({ busy: true, error: "" }).run(
+      return $.evolve({
+        busy: true,
+        error: "",
+        afterSend,
+        sendingDraft: activeDraft(m),
+      }).run(
         Request.make({
           action: Action.cases.StartModels.make({
             permission: threadMode(m),
@@ -214,7 +246,11 @@ export const threadUpdates = {
     if (compact && m.modal !== "Compact context")
       return $.evolve({ modal: "Compact context", error: "", afterSend: null });
 
-    if (!clear && !compact && m.modal !== "Confirm run") return review();
+    if (goalCommand(m.draft)?.kind === "set") {
+      if (m.modal !== "Review goal")
+        return $.evolve({ modal: "Review goal", error: "", afterSend });
+      afterSend = m.afterSend;
+    }
 
     const merge = r?.pendingMerge ? { mergeToken: r.pendingMerge.token } : {};
 
@@ -224,7 +260,12 @@ export const threadUpdates = {
         ? { from: r.id, workspaceVersion: r.workspaceVersion }
         : { from: r?.id ?? "" };
 
-    return $.evolve({ busy: true, error: "" }).run(
+    return $.evolve({
+      busy: true,
+      error: "",
+      afterSend,
+      sendingDraft: activeDraft(m),
+    }).run(
       Request.make({
         action: Action.cases.Start.make({
           permission: threadMode(m),
@@ -236,7 +277,7 @@ export const threadUpdates = {
           ...from,
           ...merge,
           direct: usesDirect(m),
-          ...effortFields(m.effort),
+          ...modelOptions(m.effort, m.speed),
           provider: m.provider,
           model: m.model.trim(),
           prompt: m.draft,

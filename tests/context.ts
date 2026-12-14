@@ -1,3 +1,4 @@
+import { customModel, selection } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -58,6 +59,7 @@ echo '[{"number":42,"title":"Fix the parser","state":"closed","merged_at":"yeste
 writeFileSync(
   join(home, "codex"),
   `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 set -eu
 file="$FACTORY_CODE_HOME/turns"
 touch "$file"
@@ -121,10 +123,9 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Add project", exact: true })
     .click();
-  await field("Default model").fill("known-model");
+  await customModel(page, "known-model");
   await message.fill("Prior work");
   await click("Send request");
-  await click("Start run");
   await see("Earlier private reply");
 
   const source = page
@@ -133,8 +134,8 @@ try {
 
   const id = await source.getAttribute("data-thread-id");
   assert(id);
-  await click("New thread");
-  await field("Default model").fill("next-model");
+  await page.keyboard.press("Control+Shift+n");
+  await customModel(page, "next-model");
   await message.click();
   const option = (name: RegExp) => page.getByRole("option", { name });
   const type = (text: string) => page.keyboard.type(text);
@@ -166,7 +167,7 @@ try {
   await button("@plain").waitFor();
   await type("@known");
   await option(/known-model.*model/).click();
-  assert.equal(await field("Default model").inputValue(), "next-model");
+  assert.equal((await selection(page)).model, "next-model");
   await type("#4");
   await option(/#42.*merged/).waitFor();
   await message.press("Enter");
@@ -185,12 +186,8 @@ try {
   await button("@Prior work").waitFor({ state: "hidden" });
   await message.press("Control+s");
   await button("@Prior work").waitFor();
+  await page.getByText(/Agent can read/).waitFor();
   await click("Send request");
-  await page
-    .getByRole("dialog")
-    .getByText(/Agent can read/)
-    .waitFor();
-  await click("Start run");
   await button("Queue follow-up").waitFor();
   await message.fill("Next ");
   await end();
@@ -255,7 +252,6 @@ try {
   assert.equal(await message.inputValue(), '@file("docs/foo bar.md") ');
   await message.fill("No context");
   await click("Send request");
-  await click("Start run");
   await see("No thread tool");
   assert.deepEqual(errors, []);
   console.log(

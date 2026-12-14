@@ -10,7 +10,8 @@ import {
   readFileSync,
 } from "node:fs";
 import { it, expect, afterEach } from "vitest";
-import { git, initExample } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
+import { git } from "../server/adapters/workspace.ts";
 import { worktreeFiles } from "../server/adapters/files.ts";
 import { FileRequest } from "../shared/files.ts";
 
@@ -148,5 +149,14 @@ it("creates only unused project folders and leaves existing files intact", async
     createProject(home, "retry", join(home, "missing")),
   ).rejects.toThrow();
   await createProject(home, "retry", null);
+  await expect(
+    createProject(home, "new-project", null, join(home, "projects")),
+  ).rejects.toThrow(/unused name/);
+  await expect(
+    createProject(home, "new-project", null, join(home, "missing")),
+  ).rejects.toThrow(/existing parent/);
+  await expect(
+    createProject(home, "new-project", null, "../relative"),
+  ).rejects.toThrow(/existing parent/);
   expect(readFileSync(marker, "utf8")).toBe("user changes");
 });

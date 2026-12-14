@@ -1,3 +1,4 @@
+import { ProviderMark } from "../../components/ProviderMark.ts";
 import { Html } from "@effect/ui/html";
 import { Mount } from "@effect/ui";
 import { Effect, Queue, Schema as S, Stream } from "effect";
@@ -188,141 +189,157 @@ const Accounts = Html.component({
 
     const requests = AccountChange.cases;
 
-    return h.div.onMount(observe({})).children(
-      h.p(
-        "Active profiles apply to future local requests. Each account has a separate CLI home. Switching accounts starts a new native history.",
-      ),
-      m.error && h.p.attr("role", "alert").children(m.error),
-      (["codex", "claude-code"] as const).map((provider) => {
-        const label = providerName(provider);
+    return h.div
+      .class("provider-accounts")
+      .onMount(observe({}))
+      .children(
+        h.p(
+          "Active profiles apply to future local requests. Each account has a separate CLI home. Switching accounts starts a new native history.",
+        ),
+        m.error && h.p.attr("role", "alert").children(m.error),
+        (["codex", "claude-code"] as const).map((provider) => {
+          const label = providerName(provider);
 
-        return h.section
-          .key(provider)
-          .class("side-card")
-          .children(
-            h.h4(label),
-            input("name", label + " account name"),
-            Actions(h).children(
-              action(
-                "Add " + label + " account",
-                requests.Add.make({ provider, name: "" }),
+          return h.section
+            .key(provider)
+            .class("side-card")
+            .children(
+              h.h4.class("line").children(ProviderMark(h, provider, 18), label),
+              input("name", label + " account name"),
+              Actions(h).children(
+                action(
+                  "Add " + label + " account",
+                  requests.Add.make({ provider, name: "" }),
+                ),
+                action(
+                  "Use " + label + " CLI default",
+                  requests.Activate.make({ provider, id: "" }),
+                ),
               ),
-              action(
-                "Use " + label + " CLI default",
-                requests.Activate.make({ provider, id: "" }),
-              ),
-            ),
-            m.items.map(
-              (p) =>
-                p.provider === provider &&
-                h.section
-                  .key(p.id)
-                  .class("side-card")
-                  .children(
-                    h.strong(p.name + (p.active ? " · Active" : "")),
-                    h.p
-                      .class("tw:break-all tw:select-text")
-                      .attr("role", "status")
-                      .children(p.status),
-                    Actions(h).children(
-                      !p.active &&
-                        action(
-                          "Use " + p.name,
-                          requests.Activate.make({ provider, id: p.id }),
-                        ),
-                      p.busy
-                        ? action(
-                            "Cancel sign-in",
-                            requests.Cancel.make({ id: p.id }),
-                          )
-                        : action("Sign in", requests.Login.make({ id: p.id })),
-                      !p.busy &&
-                        action("Sign out", requests.Logout.make({ id: p.id })),
-                      !p.active &&
+              m.items.map(
+                (p) =>
+                  p.provider === provider &&
+                  h.section
+                    .key(p.id)
+                    .class("side-card")
+                    .children(
+                      h.strong(p.name + (p.active ? " · Active" : "")),
+                      h.p
+                        .class("tw:break-all tw:select-text")
+                        .attr("role", "status")
+                        .children(p.status),
+                      Actions(h).children(
+                        !p.active &&
+                          action(
+                            "Use " + p.name,
+                            requests.Activate.make({ provider, id: p.id }),
+                          ),
+                        p.busy
+                          ? action(
+                              "Cancel sign-in",
+                              requests.Cancel.make({ id: p.id }),
+                            )
+                          : action(
+                              "Sign in",
+                              requests.Login.make({ id: p.id }),
+                            ),
                         !p.busy &&
-                        action(
-                          "Remove account",
-                          requests.Remove.make({ id: p.id }),
-                        ),
-                    ),
-                    h.details.children(
-                      h.summary("Secrets · " + p.secrets.length),
-                      h.p(
-                        "Values are write-only. " +
-                          (provider === "codex"
-                            ? "Save OPENAI_API_KEY and choose Sign in, or use device sign-in without a key."
-                            : "Save ANTHROPIC_API_KEY to use API billing, or sign in with a subscription without a key."),
-                      ),
-                      p.secrets.map((name) =>
-                        action(
-                          "Remove " + name,
-                          requests.Forget.make({ id: p.id, name }),
-                        ),
-                      ),
-                      input("key", "Secret name"),
-                      input("secret", "Secret value", true),
-                      action(
-                        "Save secret",
-                        requests.Secret.make({ id: p.id, name: "", value: "" }),
-                      ),
-                    ),
-                    h.details.children(
-                      h.summary("MCP servers · " + p.servers.length),
-                      h.p(
-                        "Only add trusted programs. They run locally with your permissions. Save the same name to replace a server. Keep secret values out of arguments.",
-                      ),
-                      p.servers.map((server) =>
-                        h.div(
-                          h.code(
-                            server.name +
-                              " · " +
-                              server.command +
-                              " " +
-                              JSON.stringify(server.args),
+                          action(
+                            "Sign out",
+                            requests.Logout.make({ id: p.id }),
                           ),
-                          Actions(h).children(
-                            action(
-                              server.enabled
-                                ? "Disable " + server.name
-                                : "Enable " + server.name,
-                              requests.Server.make({
-                                id: p.id,
-                                server: { ...server, enabled: !server.enabled },
-                              }),
-                            ),
-                            action(
-                              "Remove " + server.name,
-                              requests.Disconnect.make({
-                                id: p.id,
-                                name: server.name,
-                              }),
-                            ),
+                        !p.active &&
+                          !p.busy &&
+                          action(
+                            "Remove account",
+                            requests.Remove.make({ id: p.id }),
+                          ),
+                      ),
+                      h.details.children(
+                        h.summary("Secrets · " + p.secrets.length),
+                        h.p(
+                          "Values are write-only. " +
+                            (provider === "codex"
+                              ? "Save OPENAI_API_KEY and choose Sign in, or use device sign-in without a key."
+                              : "Save ANTHROPIC_API_KEY to use API billing, or sign in with a subscription without a key."),
+                        ),
+                        p.secrets.map((name) =>
+                          action(
+                            "Remove " + name,
+                            requests.Forget.make({ id: p.id, name }),
                           ),
                         ),
-                      ),
-                      input("server", "MCP server name"),
-                      input("command", "Executable"),
-                      input("args", "Arguments as JSON"),
-                      input("keys", "Secret names separated by commas"),
-                      action(
-                        "Save MCP server",
-                        requests.Server.make({
-                          id: p.id,
-                          server: {
+                        input("key", "Secret name"),
+                        input("secret", "Secret value", true),
+                        action(
+                          "Save secret",
+                          requests.Secret.make({
+                            id: p.id,
                             name: "",
-                            command: "",
-                            args: [],
-                            secrets: [],
-                            enabled: true,
-                          },
-                        }),
+                            value: "",
+                          }),
+                        ),
+                      ),
+                      h.details.children(
+                        h.summary("MCP servers · " + p.servers.length),
+                        h.p(
+                          "Only add trusted programs. They run locally with your permissions. Save the same name to replace a server. Keep secret values out of arguments.",
+                        ),
+                        p.servers.map((server) =>
+                          h.div(
+                            h.code(
+                              server.name +
+                                " · " +
+                                server.command +
+                                " " +
+                                JSON.stringify(server.args),
+                            ),
+                            Actions(h).children(
+                              action(
+                                server.enabled
+                                  ? "Disable " + server.name
+                                  : "Enable " + server.name,
+                                requests.Server.make({
+                                  id: p.id,
+                                  server: {
+                                    ...server,
+                                    enabled: !server.enabled,
+                                  },
+                                }),
+                              ),
+                              action(
+                                "Remove " + server.name,
+                                requests.Disconnect.make({
+                                  id: p.id,
+                                  name: server.name,
+                                }),
+                              ),
+                            ),
+                          ),
+                        ),
+                        input("server", "MCP server name"),
+                        input("command", "Executable"),
+                        input("args", "Arguments as JSON"),
+                        input("keys", "Secret names separated by commas"),
+                        action(
+                          "Save MCP server",
+                          requests.Server.make({
+                            id: p.id,
+                            server: {
+                              name: "",
+                              command: "",
+                              args: [],
+                              secrets: [],
+                              enabled: true,
+                            },
+                          }),
+                        ),
                       ),
                     ),
-                  ),
-            ),
-          );
-      }),
-    );
+              ),
+            );
+        }),
+      );
   },
 });
 

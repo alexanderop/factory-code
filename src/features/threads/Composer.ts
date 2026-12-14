@@ -1,3 +1,4 @@
+import { factoryQuestion } from "../../../shared/questions.ts";
 import { completion, contextUsage } from "../composer/tools.ts";
 import { goalBanner } from "./goals.ts";
 import { goalCommand } from "../../../shared/goals.ts";
@@ -6,6 +7,8 @@ import {
   compactCommand,
   contextCommand,
 } from "../../../shared/sessions.ts";
+import { defaultPermission } from "../../../shared/permissions.ts";
+import { threadMode } from "../permissions/state.ts";
 import { approvalCards, permissionButton } from "../permissions/view.ts";
 import { questionPanel } from "../questions/view.ts";
 import { draftControl } from "./steering.ts";
@@ -14,34 +17,30 @@ import { discardButton } from "../drafts/view.ts";
 import { pendingFindings } from "./forks.ts";
 import { sideCommand } from "../../../shared/sideChats.ts";
 import { occupant } from "../../../shared/forks.ts";
-import { composerReasoning } from "../models/reasoning.ts";
+import { modelTrigger } from "../models/picker.ts";
 import { comparisonDraft } from "../models/view.ts";
 import { menu, accessNote, titles } from "../context/view.ts";
 import { promptEditor } from "../composer/mount.ts";
 import { shelf, picker, uploadAttributes } from "../attachments/view.ts";
 import { uploading, owner } from "../attachments/update.ts";
 import { queuePanel } from "./Prompts.ts";
-import { Schema } from "effect";
 import { Button, Icon } from "../../components/controls.ts";
-import { Select } from "../../components/Select.ts";
 import {
   Msg,
   set,
   send,
   type Model,
   projectOf,
-  usesDirect,
   environmentOf,
   githubAvailable,
 } from "../../app/model.ts";
 import {
   Action,
   projectFactory,
-  Provider,
   providerName,
   type Run,
 } from "../../../shared/contracts.ts";
-import { TextInput, type H, focus, statusLabel } from "../../app/ui.ts";
+import { type H, focus, statusLabel } from "../../app/ui.ts";
 
 import { runPicker } from "../environments/view.ts";
 
@@ -63,6 +62,15 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
 
   const interactive = local || (paired && !r?.archived);
 
+  if (r && interactive && factoryQuestion(r))
+    return h.div
+      .class("bottom")
+      .children(
+        h.div
+          .class("stream")
+          .children(queuePanel(h, m, r), questionPanel(h, m, r)),
+      );
+
   const note = waiting && (!interactive || !m.followUp);
   const queueing = interactive && (running || (waiting && !note));
   const live = r && queueing ? draftControl(m, r) : undefined;
@@ -82,6 +90,11 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
     r?.provider === "example";
 
   const provider = fixed && r ? r.provider : m.provider;
+
+  const defaultMode =
+    r?.remote || m.runner !== "local"
+      ? "standard"
+      : defaultPermission(m.data.threadSettings, p.id);
 
   if (r && (r.cloud || locked)) {
     const source = r.cloud
@@ -113,7 +126,11 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
 
   const linked = remoteEnv?.projects[p.id] === r?.remote?.project;
 
+  const projectRunner =
+    !cloud && !!(r ? r.factory : p.factory)?.sketchcastRunner;
+
   const attachable =
+    !projectRunner &&
     !note &&
     (r
       ? interactive
@@ -161,75 +178,17 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                   : "Send a follow-up…"
               : p.folder
                 ? "Describe a task for this folder…"
-                : !cloud && !(p.inherited ? p.localFactory : p.factory)
-                  ? "Describe a task or try “Set up a local factory that runs tests before review”"
-                  : promptHint;
+                : promptHint;
 
-  const lockedInput = (running && !queueing) || blocked || (cloud && m.busy);
+  const lockedInput =
+    (running && !queueing) ||
+    blocked ||
+    (cloud && m.busy) ||
+    m.sendingDraft === owner(m);
 
   const quotes = Array.from(
     m.draft.matchAll(/^> \[Reply (\d+)\]\(#reply-([\w-]+)-(\d+)\)$/gm),
   );
-
-  const modelControls = [
-    !m.comparisons.length &&
-      !github &&
-      Icon(h, provider === "example" ? "Box" : "Terminal", 15),
-    github || !!m.comparisons.length
-      ? false
-      : fixed
-        ? h.span(providerName(provider))
-        : Select(h, {
-            key: "provider",
-            props: {
-              label: "Provider",
-              disabled: m.busy,
-              value: m.provider,
-              options: ((r ? !r.factory.path : usesDirect(m))
-                ? [
-                    "codex",
-                    "claude-code",
-                    ...["acp", "opencode", "gemini"].filter((id) =>
-                      (remoteEnv
-                        ? remoteEnv.capabilities[p.id]?.agents
-                        : m.data.providers
-                      )?.includes(id),
-                    ),
-                  ]
-                : ["factory", "codex", "claude-code"]
-              ).map((value) => ({
-                value,
-                label: providerName(value),
-                disabled:
-                  !!remoteEnv &&
-                  value !== "factory" &&
-                  !remoteEnv.capabilities[p.id]?.agents.includes(value),
-              })),
-            },
-            onEmit: {
-              Changed: ({ value }) =>
-                Msg.Provider({
-                  provider: Schema.decodeUnknownSync(Provider)(value),
-                }),
-            },
-          }),
-    !m.comparisons.length &&
-      !github &&
-      !fixed &&
-      provider !== "factory" &&
-      TextInput(h, "model", "Default model", m.model),
-    !fixed && !cloud && !m.comparisons.length && composerReasoning(h, m),
-    !github &&
-      !fixed &&
-      (m.runner === "local" || !!remoteEnv) &&
-      Button(h, {
-        label: "Choose models",
-        icon: "ChevronDown",
-        variant: m.comparisons.length || m.narrow ? "plain" : "icon",
-        disabled: m.busy,
-        onClick: set("modal", "Choose models"),
-      }),
-  ] as const;
 
   return h.div.class("bottom").children(
     h.div.class("stream").children(
@@ -247,7 +206,6 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
       r && interactive && questionPanel(h, m, r),
       r && interactive && !r.missing && queuePanel(h, m, r),
       r && interactive && goalBanner(h, r),
-      !r && !p.folder && runPicker(h, m),
       h.div
         .key("composer")
         .class("composer")
@@ -423,21 +381,17 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                         " · Default branch",
                 ),
             h.span.class("tool-spacer"),
-            permissionButton(h, m),
-            m.narrow && !fixed && !github && !m.comparisons.length
-              ? h.details.class("model-controls").children(
-                  h.summary
-                    .class("line")
-                    .attr("aria-label", "Model controls")
-                    .children(
-                      h.span
-                        .class("truncate")
-                        .children(m.model || providerName(provider)),
-                      Icon(h, "ChevronDown", 14),
-                    ),
-                  h.div.class("line").children(modelControls),
-                )
-              : modelControls,
+            !github &&
+              (projectRunner
+                ? h.span("Project runner · Claude Code")
+                : fixed
+                  ? h.span(providerName(provider))
+                  : modelTrigger(h, m)),
+            !projectRunner &&
+              (fixed ||
+                defaultMode !== "standard" ||
+                threadMode(m) !== "standard") &&
+              permissionButton(h, m),
             live &&
               !usageCommand(m.draft) &&
               sideCommand(r, m.draft) === undefined &&
@@ -517,30 +471,32 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
               }),
           ),
         ),
-      h.div.class("under").children(
-        Button(h, {
-          label: p.folder
-            ? r
-              ? "Workspace folder"
-              : "Local folder"
-            : github
-              ? (p.actionsRepo ?? p.name)
-              : (r?.branch ?? p.branch),
-          onClick: set("modal", "Workspace"),
-          icon: p.folder ? "Folder" : "GitBranch",
-          variant: "plain",
-        }),
-        h.span
-          .class("line")
-          .children(
-            Icon(h, cloud || r?.remote ? "Cloud" : "Monitor", 13),
-            github
-              ? "GitHub Actions"
-              : (r?.remote?.name ??
-                  env?.name ??
-                  (r && !r.inPlace ? "Local worktree" : "Local")),
+      !r && !p.folder
+        ? runPicker(h, m)
+        : h.div.class("under").children(
+            Button(h, {
+              label: p.folder
+                ? r
+                  ? "Workspace folder"
+                  : "Local folder"
+                : github
+                  ? (p.actionsRepo ?? p.name)
+                  : (r?.branch ?? p.branch),
+              onClick: set("modal", "Workspace"),
+              icon: p.folder ? "Folder" : "GitBranch",
+              variant: "plain",
+            }),
+            h.span
+              .class("line")
+              .children(
+                Icon(h, cloud || r?.remote ? "Cloud" : "Monitor", 13),
+                github
+                  ? "GitHub Actions"
+                  : (r?.remote?.name ??
+                      env?.name ??
+                      (r && !r.inPlace ? "Local worktree" : "Local")),
+              ),
           ),
-      ),
     ),
   );
 }

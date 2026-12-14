@@ -1,178 +1,152 @@
-import { available, launchRequest } from "../actions/state.ts";
-import { canAsk } from "../../../shared/sideChats.ts";
-import { canBranch } from "../../../shared/forks.ts";
-import { freshLabel } from "../threads/forks.ts";
-import { movable } from "../../../shared/relocation.ts";
-import { canRestartSession } from "../../../shared/sessions.ts";
-import { Action, workspaces } from "../../../shared/contracts.ts";
-import { linkedPulls, localThread } from "../../../shared/linkedPulls.ts";
-import { findThreads } from "../threads/search.ts";
 import { Button, Icon, Property, Actions } from "../../components/controls.ts";
+import { Msg, set, type Model } from "../../app/model.ts";
+import { focus, type H } from "../../app/ui.ts";
 import {
-  Msg,
-  send,
-  set,
-  projectOf,
-  selected,
-  type Model,
-} from "../../app/model.ts";
-import { TextInput, focus, type H } from "../../app/ui.ts";
-import { shortcuts, availableCommands, formatKey } from "./shortcuts.ts";
+  movePicker,
+  pickerFrame,
+  pickerFooter,
+  reveal,
+} from "../../app/picker.ts";
+import { ProjectMark } from "../../components/ThreadItem.ts";
+import { shortcuts, formatKey } from "./shortcuts.ts";
+import { paletteGroups, type PaletteItem } from "./palette.ts";
+
+function commandRow(
+  h: H,
+  m: Model,
+  item: PaletteItem,
+  index: number,
+  active: number,
+) {
+  const selected = index === active;
+  const keys = item.shortcut?.split("+") ?? [];
+
+  return h.button
+    .key("command-" + index)
+    .class("command-item", "palette-item", selected && "highlighted")
+    .attrs({
+      id: "command-" + index,
+      "aria-label": item.label,
+      tabindex: "-1",
+      type: "button",
+    })
+    .attr("aria-current", selected ? "true" : undefined)
+    .attr("aria-description", item.project || item.detail)
+    .attr("title", item.detail || item.label)
+    .on("pointermove", () =>
+      selected ? undefined : Msg.FocusPicker({ index }),
+    )
+    .on("mousedown", () => Msg.FocusPicker({ index }), { preventDefault: true })
+    .on("click", item.message)
+    .children(
+      Icon(h, item.icon, 16),
+      h.span
+        .class("palette-name truncate")
+        .children(
+          item.emphasis
+            ? item.label.slice(0, -item.emphasis.length)
+            : item.label,
+          item.emphasis && h.strong(item.emphasis),
+        ),
+      item.project
+        ? h.span
+            .class("palette-project truncate")
+            .children(
+              ProjectMark(h, item.project),
+              h.span.class("truncate").children(item.project),
+            )
+        : item.detail &&
+            h.small.class("truncate picker-path").children(h.span(item.detail)),
+      keys.length > 0 &&
+        h.span
+          .class("palette-keys")
+          .children(keys.map((key) => h.kbd(formatKey(m.mac, key)))),
+      item.submenu && Icon(h, "ChevronRight", 14),
+      selected &&
+        h.span.key(m.query).class("palette-marker").onMount(reveal({})),
+    );
+}
 
 export function palette(h: H, m: Model) {
-  const query = m.query.trim().toLowerCase();
+  const groups = paletteGroups(m);
+  const items = groups.flatMap((group) => group.items);
 
-  const commands = availableCommands(m).filter(
-    ([id, label]) => id !== "palette" && label.toLowerCase().includes(query),
-  );
+  const active = items.length
+    ? Math.max(0, Math.min(m.pickerIndex, items.length - 1))
+    : -1;
 
-  const run = selected(m);
+  let index = 0;
 
-  const lastReply =
-    run?.entries.findLastIndex((e) => e.kind === "result") ?? -1;
+  return pickerFrame(h, "palette").children(
+    h.div.class("picker-search line").children(
+      Icon(h, "Search", 17),
+      h.input
+        .key("command-search")
+        .onMount(focus({}))
+        .attrs({
+          "aria-label": "Search commands and threads",
+          "aria-controls": "command-results",
+          "aria-autocomplete": "list",
+          autocomplete: "off",
+          spellcheck: "false",
+          placeholder: m.narrow
+            ? "Search commands and threads…"
+            : "Search commands, projects, and threads...",
+        })
+        .attr(
+          "aria-activedescendant",
+          active >= 0 ? "command-" + active : undefined,
+        )
+        .value(m.query)
+        .on("input", (e) => set("query", e.value))
+        .on(
+          "keydown",
+          (e) => {
+            if (
+              e.composing ||
+              e.ctrl ||
+              e.meta ||
+              e.alt ||
+              e.shift ||
+              active < 0
+            )
+              return;
 
-  const actions =
-    run && available(run) ? (m.data.scripts?.[run.project]?.items ?? []) : [];
+            if (e.key === "Enter") return items[active].message;
 
-  const project =
-    m.data.projects.find((p) => p.id === projectOf(m)?.id) ??
-    m.data.projects[0];
+            if (e.key === "ArrowUp" || e.key === "ArrowDown")
+              return Msg.FocusPicker({
+                index: movePicker(active, items.length, e.key === "ArrowUp"),
+              });
 
-  const links = [
-    {
-      label: "Project actions",
-      message: Msg.OpenActions({ project: project?.id ?? "" }),
-      available: !!project,
-    },
-    ...actions.map((script) => ({
-      label: "Run " + script.name,
-      message: Msg.ScriptRequest({ request: launchRequest(m, run!, script) }),
-      available: true,
-    })),
-    {
-      label: "New blank draft",
-      message: Msg.BlankDraft(),
-      available: !!projectOf(m),
-    },
-    {
-      label: "New side chat",
-      message: Msg.NewSide({ quote: "" }),
-      available: !!run && canAsk(run),
-    },
-    {
-      label: "Side chats",
-      message: set("modal", "Side chats"),
-      available: !!run && canAsk(run),
-    },
-    {
-      label: "Restart agent session",
-      available: !!run && canRestartSession(run) && m.online && !m.busy,
-      message: send(
-        Action.cases.RestartSession.make({
-          id: m.thread,
-          entries: run?.entries.length ?? 0,
-        }),
+            return;
+          },
+          { preventDefault: true },
+        ),
+    ),
+    h.div
+      .class("palette-results scroll")
+      .attr("id", "command-results")
+      .children(
+        groups.map((group) =>
+          h.div
+            .key(group.label)
+            .class("palette-group")
+            .attrs({ role: "group", "aria-label": group.label })
+            .children(
+              h.div.class("picker-caption").children(group.label),
+              group.items.map((item) =>
+                commandRow(h, m, item, index++, active),
+              ),
+            ),
+        ),
+        !items.length &&
+          h.div
+            .class("palette-empty")
+            .attr("role", "status")
+            .children("No results found."),
       ),
-    },
-    {
-      label: "Fork this thread",
-      message: Msg.Branch({ id: m.thread, reply: lastReply }),
-      available: !!run && canBranch(run) && lastReply >= 0,
-    },
-    {
-      label: run ? freshLabel(run) : "",
-      message: Msg.Branch({ id: m.thread, reply: null }),
-      available: !!run && canBranch(run),
-    },
-    {
-      label: "Move to project",
-      message: Msg.OpenMove({ id: m.thread }),
-      available: !!run && movable(run),
-    },
-    {
-      label: "Linked items",
-      message: set("modal", "Linked items"),
-      available: !!run && localThread(run),
-    },
-    {
-      label: "Copy PR prompt link",
-      message: Msg.CopyLink({ kind: "pull", text: m.draft }),
-      available: !!m.draft.trim() && !!run && linkedPulls(run).length > 0,
-    },
-    {
-      label: "Open prompt link",
-      message: set("modal", "Open prompt link"),
-      available: true,
-    },
-    {
-      label: "Copy prompt link",
-      message: Msg.CopyLink({ kind: "prompt", text: m.draft }),
-      available: !!m.draft.trim(),
-    },
-    {
-      label: "Copy prompt link with repo and model",
-      message: Msg.CopyLink({ kind: "project", text: m.draft }),
-      available: !!m.draft.trim() && !!projectOf(m)?.githubRepo,
-    },
-    {
-      label: "Copy thread link",
-      message: Msg.CopyLink({ kind: "thread", text: "" }),
-      available: !!m.thread,
-    },
-    {
-      label: "Copy thread link with draft",
-      message: Msg.CopyLink({ kind: "threadDraft", text: m.draft }),
-      available:
-        !!m.thread &&
-        !!m.draft.trim() &&
-        selected(m)?.provider !== "example" &&
-        !selected(m)?.remote &&
-        !selected(m)?.cloud,
-    },
-  ].filter(
-    (item) => item.available && item.label.toLowerCase().includes(query),
-  );
-
-  const threads = findThreads(m);
-
-  return h.div.class("palette").children(
-    TextInput(h, "query", "Search commands and threads", m.query).onMount(
-      focus({}),
-    ),
-    (commands.length > 0 || links.length > 0) && h.h4("Commands"),
-    commands.map(([id, label]) =>
-      h.button
-        .class("command-item")
-        .on("click", Msg.Shortcut({ command: id }))
-        .children(
-          Icon(h, "ChevronRight", 14),
-          h.span(label),
-          h.kbd(formatKey(m.mac, m.keys[id])),
-        ),
-    ),
-    links.map(({ label, message }) =>
-      h.button
-        .class("command-item")
-        .on("click", message)
-        .children(Icon(h, "Link2", 14), h.span(label)),
-    ),
-    threads.length > 0 && h.h4("Threads"),
-    threads.map((r) =>
-      h.button
-        .class("command-item")
-        .on("click", Msg.Select({ id: r.id }))
-        .children(
-          Icon(h, "MessageSquare", 14),
-          h.span.class("truncate").children(r.title),
-          h.small(
-            workspaces(m.data).find((p) => p.id === r.project)?.name ?? "",
-          ),
-        ),
-    ),
-    !links.length &&
-      !threads.length &&
-      !commands.length &&
-      h.p("No matching commands or threads."),
+    pickerFooter(h),
   );
 }
 

@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright";
@@ -13,6 +14,11 @@ const home = mkdtempSync(join(tmpdir(), "factory-code-stream-"));
 writeFileSync(
   join(home, "codex"),
   `#!/usr/bin/env node
+if(process.argv[2]==="debug"){
+ console.log(JSON.stringify({models:[{slug:"test-fast",visibility:"list",supported_reasoning_levels:[],service_tiers:[{id:"priority"}]}]}));
+ process.exit(0);
+}
+if(process.argv[2]==="--help")process.exit(0);
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const home=process.env.FACTORY_CODE_HOME;
@@ -41,6 +47,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
   if(method==="turn/start"){
     assert.equal(params.threadId,threadId);
     const task=params.input[0].text;
+    if(!task.includes("Concurrent question"))assert.equal(params.serviceTier, task.includes("Force failure")?"default":"priority");
     const side=task.includes("Concurrent question");
     const fail=task.includes("Force failure");
     const name=side?"Side":fail?"Error":"Main";
@@ -71,6 +78,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 writeFileSync(
   join(home, "claude"),
   `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 set -eu
 cat > "$FACTORY_CODE_HOME/input"
 echo "$@" > "$FACTORY_CODE_HOME/args"
@@ -137,12 +145,10 @@ try {
     .waitFor();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Alt+n");
-  const provider = page.getByRole("combobox", { name: "Provider" });
 
   const send = async (task: string) => {
     await message.fill(task);
     await click("Send request");
-    await click("Start run");
   };
 
   const db = new DatabaseSync(join(home, "factory-code.sqlite"), {
@@ -155,7 +161,11 @@ try {
   const release = (name: string) =>
     writeFileSync(join(home, "release-" + name), "");
 
-  await provider.selectOption("codex");
+  await click("Choose models");
+  await click("Codex");
+  await click("Codex · test-fast");
+  await click("Fast mode");
+  await click("Done");
   await send("Stream some text");
   const partial = page.getByText("Main partial", { exact: true });
   await partial.waitFor();
@@ -187,6 +197,9 @@ try {
   assert.equal(await partial.count(), 0);
   assert.equal(saved().split("Main complete").length, 2);
   assert.doesNotMatch(saved(), /partial/);
+  await click("Choose models");
+  await page.getByRole("button", { name: "Fast mode", pressed: true }).click();
+  await click("Done");
   await send("Force failure");
   await see("Error partial");
   release("Error");
@@ -196,7 +209,7 @@ try {
     .first()
     .waitFor();
   assert.match(saved(), /Error.*partial/);
-  await provider.selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await send("Stop this one");
   await see("Claude pending");
   await click("Conversation context");

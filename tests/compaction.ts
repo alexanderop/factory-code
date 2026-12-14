@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -30,6 +31,7 @@ git(
 writeFileSync(
   join(home, "codex"),
   String.raw`#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const fs=require("node:fs");
 const assert=require("node:assert/strict");
 const send=data=>console.log(JSON.stringify(data));
@@ -57,6 +59,7 @@ send({type:"turn.completed",usage:{input_tokens:2400,cached_input_tokens:400,out
 writeFileSync(
   join(home, "claude"),
   String.raw`#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const fs=require("node:fs");
 const assert=require("node:assert/strict");
 const send=data=>console.log(JSON.stringify(data));
@@ -128,12 +131,9 @@ try {
 
   async function send() {
     await click("Send request");
-    await click("Start run");
   }
 
-  await page
-    .getByRole("combobox", { name: "Provider", exact: true })
-    .selectOption("codex");
+  await chooseProvider(page, "codex");
   await message.fill("First question");
   await send();
   await button("Review turn 1").waitFor();
@@ -149,9 +149,7 @@ try {
   await see("Use the blue theme.");
   await page.reload();
   await button("Review turn 1").waitFor();
-  await page
-    .getByRole("combobox", { name: "Provider", exact: true })
-    .selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await message.fill("Next prompt");
   await send();
   await see("Next answer");

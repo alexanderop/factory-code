@@ -92,6 +92,10 @@ export const requestLayer = Request.toLayer(
           });
 
         return Msg.Done({
+          addedProject:
+            Action.guards.Add(action) || Action.guards.CreateProject(action)
+              ? (reply.state.projects.find((p) => p.id === reply.id) ?? null)
+              : null,
           action,
           receipt: reply.receipt ?? null,
           batch: reply.batch ?? null,

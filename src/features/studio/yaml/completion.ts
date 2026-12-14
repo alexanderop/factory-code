@@ -125,7 +125,7 @@ function templates(workers: readonly WorkerChoice[]) {
     stage.replaceAll("\n", "\n\t\t");
 
   const factory =
-    'schemaVersion: "0.1"\nname: #{1:My factory}\nrepositories: []\nworkerDefaults:\n\tharness:\n\t\ttype: codex\n\t\tmodel: ""\n' +
+    'schemaVersion: "0.2.0"\nname: #{1:My factory}\nrepositories: []\nworkerDefaults:\n\tharness:\n\t\ttype: codex\n\t\tmodel: ""\n' +
     blueprint.replaceAll("#{2:", "#{3:").replaceAll("#{1:", "#{2:");
 
   return { stage, blueprint, factory };
@@ -271,7 +271,8 @@ function values(
           ? label.replaceAll("'", "''")
           : JSON.stringify(label).slice(1, -1)) +
         (cursor.closed ? "" : cursor.quote)
-      : Predicate.isString(value) && /[,[\]{}]/.test(value)
+      : Predicate.isString(value) &&
+          (ctx.path === "schemaVersion" || /[,[\]{}]/.test(value))
         ? JSON.stringify(value)
         : stringify(value, { lineWidth: 0, blockQuote: false }).trimEnd();
 
@@ -287,7 +288,9 @@ function values(
   const forges = doc.get("codeForges", true);
 
   if (ctx.path === "schemaVersion") {
-    add("0.1", "Open Factory");
+    add("0.2.0", "Open Factory");
+  } else if (field === "format" && ctx.path.includes("hooks[")) {
+    add("factory-code", "Worker edit rules");
   } else if (field === "to" || field === "stage") {
     for (const [name, target] of ctx.scope) {
       if (!["start", "foreman", "end"].includes(name) && !name.includes("/"))

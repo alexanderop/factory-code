@@ -7,14 +7,15 @@ import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { openStore } from "../server/adapters/sqlite.ts";
-import { initExample, inspect } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
+import { inspect } from "../server/adapters/workspace.ts";
 import { chatFactory } from "../server/domain/chatFactory.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-arrange-"));
 const db = openStore(home, []);
 const root = initExample(home);
 
-db.put(inspect("example", root, true));
+db.put(inspect("fixture", root, true));
 
 const now = Date.now();
 
@@ -33,7 +34,7 @@ for (const [i, title] of [
     status: "completed",
     archived: false,
     cwd: root,
-    project: "example",
+    project: "fixture",
     branch: "topic-" + i,
     base: "",
     model: "",
@@ -176,9 +177,9 @@ try {
   await heading(/^Pinned\s*2/).waitFor();
   await order(["Bravo", "Echo", "Alpha", "Delta", "Charlie"]);
   await drop("Bravo", "Settled");
-  await heading(/^Settled/).waitFor();
+  await click("Settled (1)");
   await drop("Bravo", "Active");
-  await heading(/^Settled/).waitFor({ state: "hidden" });
+  await button("Settled (0)").waitFor();
   await order(["Echo", "Bravo", "Alpha", "Delta", "Charlie"]);
 
   async function dragRange(
@@ -205,28 +206,29 @@ try {
   }
 
   await dragRange("Bravo", "Delta", "Settle", true);
-  assert.equal(await heading(/^Settled/).count(), 0);
+  assert.equal(await button("Settled (0)").count(), 1);
   await dragRange("Bravo", "Delta", "Settle");
-  await heading(/^Settled\s*3/).waitFor();
+  await button("Settled (3)").waitFor();
   await page.getByText("Settled · 3 threads", { exact: true }).waitFor();
   await order(["Echo", "Charlie", "Alpha", "Bravo", "Delta"]);
   await dragRange("Delta", "Alpha", "Reopen");
-  await heading(/^Settled/).waitFor({ state: "hidden" });
+  await button("Settled (0)").waitFor();
   await click("Undo");
-  await heading(/^Settled\s*3/).waitFor();
+  await button("Settled (3)").waitFor();
   await dragRange("Alpha", "Delta", "Reopen");
-  await heading(/^Settled/).waitFor({ state: "hidden" });
+  await button("Settled (0)").waitFor();
 
-  await click("Snoozed (2)");
+  await click("Filter threads");
+  await click("Snoozed");
   await dragRange("Tomorrow", "Later", "Wake");
   await block("Later").waitFor({ state: "hidden" });
   await click("Clear filters");
   await block("Tomorrow").waitFor();
   await block("Later").hover();
   await block("Later").getByRole("button", { name: "Settle" }).click();
-  await heading(/^Settled\s*1/).waitFor();
+  await button("Settled (1)").waitFor();
   await click("Undo");
-  await heading(/^Settled/).waitFor({ state: "hidden" });
+  await button("Settled (0)").waitFor();
 
   async function create(group: string, thread: string) {
     await row(thread).click({ button: "right" });
@@ -308,19 +310,19 @@ try {
     await page.mouse.up();
   }
 
-  await expectWidth(270);
+  await expectWidth(256);
   await resize(88);
-  await expectWidth(358);
+  await expectWidth(344);
   await resize(-50, true);
-  await expectWidth(358);
+  await expectWidth(344);
   await page.reload();
-  await expectWidth(358);
+  await expectWidth(344);
   await handle.press("ArrowRight");
-  await expectWidth(374);
+  await expectWidth(360);
   await resize(-205);
   await expectWidth(0);
   await handle.click();
-  await expectWidth(374);
+  await expectWidth(360);
   await handle.press("Enter");
   await expectWidth(0);
   await resize(311);
@@ -330,12 +332,12 @@ try {
   await page.setViewportSize({ width: 980, height: 850 });
   await expectWidth(340);
   await handle.dblclick();
-  await expectWidth(225);
+  await expectWidth(256);
   await rail
     .getByRole("button", { name: "New thread", exact: true })
     .click({ trial: true });
   await page.setViewportSize({ width: 1350, height: 950 });
-  await expectWidth(270);
+  await expectWidth(256);
   assert.deepEqual(errors, []);
   console.log(
     "Sidebar resizing, collapse, edge recovery, manual order, live sync, mobile arrows, section drops, sweep cancellation, settle, wake, heading and membership moves passed.",

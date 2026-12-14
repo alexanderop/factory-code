@@ -39,7 +39,7 @@ export function responses(m: Model, set: QuestionSet) {
   return set.items.map((item, i) => {
     const draft = m.questionDrafts[keyFor(set, i)] ?? blankAnswer;
 
-    return !item.multiple && draft.choices.length
+    return !set.factoryStage && !item.multiple && draft.choices.length
       ? { ...blankAnswer, choices: draft.choices }
       : draft;
   });

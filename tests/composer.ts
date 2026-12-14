@@ -1,3 +1,4 @@
+import { customModel, chooseEffort, selection } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { richComposer, readPrompt } from "./rich-composer.ts";
 import { chromium } from "playwright";
@@ -37,6 +38,7 @@ git(
 writeFileSync(
   join(home, "codex"),
   `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 set -eu
 file="$FACTORY_CODE_HOME/turns"
 touch "$file"
@@ -237,16 +239,10 @@ try {
   await value("");
   await message.fill("First prompt");
   await click("Send request");
-  await click("Start run");
   await button("Queue follow-up").waitFor();
-  await field("Default model").fill("queue-model");
+  await customModel(page, "queue-model");
 
-  const effort = page.getByRole("combobox", {
-    name: "Reasoning effort",
-    exact: true,
-  });
-
-  await effort.selectOption("high");
+  await chooseEffort(page, "high");
 
   const enqueue = async (text: string) => {
     await message.fill(text);
@@ -269,7 +265,7 @@ try {
   });
   await button("Remove dropped.md").waitFor();
   await enqueue("Second task");
-  await effort.selectOption("low");
+  await chooseEffort(page, "low");
   await enqueue("Third task");
   await enqueue("Remove me");
   await click("Remove queued message 3");
@@ -317,7 +313,7 @@ try {
   assert.equal(readFileSync(join(home, "turns"), "utf8"), "0\n");
   await click("Resume queue");
   await see("Reply number 2");
-  assert.equal(await field("Default model").inputValue(), "queue-model");
+  assert.equal((await selection(page)).model, "queue-model");
   await queue.waitFor({ state: "hidden" });
   assert.match(readFileSync(join(home, "message-1"), "utf8"), /Third task/);
   assert.doesNotMatch(
@@ -340,7 +336,7 @@ try {
     readFileSync(join(home, "args-2"), "utf8"),
     /model_reasoning_effort="high"/,
   );
-  assert.equal(await effort.inputValue(), "high");
+  assert.equal((await selection(page)).effort.toLowerCase(), "high");
   const firstInput = readFileSync(join(home, "message-0"), "utf8");
   assert.match(firstInput, /résumé\.txt/);
   const args = readFileSync(join(home, "args-0"), "utf8");
@@ -385,14 +381,14 @@ try {
   await message.press("ControlOrMeta+a");
   await page.keyboard.type("_");
   await value("_original draft_");
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await see("This repository opens in direct agent mode.");
   await message.fill("a different draft");
   await page.keyboard.press("Control+1");
   await value("_original draft_");
   await message.press("ControlOrMeta+z");
   await value("original draft");
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await value("a different draft");
   await message.fill("");
   await page.keyboard.press("Control+1");
@@ -403,7 +399,6 @@ try {
 
   await message.fill(long);
   await click("Send request");
-  await click("Start run");
   await see("Reply number 3");
   assert(readFileSync(join(home, "message-3"), "utf8").includes(long));
 
@@ -453,8 +448,8 @@ try {
   await page.getByRole("dialog").getByText("Medium", { exact: true }).waitFor();
   await click("Open draft");
   await value("mark this draft");
-  assert.equal(await field("Default model").inputValue(), "link-model");
-  assert.equal(await effort.inputValue(), "medium");
+  assert.equal((await selection(page)).model, "link-model");
+  assert.equal((await selection(page)).effort.toLowerCase(), "medium");
   await palette("Open prompt link");
   await field("Prompt link").fill(
     "https://app.t3.codes/new?prompt=Imported&pr=owner/repo/23",
@@ -477,10 +472,7 @@ try {
     await readPrompt(other.getByRole("textbox", { name: "Message" })),
     "Existing text\n\nPlease fix this & add tests",
   );
-  assert.equal(
-    await other.getByRole("textbox", { name: "Default model" }).inputValue(),
-    "queue-model",
-  );
+  assert.equal((await selection(other)).model, "queue-model");
   await other.close();
 
   const destination = page
@@ -506,7 +498,7 @@ try {
   await click("Preview on-thread.txt");
   await see("sidebar upload");
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await value("mark this draft\n\nImported\n\n#23");
   assert.equal(await button("Remove on-thread.txt").count(), 0);
   await destination.click();

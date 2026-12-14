@@ -7,9 +7,9 @@ import { pullNumber } from "../src/features/pulls/state.ts";
 import { checkPullPush, preparePull } from "../server/adapters/pullCheckout.ts";
 import { pullRequest } from "../server/adapters/pulls.ts";
 import type { Api } from "../server/adapters/pullData.ts";
+import { initExample } from "./example.ts";
 import {
   git,
-  initExample,
   inspect,
   checkoutOriginal,
 } from "../server/adapters/workspace.ts";

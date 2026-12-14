@@ -1,3 +1,4 @@
+import { prepareWorkspace } from "./fixtureWorkspace.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { zipFixture, secret } from "./archiveFixture.ts";
 import { inventory } from "./databaseFixture.ts";
@@ -25,6 +26,8 @@ server.close();
 const home = mkdtempSync(join(tmpdir(), "factory-code-desktop-"));
 
 const packaged = process.env.FACTORY_CODE_TEST_DESKTOP;
+
+await prepareWorkspace(home);
 
 const app = await electron.launch({
   ...(packaged ? { executablePath: packaged } : undefined),
@@ -116,9 +119,17 @@ try {
   await page.locator(".preview-screen canvas").waitFor();
   await page.getByRole("button", { name: "Hide browser" }).click();
   await page.keyboard.press(mod + "+k");
-  await page
-    .getByRole("textbox", { name: "Search commands and threads" })
-    .waitFor();
+
+  const commands = page.getByRole("textbox", {
+    name: "Search commands and threads",
+  });
+
+  await commands.press("ArrowDown");
+  await page.keyboard.type(">add project");
+  await commands.press("Enter");
+  await page.getByRole("dialog", { name: "Add project" }).waitFor();
+  await page.getByRole("dialog").getByRole("textbox").press("Backspace");
+  assert.equal(await commands.inputValue(), ">add project");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.keyboard.press(mod + "+Shift+j");
@@ -158,6 +169,14 @@ try {
     .first()
     .click();
   await page.getByRole("button", { name: "Choose folder" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press(mod + "+n");
+  const projects = page.getByRole("textbox", { name: "Search projects" });
+  await projects.fill("tdap");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "todo-app", exact: true })
+    .waitFor();
   assert.equal(await page.evaluate(() => window.require === undefined), true);
   await page.keyboard.press("Escape");
   await page.keyboard.press(mod + "+Shift+e");
@@ -180,6 +199,7 @@ try {
   await page.getByRole("button", { name: "Save factory" }).waitFor();
   await page.keyboard.press("Escape");
   await page.keyboard.press(mod + "+n");
+  await projects.press("Enter");
   await app.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({
       canceled: false,

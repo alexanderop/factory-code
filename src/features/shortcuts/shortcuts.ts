@@ -1,3 +1,4 @@
+import { canChooseModels } from "../models/catalog.ts";
 import { canOpenTerminal } from "../terminal/layout.ts";
 import { canChooseMode } from "../permissions/state.ts";
 import { firstQueued } from "../threads/steering.ts";
@@ -12,6 +13,7 @@ export const shortcuts = [
   ["reference", "Copy link or thread", "mod+shift+c"],
   ["number", "Copy PR number", "mod+shift+k"],
   ["new", "New thread", "mod+n"],
+  ["newHere", "New thread in current project", "mod+shift+n"],
   ["sendQueued", "Send first queued message now", "mod+shift+enter"],
   ["permissions", "Permissions", "mod+shift+a"],
   ["models", "Choose models", "mod+shift+m"],
@@ -125,17 +127,11 @@ export function availableCommands(m: Model) {
       );
 
     if (["models", "reasoning", "effortUp", "effortDown"].includes(id)) {
-      if (
-        m.runner !== "local" ||
-        r?.archived ||
-        r?.remote ||
-        r?.cloud ||
-        r?.provider === "example" ||
-        (r?.status === "waiting" && !m.followUp)
-      )
-        return false;
+      if (!canChooseModels(m)) return false;
 
       if (id === "models") return true;
+
+      if (r?.remote || m.runner !== "local") return false;
 
       return (
         !m.comparisons.length && ["codex", "claude-code"].includes(m.provider)

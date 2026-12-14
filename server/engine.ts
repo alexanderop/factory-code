@@ -1,3 +1,5 @@
+import { savedClarification, sketchcast } from "./adapters/sketchcast.ts";
+import { waitForAnswers } from "./features/runs/questions.ts";
 import {
   available,
   destinationFolder,
@@ -19,7 +21,12 @@ import {
 import { modelWindow } from "./adapters/agents/discovery.ts";
 import { historyBudget } from "./domain/history.ts";
 import { rewindFiles } from "./adapters/rewind.ts";
-import { snapshot, turnPatch } from "./adapters/checkpoints.ts";
+import {
+  names,
+  repository,
+  snapshot,
+  turnPatch,
+} from "./adapters/checkpoints.ts";
 import { uploads } from "./adapters/uploads.ts";
 import { createProject } from "./adapters/projects/create.ts";
 import { worktreeFiles } from "./adapters/files.ts";
@@ -27,7 +34,7 @@ import { review, push, fastForward, connectOrigin } from "./adapters/git.ts";
 import { Effect, Layer } from "effect";
 import { openStore } from "./adapters/sqlite.ts";
 import { github } from "./adapters/github.ts";
-import { agent, demo, installed } from "./adapters/agents/cli.ts";
+import { agent, installed } from "./adapters/agents/cli.ts";
 import {
   changes,
   cleanWorktree,
@@ -35,7 +42,6 @@ import {
   inspect,
   checkout,
   checkoutOriginal,
-  initExample,
 } from "./adapters/workspace.ts";
 import {
   createGlobal,
@@ -84,7 +90,8 @@ export function localAdapters(
       fastForward,
       connectOrigin,
       worktreeFiles,
-      createProject: (name, source) => createProject(home, name, source),
+      createProject: (name, source, parent) =>
+        createProject(home, name, source, parent),
       inspect,
       resolvePath,
       createGlobal,
@@ -93,9 +100,9 @@ export function localAdapters(
       effective,
       checkout: (project, id, base, options) =>
         checkout(home, project, id, base, options),
-      example: () => initExample(home),
     },
     workers: {
+      sketchcast: sketchcast(home),
       available,
       invoke: (
         run,
@@ -130,7 +137,6 @@ export function localAdapters(
             ),
         );
       },
-      demo,
       changes,
       rewindFiles: (run, project, index, runs, apply) =>
         rewindFiles(home, run, project, index, runs, apply),
@@ -151,6 +157,16 @@ export function localAdapters(
               : details),
         };
       },
+      hookSnapshot: (run) => {
+        const before = snapshot(home, run);
+
+        return () =>
+          names(
+            repository(home, run).call,
+            before.tree,
+            snapshot(home, run).tree,
+          );
+      },
       snapshot: (run) => snapshot(home, run),
     },
     github,
@@ -162,13 +178,42 @@ export function engineLayer(
   home: string,
   tokens: ReadonlyMap<string, string> = new Map(),
   invoke: Agent = agent,
+  demo?: Dependencies["workers"]["demo"],
 ) {
   const adapters = localAdapters(home, tokens, invoke);
 
   const storage = Layer.effect(
     Storage,
     Effect.acquireRelease(
-      Effect.sync(() => openStore(home, installed())),
+      Effect.sync(() => {
+        const store = openStore(home, installed());
+
+        // Refresh saved checkouts too, including projects added before runner support.
+        for (const p of store.state().projects) {
+          if (p.example || p.folder) continue;
+
+          try {
+            const latest = inspect(p.id, p.path);
+
+            if (
+              latest.revision !== p.factoryRevision ||
+              latest.branch !== p.branch ||
+              latest.factoryProblem !== p.factoryProblem
+            )
+              store.put(latest);
+          } catch {
+            // An offline volume must not prevent other projects from opening.
+          }
+        }
+
+        for (const run of store.state().runs) {
+          const pending = savedClarification(home, run);
+
+          if (pending) store.save(waitForAnswers(run, pending));
+        }
+
+        return store;
+      }),
       (store) => Effect.sync(() => store.close()),
     ),
   );
@@ -178,7 +223,10 @@ export function engineLayer(
       Layer.mergeAll(
         storage,
         Layer.succeed(Projects, adapters.files),
-        Layer.succeed(Workers, adapters.workers),
+        Layer.succeed(
+          Workers,
+          demo ? { ...adapters.workers, demo } : adapters.workers,
+        ),
         Layer.succeed(GitHub, adapters.github),
         Layer.succeed(Runner, adapters.runner),
       ),

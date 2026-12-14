@@ -1,3 +1,4 @@
+import { projectChoices } from "../projects/choices.ts";
 import { openMove } from "./relocation.ts";
 import { planDrop, sweep } from "./ordering.ts";
 import { Workspace } from "../../app/definition.ts";
@@ -8,6 +9,9 @@ import { visibleRuns } from "../shortcuts/shortcuts.ts";
 export const groupUpdates = {
   OpenMove: Workspace.update("OpenMove", ($, { id, project, folder }) =>
     openMove($.model, id, project, folder),
+  ),
+  SidebarTime: Workspace.update("SidebarTime", ($, { now }) =>
+    $.evolve({ sidebarNow: now }),
   ),
   Fold: Workspace.update("Fold", ($, { key, collapsed }) => {
     const folded = { ...$.model.folded, [key]: collapsed };
@@ -28,8 +32,28 @@ export const groupUpdates = {
       SaveSidebar.make({ folded: m.folded, layout }),
     );
   }),
-  SidebarSaved: Workspace.update("SidebarSaved", ($, { error, folded }) =>
-    $.evolve({ error: error || $.model.error, folded }),
+  SidebarSaved: Workspace.update(
+    "SidebarSaved",
+    ($, { error, folded, pinnedProjects }) => {
+      const m = $.model;
+
+      if (!pinnedProjects) return $.evolve({ error: error || m.error, folded });
+      const layout = { ...m.layout, pinnedProjects };
+
+      // Keep keyboard selection on the same project when its pin moves it.
+      const active =
+        m.modal === "New thread in" && projectChoices(m)[m.pickerIndex];
+
+      return $.evolve({
+        folded,
+        layout,
+        pickerIndex: active
+          ? projectChoices({ ...m, layout }).findIndex(
+              (p) => p.id === active.id,
+            )
+          : m.pickerIndex,
+      });
+    },
   ),
   ShowMore: Workspace.update("ShowMore", ($, { key }) => {
     const limits = $.model.limits;

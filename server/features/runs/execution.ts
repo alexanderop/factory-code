@@ -1,12 +1,14 @@
+import { runnerTrusted } from "../../../shared/contracts.ts";
+import { currentTurn, maxFactorySteps } from "../../../shared/factoryRun.ts";
 import { sessionUsage } from "../../domain/sessionUsage.ts";
 import { beginGoal, pauseGoal, reportGoal } from "./goals.ts";
 import { prepareSummary } from "../../domain/compaction.ts";
 import { permissionService } from "./permissions.ts";
 import { hostsPermissions } from "../../../shared/permissions.ts";
-import { questionService } from "./questions.ts";
+import { questionService, waitForAnswers } from "./questions.ts";
 import { steeringService } from "./steering.ts";
 import { replyStreams } from "./streaming.ts";
-import { effortFields } from "../../../shared/models.ts";
+import { modelOptions } from "../../../shared/models.ts";
 import type { Detail } from "../../../shared/activity.ts";
 import { occupant } from "../../../shared/forks.ts";
 import { canWatch, watching } from "../../../shared/watches.ts";
@@ -16,7 +18,15 @@ import { pullKey, hasPull } from "../../../shared/linkedPulls.ts";
 import { linkPull } from "./linkedPulls.ts";
 import { capture } from "./checkpoints.ts";
 import { transcripts } from "./context.ts";
-import { Effect, Option, Fiber, Schema, type Scope } from "effect";
+import {
+  Cause,
+  Effect,
+  Option,
+  Fiber,
+  Predicate,
+  Schema,
+  type Scope,
+} from "effect";
 import type {
   HtmlCard,
   Proposal,
@@ -28,7 +38,10 @@ import { append, entry } from "./events.ts";
 import { consume, pauseQueue } from "./queue.ts";
 import { checked } from "../../domain/cards.ts";
 import { explain } from "../../domain/errors.ts";
+import { withHooks } from "./hooks.ts";
 import type { Store, Execution } from "../../ports.ts";
+
+type Resume = false | "route" | "worker";
 
 const parseSelection = Schema.decodeOption(
   Schema.fromJsonString(Schema.Array(Schema.Int)),
@@ -41,7 +54,16 @@ class WorkerError extends Schema.TaggedError<WorkerError>()("WorkerError", {
 export function execution(
   store: Pick<Store, "get" | "save" | "state">,
   scope: Scope.Scope,
-  { invoke, demo, changes, snapshot, available, summaryOptions }: Execution,
+  {
+    invoke,
+    demo,
+    changes,
+    snapshot,
+    available,
+    summaryOptions,
+    sketchcast,
+    hookSnapshot,
+  }: Execution,
   publishing?: ReadonlySet<string>,
   { streams, steering, permissions } = {
     permissions: permissionService(store),
@@ -53,7 +75,7 @@ export function execution(
 
   const active = new Map<string, () => void>();
 
-  const call = (task: (signal: AbortSignal) => Promise<string>) =>
+  const call = <T>(task: (signal: AbortSignal) => Promise<T>) =>
     Effect.tryPromise({
       try: task,
       catch: (e) => new WorkerError({ message: explain(e) }),
@@ -61,7 +83,7 @@ export function execution(
 
   const execute = Effect.fn("Factory.execute")(function* (
     id: string,
-    resuming: boolean,
+    resuming: Resume,
   ) {
     let run = store.get(id);
 
@@ -145,7 +167,35 @@ export function execution(
     let compacted = false;
     let history: Pick<Run["entries"][number], "handoff" | "session"> = {};
 
-    async function invokeWorker(
+    function reportHook(
+      text: string,
+      hookStatus: NonNullable<Run["entries"][number]["hookStatus"]>,
+    ) {
+      const current = store.get(id);
+
+      if (current.status !== "running") return;
+      run = append(current, {
+        ...entry(current.stage, "log", text),
+        hookStatus,
+      });
+      store.save(run);
+    }
+
+    function invokeWorker(
+      worker: Worker,
+      task: string,
+      signal: AbortSignal,
+      show = false,
+    ) {
+      return withHooks(
+        worker,
+        hookSnapshot && (() => hookSnapshot(run)),
+        reportHook,
+        () => invokeAgent(worker, task, signal, show),
+      );
+    }
+
+    async function invokeAgent(
       worker: Worker,
       task: string,
       signal: AbortSignal,
@@ -421,6 +471,99 @@ export function execution(
       return false;
     }
 
+    if (factory.sketchcastRunner) {
+      const state = store.state();
+      const p = state.projects.find((p) => p.id === run.project);
+
+      if (
+        !sketchcast ||
+        !p ||
+        !runnerTrusted(p) ||
+        p.factory?.sketchcastRunner !== factory.sketchcastRunner ||
+        run.remote ||
+        run.paired ||
+        run.cloud ||
+        run.inPlace ||
+        run.id.startsWith("remote-") ||
+        run.provider !== "factory" ||
+        run.permission !== "standard" ||
+        (state.managedModes && !state.managedModes.includes("full"))
+      )
+        return yield* Effect.fail(
+          new WorkerError({
+            message:
+              "This project runner is unavailable or changed. Review it in a new local factory thread.",
+          }),
+        );
+
+      const report: Parameters<typeof sketchcast>[3] = (
+        kind,
+        stage,
+        text,
+        plan,
+      ) => {
+        let current = store.get(id);
+
+        if (current.status !== "running") return;
+
+        if (kind === "running" && current.stage && current.stage !== stage) {
+          const edges =
+            factory.steps.find((s) => s.id === current.stage)?.edges ?? [];
+
+          const index = edges.findIndex((e) => e.to === stage);
+
+          if (index >= 0)
+            current = append(current, {
+              ...entry(
+                current.stage,
+                "route",
+                current.stage + " → " + stage + " · " + edges[index].when,
+              ),
+              decision: { index, ...edges[index] },
+            });
+        }
+
+        const start =
+          kind === "result"
+            ? currentTurn(current).findLast(
+                (e) => e.kind === "running" && e.stage === stage,
+              )
+            : undefined;
+
+        run = append(
+          current,
+          plan
+            ? { ...entry(stage, "log", text), factoryPlan: plan }
+            : kind === "hook"
+              ? { ...entry(stage, "log", text), hookStatus: "configured" }
+              : entry(stage, kind, text, start ? Date.now() - start.time : 0),
+          kind === "running" ? { stage } : {},
+        );
+        store.save(run);
+      };
+
+      const message = yield* call((signal) =>
+        sketchcast(run, p.path, signal, report),
+      );
+
+      if (!Predicate.isString(message)) {
+        store.save(
+          waitForAnswers(capture(store.get(id), snapshot, "after"), message),
+        );
+
+        return;
+      }
+
+      report("result", "ship", message);
+      run = capture(
+        { ...store.get(id), diff: changes(run) },
+        snapshot,
+        "after",
+      );
+
+      return finishTurn();
+    }
+
     if (summarizing) {
       const options = summaryOptions?.(
         run,
@@ -490,15 +633,32 @@ export function execution(
       return finishTurn();
     }
 
-    let routes: readonly Edge[] = resuming
-      ? factory.steps.find((s) => s.id === run.stage)!.edges
-      : factory.start;
+    const priorStage = factory.steps.find((s) => s.id === run.stage);
 
-    for (let turn = 0; turn < 32; turn++) {
+    let routes: readonly Edge[] =
+      resuming === "worker"
+        ? [{ to: run.stage, when: "" }]
+        : resuming && priorStage
+          ? priorStage.edges
+          : factory.start;
+
+    let attempts = currentTurn(run).filter((e) => e.kind === "running").length;
+
+    while (true) {
       let edge = routes[0];
 
       if (routes.some((e) => e.when)) {
         const gate = factory.steps.find((s) => s.id === run.stage)?.gate;
+
+        run = append(run, {
+          ...entry(
+            run.stage,
+            "log",
+            "Evaluating routes from " + (run.stage || "start"),
+          ),
+          factoryOperation: "route",
+        });
+        store.save(run);
 
         const choice = yield* call((signal) =>
           invokeWorker(
@@ -564,15 +724,49 @@ export function execution(
         return finishTurn();
       }
 
+      if (attempts >= maxFactorySteps)
+        return yield* Effect.fail(
+          new WorkerError({
+            message: "Reached 32 transitions. Check the blueprint for a loop.",
+          }),
+        );
+      attempts++;
       const step = factory.steps.find((s) => s.id === edge.to)!;
       const worker = factory.workers.find((w) => w.id === step.worker)!;
-      run = append(run, entry(step.id, "running", worker.id), {
-        stage: step.id,
-      });
+      const startedEntry = entry(step.id, "running", worker.id);
+      run = append(
+        run,
+        factory.path
+          ? { ...startedEntry, factoryOperation: "worker" }
+          : startedEntry,
+        { stage: step.id },
+      );
       store.save(run);
       const started = Date.now();
 
       const task = [
+        factory.path &&
+          [
+            "Local factory " +
+              JSON.stringify(factory.name) +
+              " · stage " +
+              step.id +
+              " · worker " +
+              worker.id +
+              " · attempt " +
+              attempts +
+              " in this request.",
+            "Handle this stage only. Return your result to Factory Code. The runner owns routing and human approvals.",
+            "When you need a decision, ask the user through the question tool. Offer a recommendation with a reason when useful and allow a written answer.",
+            step.gate &&
+              "After this stage, wait for a human decision at gate " +
+                (step.gate.name || "approval") +
+                ". Never approve on the user's behalf.",
+            resuming === "worker" &&
+              "This is a manual retry. Check the worktree for partial changes before repeating any action.",
+          ]
+            .filter(Boolean)
+            .join(" "),
         step.prompt,
         step.inputs && "Inputs: " + step.inputs,
         step.outputs && "Report: " + step.outputs,
@@ -584,7 +778,14 @@ export function execution(
 
       const report = yield* call((signal) =>
         run.provider === "example"
-          ? demo(run, step, signal)
+          ? withHooks(
+              worker,
+              hookSnapshot && (() => hookSnapshot(run)),
+              reportHook,
+              () =>
+                demo?.(run, step, signal) ??
+                Promise.reject(Error("This offline workflow is unavailable.")),
+            )
           : invokeWorker(worker, task, signal, true),
       );
 
@@ -605,7 +806,7 @@ export function execution(
               : {
                   provider: run.provider,
                   model: run.model,
-                  ...effortFields(run.effort),
+                  ...modelOptions(run.effort, run.speed),
                 },
         },
         { diff: changes(run) },
@@ -627,20 +828,15 @@ export function execution(
       }
 
       routes = step.edges;
+      resuming = false;
     }
-
-    return yield* Effect.fail(
-      new WorkerError({
-        message: "Reached 32 transitions. Check the blueprint for a loop.",
-      }),
-    );
   });
 
   type Setup = (run: Run, signal: AbortSignal) => Promise<void>;
 
   const drain = Effect.fn("Factory.drain")(function* (
     id: string,
-    resume: boolean,
+    resume: Resume,
     setup?: Setup,
   ) {
     if (setup)
@@ -653,7 +849,7 @@ export function execution(
     while (yield* execute(id, resuming)) resuming = false;
   });
 
-  function launch(run: Run, resume = false, setup?: Setup) {
+  function launch(run: Run, resume: Resume = false, setup?: Setup) {
     if (run.missing)
       throw Error("Restore or replace the missing folder first.");
 
@@ -698,7 +894,11 @@ export function execution(
           store.save(
             append(
               pauseQueue(pauseGoal(capture(latest, snapshot, "after"))),
-              entry(latest.stage, "error", String(cause).slice(0, 2400)),
+              entry(
+                latest.stage,
+                "error",
+                explain(Cause.squash(cause)).slice(0, 2400),
+              ),
               { status: "failed", diff },
             ),
           );

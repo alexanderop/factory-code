@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -36,6 +37,7 @@ git(
 writeFileSync(
   join(home, "codex"),
   String.raw`#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const home=process.env.FACTORY_CODE_HOME;
@@ -102,6 +104,7 @@ readline.createInterface({input:process.stdin}).on("line",line=>{
 writeFileSync(
   join(home, "claude"),
   String.raw`#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 const send=data=>console.log(JSON.stringify(data));
 require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
@@ -176,7 +179,7 @@ try {
   await page.keyboard.type("Wait");
   await click("Review goal");
   await dialog.getByText(/persistent provider thread/).waitFor();
-  await click("Start run");
+  await click("Start goal");
   await goal.filter({ hasText: "Active" }).waitFor();
   await goal.click();
   await dialog.getByText("100", { exact: true }).waitFor();
@@ -200,14 +203,13 @@ try {
 
   await message.fill("/goal Replace me");
   await click("Review goal");
-  await click("Start run");
+  await click("Start goal");
   await goal.filter({ hasText: "Active" }).waitFor();
   await button("Steer").waitFor();
   await click("Stop");
   await goal.filter({ hasText: "Paused" }).waitFor();
   await message.fill("Separate work");
   await click("Send request");
-  await click("Start run");
   await button("Stop").waitFor();
   await message.fill("/goal resume");
   await click("Goal command");
@@ -230,12 +232,10 @@ try {
   await click("Goal command");
   await goal.waitFor({ state: "hidden" });
 
-  await page
-    .getByRole("combobox", { name: "Provider", exact: true })
-    .selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await message.fill("/goal Check syntax");
   await click("Review goal");
-  await click("Start run");
+  await click("Start goal");
   await goal.filter({ hasText: "1 check" }).waitFor();
   await goal.click();
   await dialog.getByText("One file to check").waitFor();
@@ -247,8 +247,6 @@ try {
   await page.setViewportSize({ width: 390, height: 840 });
   await message.fill("Now finish");
   await click("Send request");
-  await dialog.getByText("Continue Claude’s active goal").waitFor();
-  await click("Start run");
   await see("Syntax checked");
   await goal.filter({ hasText: "Loop ended · 3 checks" }).waitFor();
   await goal.click();

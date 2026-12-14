@@ -44,6 +44,8 @@ const permission = S.is(
 
 export function acpCommand(provider: string) {
   switch (provider) {
+    case "copilot":
+      return { cli: "copilot", args: ["--acp", "--stdio"] };
     case "gemini":
       return { cli: "gemini", args: ["--acp"] };
     case "opencode":

@@ -1,4 +1,7 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
+import { factoryClient } from "../shared/client.ts";
+import { Action } from "../shared/contracts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -12,6 +15,7 @@ const home = mkdtempSync(join(tmpdir(), "factory-code-permissions-"));
 writeFileSync(
   join(home, "codex"),
   `#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const home=process.env.FACTORY_CODE_HOME;
@@ -73,6 +77,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 writeFileSync(
   join(home, "claude"),
   `#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict");
 assert.ok(process.argv.includes("--permission-prompt-tool"));
 assert.equal(process.argv[process.argv.indexOf("--permission-mode")+1],"acceptEdits");
@@ -140,25 +145,30 @@ try {
     page.getByText(name, { exact: true }).first().waitFor();
 
   const message = field("Message");
+  await factoryClient(url).act(
+    Action.cases.Add.make({
+      path: mkdtempSync(join(home, "project-")),
+      folder: true,
+    }),
+  );
   await page.goto(url);
 
   const select = (name: string) =>
     page.getByRole("combobox", { name, exact: true });
 
-  const provider = select("Provider");
   const approvals = page.getByRole("region", { name: "Pending approvals" });
 
   const send = async (task: string, mode: string) => {
     await message.fill(task);
+    await button("Permissions").filter({ hasText: mode }).waitFor();
     await click("Send request");
-    await page.getByRole("dialog").getByText(mode, { exact: true }).waitFor();
-    await click("Start run");
   };
 
   await click("Settings");
   await click("Threads");
   await click("Use T3 Full access default");
   await click("Save thread settings");
+  await page.getByRole("dialog", { name: "Settings", exact: true }).waitFor();
   await click("Threads");
   assert.equal(await select("Default permissions").inputValue(), "full");
   await click("Use Factory default");
@@ -166,12 +176,13 @@ try {
   await select("Default permissions").selectOption("supervised");
   await select("Project permissions").selectOption("auto");
   await click("Save thread settings");
+  await page.getByRole("dialog", { name: "Settings", exact: true }).waitFor();
   await click("Threads");
   assert.equal(await select("Default permissions").inputValue(), "supervised");
   assert.equal(await select("Project permissions").inputValue(), "auto");
   await click("Close");
   await page.keyboard.press("Control+Alt+n");
-  await provider.selectOption("codex");
+  await chooseProvider(page, "codex");
   await page.keyboard.press("Control+Shift+a");
   assert.equal(await button("Supervised").getAttribute("aria-pressed"), "true");
 
@@ -199,9 +210,13 @@ try {
   await click("Allow request");
   await see("Approvals delivered");
   await page.setViewportSize({ width: 1360, height: 875 });
-  await click("Permissions");
+  await click("Choose models");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Permissions" })
+    .click();
   await click("Auto-accept edits");
-  await provider.selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await send("Review these files", "Auto-accept edits");
   await approvals.getByText(/git status/).waitFor();
   await see("Agent helper");
@@ -222,10 +237,14 @@ try {
     "true",
   );
   await click("Auto");
-  await provider.selectOption("codex");
+  await chooseProvider(page, "codex");
   await send("Auto", "Auto");
   await see("Automatic review requested");
-  await click("Permissions");
+  await click("Choose models");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Permissions" })
+    .click();
   await click("Full access");
   await send("Check full access", "Full access");
   await see("Full access requested");
@@ -233,10 +252,18 @@ try {
   await click("Supervised");
   await send("Stop pending", "Supervised");
   await approvals.getByText("pnpm test").waitFor();
-  await click("Permissions");
+  await click("Choose models");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Permissions" })
+    .click();
   await click("Always ask");
   await see("Tool request policy · ask");
-  await click("Permissions");
+  await click("Choose models");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Permissions" })
+    .click();
   await click("Auto-accept edits");
   await see("Stopped by you.");
   await approvals.waitFor({ state: "hidden" });

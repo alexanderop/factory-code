@@ -2,7 +2,8 @@ import { scratchId } from "../../shared/contracts.ts";
 import { Icon, type IconName } from "../components/controls.ts";
 import { fileTotals } from "../components/Patch.ts";
 import { projectRows } from "../features/actions/view.ts";
-import { openPulls } from "../features/pulls/view.ts";
+import { sidebarWidth } from "../features/threads/width.ts";
+import { canOpenPulls, openPulls } from "../features/pulls/view.ts";
 import type { diffFiles } from "../features/threads/diff.ts";
 import {
   Msg,
@@ -109,10 +110,8 @@ export function workspaceTools(
     });
 
   const git = [
-    !editing &&
-      !p.folder &&
-      !r?.missing &&
-      local &&
+    !sidebarWidth(m) &&
+      canOpenPulls(m) &&
       tool("Pull requests", "GitPullRequest", openPulls(), {
         active: m.section === "Pull requests",
         disabled: m.pulls.loading,

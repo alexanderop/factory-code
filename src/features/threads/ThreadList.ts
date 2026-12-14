@@ -1,3 +1,4 @@
+import { localStageName } from "../studio/runPath.ts";
 import { modelTitle } from "../models/catalog.ts";
 import type { Heading } from "./organization.ts";
 import { quickButton, rowArrows } from "./ordering.ts";
@@ -8,6 +9,18 @@ import { linkedPulls, localThread } from "../../../shared/linkedPulls.ts";
 import { ThreadItem } from "../../components/ThreadItem.ts";
 import { Msg, type Model } from "../../app/model.ts";
 import { statusLabel, type H } from "../../app/ui.ts";
+
+function age(updated: number, now: number) {
+  const minutes = Math.floor((now - updated) / 60000);
+
+  if (minutes < 1) return "now";
+
+  if (minutes < 60) return minutes + "m";
+
+  if (minutes < 1440) return Math.floor(minutes / 60) + "h";
+
+  return Math.floor(minutes / 1440) + "d";
+}
 
 function threadLabel(run: Run) {
   if (run.triage?.snooze) {
@@ -37,6 +50,12 @@ function threadLabel(run: Run) {
     run.status !== "interrupted"
   )
     return "Watching";
+
+  if (run.status === "running" && run.factory.path && !run.cloud) {
+    const stage = run.factory.steps.find((s) => s.id === run.stage);
+
+    if (stage) return localStageName(run.factory, stage);
+  }
 
   if (run.status === "completed") return "Done";
 
@@ -107,6 +126,20 @@ export function ThreadList(
   return runs.map((r, index) => {
     const awaiting = m.data.approvals?.some((a) => a.id === r.id);
 
+    const location = locationOf(r);
+
+    const local =
+      location.locationIcon === "GitBranch" && location.location === r.branch;
+
+    const label =
+      (m.thread !== r.id &&
+      (m.drafts[r.id]?.text || m.drafts[r.id]?.attachments?.length)
+        ? "Draft · "
+        : "") + (awaiting ? "Approval" : threadLabel(r));
+
+    const showTime =
+      list === "sidebar" && (label === "Done" || label === "Ready");
+
     const item = ThreadItem(h, {
       key: list + "-" + r.id,
       props: {
@@ -120,13 +153,17 @@ export function ThreadList(
         marked: list === "sidebar" && m.marked.includes(r.id),
         project: projects.get(r.project) ?? "",
         status: awaiting ? "waiting" : r.status,
-        label:
-          (m.thread !== r.id &&
-          (m.drafts[r.id]?.text || m.drafts[r.id]?.attachments?.length)
-            ? "Draft · "
-            : "") + (awaiting ? "Approval" : threadLabel(r)),
+        label,
+        age: showTime ? age(r.updated, m.sidebarNow) : "",
+        pinned: list === "sidebar" && !!r.organization?.pinned,
+        environment:
+          list === "sidebar" && local ? (r.inPlace ? "Local" : "Worktree") : "",
+        terminal:
+          list === "sidebar" &&
+          m.runningShells.some((shell) => shell.id === r.id),
+        delegated: list === "sidebar" && !!r.delegation,
         workflow: r.factory.path && r.factory.name,
-        ...locationOf(r),
+        ...location,
       },
       onEmit: {
         Selected: ({ id, mark, range }) =>

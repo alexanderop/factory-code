@@ -1,3 +1,4 @@
+import { pathQuery } from "../../../shared/projectPicker.ts";
 import { firstQueued } from "../threads/steering.ts";
 import { cycle } from "../appearance/state.ts";
 import { SaveAppearance } from "../../app/ports.ts";
@@ -100,6 +101,13 @@ export const shortcutUpdates = {
         error: "",
       }).run(SaveAppearance.make({ appearance }));
     }
+
+    if (
+      m.modal === "New thread in" &&
+      !pathQuery(m.path) &&
+      (command === "scratch" || command === "add")
+    )
+      return execute(m, command);
 
     if (m.modal && !(m.modal === "Command palette" && command === "palette"))
       return m;

@@ -10,7 +10,7 @@ import { GitRequest, Publication } from "../../shared/git.ts";
 import {
   Action,
   QueueChange,
-  localFactoryReady,
+  hasProjectFactory,
 } from "../../shared/contracts.ts";
 import {
   activeDraft,
@@ -29,6 +29,7 @@ export function actionResult(
   {
     id,
     batch,
+    addedProject,
     receipt,
     action,
     defaults,
@@ -56,10 +57,62 @@ export function actionResult(
     receipts,
     discards: receipt ? [] : current.discards,
     busy: false,
+    sendingDraft: "",
+    afterSend: null,
   };
+
+  // A local send leaves navigation available while the worktree starts.
+  // Never clear or switch away from another draft when the reply arrives.
+  if (
+    current.sendingDraft &&
+    current.sendingDraft !== activeDraft(current) &&
+    (Action.guards.Start(action) || Action.guards.StartModels(action))
+  ) {
+    const drafts = { ...idle.drafts };
+    const original = drafts[current.sendingDraft];
+
+    if (
+      original?.text === action.prompt &&
+      (original.attachments?.length ?? 0) ===
+        (action.attachments?.length ?? 0) &&
+      !original.attachments?.some(
+        (file, i) => file.id !== action.attachments?.[i]?.id,
+      ) &&
+      (Action.guards.Start(action) || (batch && !batch.error))
+    ) {
+      if (original.note || original.commit)
+        drafts[current.sendingDraft] = {
+          ...original,
+          text: "",
+          attachments: [],
+        };
+      else delete drafts[current.sendingDraft];
+    }
+
+    return { ...idle, drafts, error: batch?.error ?? "" };
+  }
 
   const ready = { ...idle, error: "" };
   const closed = { ...ready, modal: "", note: "" };
+
+  // HTTP can complete before the live project list arrives. A fallback to
+  // projects[0] here would open the wrong checkout and its workflow.
+  function added(base: Model) {
+    if (
+      !addedProject ||
+      addedProject.id !== id ||
+      base.data.projects.some((p) => p.id === id)
+    )
+      return fresh(base, id || base.project);
+
+    return fresh(
+      {
+        ...base,
+        data: { ...base.data, projects: [...base.data.projects, addedProject] },
+      },
+      id,
+    );
+  }
 
   function sent() {
     const base = {
@@ -113,6 +166,7 @@ export function actionResult(
           provider: current.provider,
           model: current.model,
           effort: current.effort,
+          speed: current.speed,
         };
   }
 
@@ -124,7 +178,7 @@ export function actionResult(
     return {
       ...next,
       runner: "local",
-      ...modeFor(current, localFactoryReady(projectOf(current))),
+      ...modeFor(current, hasProjectFactory(projectOf(current))),
     };
   }
 
@@ -212,6 +266,7 @@ export function actionResult(
           provider: first.provider,
           model: first.model,
           effort: first.effort ?? "",
+          speed: first.speed ?? "",
           comparisons,
           error:
             "Started " +
@@ -370,9 +425,9 @@ export function actionResult(
     },
     CreateProject: () =>
       ["New repository", "Clone repository"].includes(current.modal)
-        ? fresh({ ...closed, projectFilter: "", repoName: "", repoUrl: "" }, id)
+        ? added({ ...closed, projectFilter: "", repoName: "", repoUrl: "" })
         : idle,
-    Add: () => fresh(closed, id || closed.project),
+    Add: () => added(closed),
     Archive: () => fresh(closed, id || closed.project),
     WatchPull: ({ id: thread }) =>
       ready.modal === "Watch pull request" && ready.thread === thread
@@ -414,6 +469,7 @@ export function actionResult(
         ? { ...closed, draft: current.draft === prompt ? "" : current.draft }
         : idle,
     Stop: () => closed,
+    RetryFactory: () => closed,
     Answer: () => closed,
     SaveDefaults: () => closed,
     Remove: (removed) =>

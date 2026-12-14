@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { factoryClient } from "../shared/client.ts";
 import { Action } from "../shared/contracts.ts";
@@ -16,6 +17,7 @@ const home = mkdtempSync(join(tmpdir(), "factory-code-native-"));
 writeFileSync(
   join(home, "codex"),
   String.raw`#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict"),fs=require("node:fs");
 const path=process.env.FACTORY_CODE_HOME+"/codex-id";
 const send=data=>console.log(JSON.stringify(data));
@@ -75,6 +77,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 writeFileSync(
   join(home, "claude"),
   String.raw`#!/usr/bin/env node
+if(["debug","--help"].includes(process.argv[2]))process.exit(0);
 const assert=require("node:assert/strict"),fs=require("node:fs");
 const path=process.env.FACTORY_CODE_HOME+"/claude-id";
 const input=fs.readFileSync(0,"utf8");
@@ -164,10 +167,9 @@ const see = (text: string) =>
   page.getByText(text, { exact: true }).first().waitFor();
 
 const send = async (provider: string, task: string) => {
-  await page.getByRole("combobox", { name: "Provider" }).selectOption(provider);
+  await chooseProvider(page, provider);
   await page.getByRole("textbox", { name: "Message", exact: true }).fill(task);
   await click("Send request");
-  await click("Start run");
 };
 
 try {
@@ -307,7 +309,6 @@ try {
   assert.equal(readFileSync(join(home, "claude-id"), "utf8"), cleared);
   assert.equal((await draft.innerText()).trim(), "Reload tools");
   await click("Send request");
-  await click("Start run");
   await see("Tools reloaded");
   assert.notEqual(readFileSync(join(home, "claude-id"), "utf8"), cleared);
   await click("Settings");

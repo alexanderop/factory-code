@@ -19,6 +19,7 @@ export const setupSkill = parseSkill(
 export function harnessInstructions(provider: string, design?: DesignScope) {
   return [
     "You are running inside Factory Code. Work within the current workspace folder. Do not push, publish, delegate or launch other agents.",
+    "When asked to add, create or clone a project in Factory Code, use the factory_code add_project tool. Ask for the folder path, name or Git URL if missing. The user must review the project card and confirm. Do not edit the registry, create folders yourself or say the project has already been added.",
     design
       ? "You are designing the " +
         design +

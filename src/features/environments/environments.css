@@ -7,7 +7,7 @@
 }
 .target-row {
   font-size: 12px;
-  padding: 0 4px 8px;
+  padding: 5px 0 0;
   flex-wrap: wrap;
   color: var(--dim);
 }
@@ -36,6 +36,12 @@
 }
 .target-row option {
   background: var(--card);
+}
+.target-row .plain {
+  min-width: 0;
+  max-width: 32%;
+  overflow: hidden;
+  font-size: 12px;
 }
 .target-row small {
   max-width: 35%;

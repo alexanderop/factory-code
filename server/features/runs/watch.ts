@@ -199,6 +199,7 @@ export function watchService(
           provider: run.provider,
           model: run.model,
           effort: run.effort ?? "",
+          speed: run.speed ?? "",
           prompt,
         },
         providers,

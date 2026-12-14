@@ -1,4 +1,3 @@
-import { permissionButton } from "../permissions/view.ts";
 import { Schema } from "effect";
 import { Action, providerName, type Run } from "../../../shared/contracts.ts";
 import {
@@ -8,18 +7,11 @@ import {
   sameChoice,
 } from "../../../shared/models.ts";
 import { Msg, projectOf, send, set, type Model } from "../../app/model.ts";
-import { focus, TextInput, statusLabel, type H } from "../../app/ui.ts";
+import { TextInput, statusLabel, type H } from "../../app/ui.ts";
 import { Actions, Button, Icon, Switch } from "../../components/controls.ts";
 import { Select } from "../../components/Select.ts";
 import { reasoning, discovery } from "./reasoning.ts";
-import {
-  targets,
-  modelTarget,
-  catalog,
-  modelTitle,
-  metadata,
-  effortIssue,
-} from "./catalog.ts";
+import { targets, catalog, modelTitle } from "./catalog.ts";
 
 export function modelSettings(h: H, m: Model) {
   const p = projectOf(m);
@@ -248,123 +240,6 @@ export function modelSettings(h: H, m: Model) {
           label: "Choose models",
           onClick: set("modal", "Choose models"),
         }),
-    ),
-  );
-}
-
-export function picker(h: H, m: Model) {
-  const active = targets(m);
-
-  const multi =
-    !m.thread &&
-    m.runner === "local" &&
-    !projectOf(m).folder &&
-    projectOf(m).branch !== "Preview";
-
-  const options = catalog(m).filter(
-    (row) =>
-      (!m.modelFilter || row.provider === m.modelFilter) &&
-      (modelTitle(row) + " " + row.name)
-        .toLowerCase()
-        .includes(m.query.trim().toLowerCase()),
-  );
-
-  return h.div.class("model-picker").children(
-    h.div
-      .class("model-providers")
-      .attrs({ role: "group", "aria-label": "Filter by provider" })
-      .children(
-        ["", ...LocalProvider.literals].map((id) =>
-          h.button
-            .attrs({
-              type: "button",
-              "aria-pressed": String(id === m.modelFilter),
-            })
-            .on("click", set("modelFilter", id))
-            .children(id ? providerName(id) : "All"),
-        ),
-      ),
-    TextInput(h, "query", "Search models", m.query).onMount(focus({})),
-    discovery(h, m),
-    permissionButton(h, m, true),
-    effortIssue(m) && h.p.class("model-warning").children(effortIssue(m)),
-    multi &&
-      h.p(
-        "Shift-click a model or use + to run the same request in separate worktrees.",
-      ),
-    !options.length && h.p("No matching models."),
-    h.div.class("model-list scroll").children(
-      options.map((row) => {
-        const chosen = active.find((c) => sameChoice(c, row));
-        const selected = !!chosen;
-        const info = metadata(m, row);
-        const choice = { provider: row.provider, model: row.model };
-        const disabled = !modelTarget(m).providers.includes(row.provider);
-        const pick = (multiple: boolean) => Msg.PickModel({ choice, multiple });
-
-        return h.div
-          .key(modelKey(row))
-          .class("model-row", selected && "picked")
-          .children(
-            h.button
-              .class("model-choice")
-              .attrs({
-                type: "button",
-                "aria-pressed": String(selected),
-                "aria-label": modelTitle(row),
-              })
-              .disabled(disabled)
-              .on("click", (e) => pick(e.shift && multi))
-              .children(
-                Icon(h, selected ? "CircleCheck" : "Circle", 16),
-                h.span
-                  .class("model-copy")
-                  .children(
-                    h.strong(row.name || row.model || "Provider default"),
-                    h.small(
-                      providerName(row.provider) +
-                        (row.name ? " · " + row.model : "") +
-                        (info?.context
-                          ? " · " + info.context.toLocaleString() + " tokens"
-                          : "") +
-                        (disabled ? " · CLI missing" : ""),
-                    ),
-                  ),
-              ),
-            chosen &&
-              reasoning(h, m, chosen, "Reasoning for " + modelTitle(row)),
-            multi &&
-              Button(h, {
-                label:
-                  (selected ? "Remove " : "Add ") +
-                  modelTitle(row) +
-                  (selected ? " from comparison" : " to comparison"),
-                variant: "icon",
-                icon: selected ? "X" : "Plus",
-                disabled: selected ? active.length < 2 : disabled,
-                onClick: pick(true),
-              }),
-          );
-      }),
-    ),
-    h.small
-      .class("model-caution")
-      .children(
-        "Higher reasoning can use more time and credits. Custom models and Claude aliases depend on CLI support.",
-      ),
-    Actions(h).children(
-      Button(h, {
-        label: "Manage models",
-        variant: "plain",
-        icon: "Settings2",
-        onClick: set("modal", "Models"),
-      }),
-      h.span.class("tool-spacer"),
-      Button(h, {
-        label: active.length > 1 ? "Use " + active.length + " models" : "Done",
-        variant: "primary",
-        onClick: Msg.Close(),
-      }),
     ),
   );
 }

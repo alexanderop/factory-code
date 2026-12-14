@@ -21,7 +21,8 @@ import {
   mkdirSync,
 } from "node:fs";
 import assert from "node:assert/strict";
-import { git, initExample } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
+import { git } from "../server/adapters/workspace.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-environments-"));
 const checkout = initExample(join(home, "host"));
@@ -109,7 +110,7 @@ try {
   });
 
   const desktop = () =>
-    launch("server/main.ts", {
+    launch("tests/fixtureServer.ts", {
       FACTORY_CODE_HOME: join(home, "local-db"),
       FACTORY_CODE_PORT: "0",
       FACTORY_CODE_TOKEN_TEST: token,
@@ -180,7 +181,7 @@ try {
   await click("Kill terminal");
   await button("Reconnect").waitFor();
   await click("Hide terminal");
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await click("Run on Local");
   await click("Studio Mac");
   await message.fill("wait for cancellation");
@@ -188,12 +189,11 @@ try {
   await click("Start remote run");
   await click("Stop");
   await page.getByText("Stopped by you.", { exact: true }).waitFor();
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await button("Run on Local").waitFor();
   await page.getByRole("combobox", { name: "Workflow" }).selectOption("direct");
   await message.fill("Local only");
   await click("Send request");
-  await click("Start run");
   await page.getByText("Work done on local", { exact: true }).waitFor();
   await click("Usage");
   const usage = page.getByRole("dialog", { name: "Usage" });

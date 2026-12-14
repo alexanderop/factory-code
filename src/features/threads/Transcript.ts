@@ -1,3 +1,12 @@
+import { factoryQuestion } from "../../../shared/questions.ts";
+import { retryPanel } from "../studio/runView.ts";
+import {
+  stageArt,
+  localStageName,
+  localDescription,
+} from "../studio/runPath.ts";
+import { nextStep } from "../../../shared/factoryRun.ts";
+import { ProviderMark } from "../../components/ProviderMark.ts";
 import { compacted } from "../context/sessions.ts";
 import { editableTurn } from "../../../shared/rewind.ts";
 import { previewFor, liveReply, incomplete } from "../activity/replies.ts";
@@ -33,7 +42,12 @@ import { Button, Icon } from "../../components/controls.ts";
 import { DiffStats, fileTotals } from "../../components/Patch.ts";
 import { Msg, set, send, type Model } from "../../app/model.ts";
 import type { diffFiles } from "./diff.ts";
-import { Action, type Run, label } from "../../../shared/contracts.ts";
+import {
+  Action,
+  type Run,
+  label,
+  providerName,
+} from "../../../shared/contracts.ts";
 import { cloudCard } from "../cloud/view.ts";
 import { preview as cardPreview } from "./preview.ts";
 import { type H, stageIcon, follow } from "../../app/ui.ts";
@@ -99,7 +113,19 @@ export function Transcript(
   const preview = previewFor(m, r);
   const usage = turnTotals(r, m.prices);
   const activity = timeline(r, m.activity.tools, m.activityFind);
+  const localRunner = !!r.factory.sketchcastRunner && !r.cloud;
+  const compact = localRunner && !activity.query;
+
+  const names = new Map(
+    r.factory.steps.map((s) => [
+      s.id,
+      localRunner ? localStageName(r.factory, s) : s.label,
+    ]),
+  );
+
+  const receipts = new Map<number, string[]>();
   const lastResult = r.entries.findLastIndex((e) => e.kind === "result");
+  const currentStage = r.factory.steps.find((s) => s.id === r.stage);
   const lastGate = r.entries.findLastIndex((e) => e.kind === "gate");
 
   const latest = r.entries.findLastIndex(
@@ -121,6 +147,9 @@ export function Transcript(
     if (e.tool) return activityGroup(h, m, r, activity, i);
 
     if (activity.hidden.has(i)) return false;
+
+    if (compact && e.kind === "error" && r.entries[i + 1]?.factoryQuestions)
+      return false;
 
     if (e.interrupted) return incomplete(h, e.text, i, activity.query);
 
@@ -158,8 +187,113 @@ export function Transcript(
 
     if (e.card) return cardPreview(h, m, r, i, e.card);
 
+    if (e.factoryPlan)
+      return h.button
+        .key(String(i))
+        .class("playbook-event")
+        .on("click", set("section", "Blueprint"))
+        .children(
+          Icon(h, "GitBranch", 15),
+          h.strong("Blueprint route · " + label(e.factoryPlan.playbook)),
+          e.factoryPlan.size && h.span(label(e.factoryPlan.size)),
+          Icon(h, "ChevronRight", 14),
+        );
+
+    if (
+      compact &&
+      e.kind === "log" &&
+      !e.stage &&
+      e.text.startsWith("Starting project runner · ")
+    ) {
+      return h.details
+        .key(String(i))
+        .class("hook-receipt")
+        .children(
+          h.summary(
+            Icon(h, "Terminal", 14),
+            "Local project runner",
+            Icon(h, "ChevronRight", 13),
+          ),
+          h.p(e.text),
+        );
+    }
+
+    if (e.hookStatus) {
+      // Keep consecutive hook checks together, including their original search hits.
+      const prior = r.entries[i - 1];
+
+      if (
+        !activity.query &&
+        prior?.hookStatus === e.hookStatus &&
+        prior.stage === e.stage
+      )
+        return false;
+      const lines = [e.text];
+
+      if (!activity.query) {
+        for (let j = i + 1; j < r.entries.length; j++) {
+          const item = r.entries[j];
+
+          if (item.hookStatus !== e.hookStatus || item.stage !== e.stage) break;
+          lines.push(item.text);
+        }
+      }
+
+      // Keep the configuration with its completed station, never hide warnings.
+      if (compact && e.hookStatus === "configured") {
+        let index = i + lines.length;
+
+        // Intake may announce its selection between configuration and result.
+        while (r.entries[index]?.factoryPlan) index++;
+        const next = r.entries[index];
+
+        if (
+          next?.stage === e.stage &&
+          next.kind === "result" &&
+          e.stage !== "ship"
+        ) {
+          receipts.set(index, lines);
+
+          return false;
+        }
+      }
+
+      const issue = e.hookStatus === "warning" || e.hookStatus === "denied";
+
+      return h.details
+        .key(String(i))
+        .class("hook-receipt", "check-" + e.hookStatus)
+        .attr("open", issue || activity.query ? "" : undefined)
+        .children(
+          h.summary(
+            Icon(h, issue ? "CircleAlert" : "ShieldCheck", 14),
+            h.strong(
+              {
+                passed:
+                  lines.length +
+                  (lines.length === 1 ? " hook passed" : " hooks passed"),
+                configured: "Stage hooks",
+                denied: "Edit blocked",
+                warning: "Hook warning",
+              }[e.hookStatus],
+            ),
+            h.span.class("truncate").children(names.get(e.stage) ?? e.stage),
+            Icon(h, "ChevronRight", 13),
+          ),
+          lines.map((line) => h.p(highlight(h, line, activity.query))),
+        );
+    }
+
     if (e.kind === "route" && e.decision) {
       const choice = e.decision;
+
+      if (
+        compact &&
+        (choice.when === "pass" ||
+          (e.stage === "intake" &&
+            choice.when.startsWith("pass, blueprint route ")))
+      )
+        return false;
 
       return h.button
         .key(String(i))
@@ -168,9 +302,9 @@ export function Transcript(
         .on("click", set("section", "Blueprint"))
         .children(
           Icon(h, "GitBranch", 15),
-          h.strong(e.stage || "Start"),
+          h.strong(names.get(e.stage) ?? (e.stage || "Start")),
           Icon(h, "ArrowRight", 13),
-          h.strong(choice.to),
+          h.strong(names.get(choice.to) ?? label(choice.to)),
           h.span("Route " + (choice.index + 1) + " · " + choice.when),
         );
     }
@@ -183,31 +317,36 @@ export function Transcript(
         .key(String(i))
         .class("request")
         .children(
-          Button(h, {
-            label: "Copy prompt link",
-            icon: "Link2",
-            variant: "icon",
-            className: "request-link",
-            onClick: Msg.CopyLink({ kind: "prompt", text: e.text }),
-          }),
-          h.div.class("bubble").children(
-            e.kind === "steer" && h.small("Sent during turn"),
-            e.compactRequest &&
-              r.status === "running" &&
-              i === latest &&
-              h.small
-                .class("line")
-                .children(Icon(h, "LoaderCircle", 14), "Compacting context…"),
-            h.div
-              .class("request-content")
-              .children(requestContent(h, m, e.text)),
-            shelf(h, e.attachments ?? []),
-            e.merged && h.small("Included context from " + e.merged.title),
+          h.div
+            .class("bubble")
+            .children(
+              e.kind === "steer" && h.small("Sent during turn"),
+              e.compactRequest &&
+                r.status === "running" &&
+                i === latest &&
+                h.small
+                  .class("line")
+                  .children(Icon(h, "LoaderCircle", 14), "Compacting context…"),
+              h.div
+                .class("request-content")
+                .children(requestContent(h, m, e.text)),
+              shelf(h, e.attachments ?? []),
+              e.merged && h.small("Included context from " + e.merged.title),
+            ),
+          point?.warning && h.small(point.warning),
+          h.div.class("request-actions").children(
+            h.time(clock(e.time)),
+            Button(h, {
+              label: "Copy prompt link",
+              icon: "Link2",
+              variant: "icon",
+              onClick: Msg.CopyLink({ kind: "prompt", text: e.text }),
+            }),
             e.kind === "request" && usageButton(h, r.id, i, turn, usage.get(i)),
             editableTurn(r, i) &&
               Button(h, {
                 label: "Edit from here",
-                variant: "plain",
+                variant: "icon",
                 icon: "Pencil",
                 disabled: m.busy || !m.online,
                 onClick: send(
@@ -218,7 +357,6 @@ export function Transcript(
                   }),
                 ),
               }),
-            point?.warning && h.small(point.warning),
             !r.missing &&
               !r.folder &&
               !r.remote &&
@@ -226,7 +364,7 @@ export function Transcript(
               point.before &&
               Button(h, {
                 label: "Review turn " + turn,
-                variant: "plain",
+                variant: "icon",
                 icon: "GitBranch",
                 disabled: m.busy || !m.online,
                 onClick: send(
@@ -255,74 +393,105 @@ export function Transcript(
       if (e.kind === "result") reply++;
       const scope = r.id + "-" + i;
 
+      const author =
+        !r.factory.path && e.agent?.provider
+          ? providerName(e.agent.provider)
+          : label(s?.worker ?? "Agent");
+
+      const detail = r.factory.path ? names.get(e.stage) : e.agent?.model;
+
+      const description =
+        s && localRunner ? localDescription(r.factory, s) : s?.description;
+
       // The offline verifier appends the raw test runner log after its verdict.
       const logStart =
-        r.provider === "example" &&
-        e.stage === "verify" &&
-        !activity.query &&
-        m.markdownRaw !== scope
-          ? e.text.indexOf("\n\n")
-          : -1;
+        activity.query || m.markdownRaw === scope
+          ? -1
+          : compact && e.stage === "ship"
+            ? e.text.indexOf("\n\nFactory output: ")
+            : r.provider === "example" && e.stage === "verify"
+              ? e.text.indexOf("\n\n")
+              : -1;
 
-      return h.article
+      const direct = !r.factory.path && e.kind === "result";
+
+      const meta = h.div.class("report-title line").children(
+        direct &&
+          (e.agent?.provider === "codex" || e.agent?.provider === "claude-code")
+          ? ProviderMark(h, e.agent.provider, 14)
+          : r.factory.path && s
+            ? stageArt(h, s.id)
+            : Icon(h, stageIcon(e.stage), 14),
+        h.strong(author),
+        detail &&
+          detail !== author &&
+          h.span.class("tag truncate").children(detail),
+        e.agent?.speed === "priority" && h.span.class("tag").children("Fast"),
+        e.agent?.effort &&
+          h.span
+            .class("tag")
+            .attr("title", e.agent.model || "Provider default")
+            .children(effortLabel(e.agent.effort) + " reasoning"),
+        h.time(clock(e.time)),
+        e.kind === "result" &&
+          messageActions(h, m, e.text, scope, activity.query),
+        e.kind === "result" &&
+          !r.cloud &&
+          (!r.remote || r.remote.interactive) &&
+          r.provider !== "example" &&
+          Button(h, {
+            label: m.selection?.index === i ? "Cite selection" : "Cite reply",
+            variant: "icon",
+            icon: "Quote",
+            className: "cite-reply",
+            onClick: Msg.Cite({ index: i }),
+          }),
+        e.kind === "result" &&
+          canAsk(r) &&
+          m.selection?.index === i &&
+          Button(h, {
+            label: "Ask in side chat",
+            variant: "plain",
+            icon: "MessageSquare",
+            className: "cite-reply",
+            disabled: m.busy || !m.online,
+            onClick: Msg.NewSide({ quote: m.selection.text }),
+          }),
+        e.kind === "result" &&
+          canBranch(r) &&
+          Button(h, {
+            label: "Fork",
+            accessibleLabel: "Fork from reply " + reply,
+            variant: "icon",
+            icon: "GitBranch",
+            className: "cite-reply",
+            disabled: m.busy || !m.online,
+            onClick: Msg.Branch({ id: r.id, reply: i }),
+          }),
+      );
+
+      const report = h.article
         .key(String(i))
-        .class("report", e.stage)
+        .class(
+          "report",
+          e.stage,
+          direct && "direct-reply",
+          i === lastResult && "latest-reply",
+        )
         .attr("id", "reply-" + r.id + "-" + i)
         .children(
           h.div.class("content").children(
-            h.div.class("report-title line").children(
-              Icon(h, stageIcon(e.stage), 14),
-              h.strong(label(s?.worker ?? "Agent")),
-              h.span.class("tag").children(s?.label ?? ""),
-              e.agent?.effort &&
-                h.span
-                  .class("tag")
-                  .attr("title", e.agent.model || "Provider default")
-                  .children(effortLabel(e.agent.effort) + " reasoning"),
-              h.time(clock(e.time)),
-              e.kind === "result" &&
-                messageActions(h, m, e.text, scope, activity.query),
-              e.kind === "result" &&
-                !r.cloud &&
-                (!r.remote || r.remote.interactive) &&
-                r.provider !== "example" &&
-                Button(h, {
-                  label:
-                    m.selection?.index === i ? "Cite selection" : "Cite reply",
-                  variant: "icon",
-                  icon: "Quote",
-                  className: "cite-reply",
-                  onClick: Msg.Cite({ index: i }),
-                }),
-              e.kind === "result" &&
-                canAsk(r) &&
-                m.selection?.index === i &&
-                Button(h, {
-                  label: "Ask in side chat",
-                  variant: "plain",
-                  icon: "MessageSquare",
-                  className: "cite-reply",
-                  disabled: m.busy || !m.online,
-                  onClick: Msg.NewSide({ quote: m.selection.text }),
-                }),
-              e.kind === "result" &&
-                canBranch(r) &&
-                Button(h, {
-                  label: "Fork",
-                  accessibleLabel: "Fork from reply " + reply,
-                  variant: "icon",
-                  icon: "GitBranch",
-                  className: "cite-reply",
-                  disabled: m.busy || !m.online,
-                  onClick: Msg.Branch({ id: r.id, reply: i }),
-                }),
-            ),
+            !direct && meta,
             e.kind === "running"
               ? h.p
                   .class("line")
                   .children(
                     Icon(h, "LoaderCircle"),
-                    activity.thinking ? "Thinking…" : "Working…",
+                    activity.thinking
+                      ? "Thinking…"
+                      : description && r.factory.path
+                        ? label(description) + "…"
+                        : "Working…",
                   )
               : h.div.attr("data-reply", String(i)).children(
                   rendered(
@@ -341,12 +510,23 @@ export function Transcript(
                     h.details
                       .class("activity-group")
                       .children(
-                        h.summary(Icon(h, "Terminal", 14), "Test output"),
+                        h.summary(
+                          Icon(h, localRunner ? "Folder" : "Terminal", 14),
+                          localRunner ? "Factory output" : "Test output",
+                        ),
                         h.pre
                           .class("report-text scroll")
-                          .children(e.text.slice(logStart + 2)),
+                          .children(
+                            e.text.slice(
+                              logStart +
+                                (localRunner
+                                  ? "\n\nFactory output: ".length
+                                  : 2),
+                            ),
+                          ),
                       ),
                 ),
+            direct && meta,
             e.handoff && handoffReceipt(h, e.handoff),
             e.session && sessionReceipt(h, e.session),
             i === r.origin?.reply &&
@@ -356,6 +536,28 @@ export function Transcript(
             i === lastResult && files.length > 0 && changedFiles(h, files),
           ),
         );
+
+      if (!compact || e.kind !== "result" || !s || s.id === "ship")
+        return report;
+      const note = e.text.split(" · ").slice(1).join(" · ");
+
+      return h.details
+        .key("station-" + i)
+        .class("station-receipt")
+        .children(
+          h.summary(
+            stageArt(h, s.id),
+            h.strong(s.label),
+            author !== s.label && h.span.class("truncate").children(author),
+            h.small.class("truncate").children(note),
+            Icon(h, "CircleCheck", 14),
+            Icon(h, "ChevronRight", 13),
+          ),
+          receipts
+            .get(i)
+            ?.map((line) => h.p.class("station-hooks").children(line)),
+          report,
+        );
     }
 
     const offer = e.watchOffer && e.pull;
@@ -364,43 +566,50 @@ export function Transcript(
       .key(String(i))
       .class("event", e.kind === "error" && "error")
       .children(
-        Icon(h, eventIcons[e.kind], 14),
+        Icon(h, e.factoryQuestions ? "MessageSquare" : eventIcons[e.kind], 14),
         h.span(e.text),
         e.offer &&
           !r.archived &&
           (!r.remote || r.paired?.workspace) &&
           Button(
             h,
-            WorkspaceOffer.guards.Group(e.offer)
+            WorkspaceOffer.guards.Project(e.offer)
               ? {
-                  label: "Join " + e.offer.name,
-                  onClick: send(
-                    Action.cases.Sidebar.make({
-                      targets: [target(r)],
-                      change: SidebarChange.cases.Move.make({
-                        name: e.offer.name,
-                      }),
-                    }),
-                  ),
-                  disabled:
-                    !m.online ||
-                    m.busy ||
-                    r.organization?.group === e.offer.name,
+                  label: "Review project",
+                  icon: "FolderPlus",
+                  onClick: Msg.ReviewProject({ intent: e.offer.intent }),
+                  disabled: m.busy || !m.online,
                 }
-              : {
-                  label: "Approve isolated task",
-                  disabled: m.busy || !m.online || r.folder || !canAsk(r),
-                  onClick: send(
-                    Action.cases.Delegate.make({
-                      id: r.id,
-                      expected: branchPoint(r, null),
-                      provider: r.provider,
-                      model: r.model,
-                      prompt: e.offer.task,
-                      isolated: true,
-                    }),
-                  ),
-                },
+              : WorkspaceOffer.guards.Group(e.offer)
+                ? {
+                    label: "Join " + e.offer.name,
+                    onClick: send(
+                      Action.cases.Sidebar.make({
+                        targets: [target(r)],
+                        change: SidebarChange.cases.Move.make({
+                          name: e.offer.name,
+                        }),
+                      }),
+                    ),
+                    disabled:
+                      !m.online ||
+                      m.busy ||
+                      r.organization?.group === e.offer.name,
+                  }
+                : {
+                    label: "Approve isolated task",
+                    disabled: m.busy || !m.online || r.folder || !canAsk(r),
+                    onClick: send(
+                      Action.cases.Delegate.make({
+                        id: r.id,
+                        expected: branchPoint(r, null),
+                        provider: r.provider,
+                        model: r.model,
+                        prompt: e.offer.task,
+                        isolated: true,
+                      }),
+                    ),
+                  },
           ),
         e.pull && pullLink(h, m, e.pull),
         offer &&
@@ -499,11 +708,19 @@ export function Transcript(
           h.div
             .class("endline line")
             .children(Icon(h, "CircleCheck", 15), "Run completed"),
+        retryPanel(h, m, r),
         r.status === "waiting" &&
+          !factoryQuestion(r) &&
           Approval(h, {
             key: r.id + ":" + r.updated,
             props: {
               question: r.entries[lastGate]?.text ?? "Continue?",
+              transition:
+                currentStage && r.factory.path
+                  ? currentStage.label +
+                    " → " +
+                    nextStep(r.factory, currentStage)
+                  : "",
               description:
                 r.provider === "example"
                   ? "Run the three local tests in this worktree."

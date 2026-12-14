@@ -1,8 +1,10 @@
+import { validModelId } from "../../../shared/models.ts";
+import { modelTarget, pickerProviders } from "../models/catalog.ts";
 import { initialContext } from "../context/state.ts";
 import { Workspace } from "../../app/definition.ts";
 import { projectOf, environmentOf, modeFor } from "../../app/model.ts";
 import {
-  localFactoryReady,
+  hasProjectFactory,
   projectFactory,
 } from "../../../shared/contracts.ts";
 
@@ -17,7 +19,7 @@ export const environmentUpdates = {
 
     const factory =
       id === "local"
-        ? localFactoryReady(p)
+        ? hasProjectFactory(p)
         : !!projectFactory(p) && (caps?.factoryReady ?? true);
 
     return {
@@ -57,13 +59,27 @@ export const environmentUpdates = {
       error: "",
     });
   }),
-  Provider: Workspace.update("Provider", ($, { provider }) =>
-    $.evolve({
+  Provider: Workspace.update("Provider", ($, { provider, model = "" }) => {
+    if (
+      $.model.busy ||
+      !pickerProviders($.model).includes(provider) ||
+      (provider !== "factory" &&
+        !modelTarget($.model).providers.includes(provider)) ||
+      (model && (!validModelId(model) || provider === "factory"))
+    )
+      return $.model;
+
+    return $.evolve({
       context: initialContext,
       provider,
-      model: "",
+      model,
       effort: "",
+      speed: "",
       comparisons: [],
-    }),
-  ),
+      query: "",
+      modal: "",
+      error: "",
+      effortTarget: "",
+    });
+  }),
 };

@@ -1,3 +1,8 @@
+import {
+  FolderQuery,
+  type FolderListing,
+} from "../../../shared/projectPicker.ts";
+import { browseFolders } from "../projects/browse.ts";
 import { browserPolicy } from "../../../shared/daily.ts";
 import { tunnels } from "./tunnels.ts";
 import { relay } from "./relay.ts";
@@ -124,6 +129,7 @@ export function listener(
       | readonly ListeningServer[]
       | AccountView
       | typeof Report.Type
+      | FolderListing
       | ProjectReply,
     status = 200,
   ) => {
@@ -255,6 +261,7 @@ export function listener(
             "/api/outbox",
             "/api/cancel-transfer",
             "/api/model-catalog",
+            "/api/project-folders",
             "/api/project-actions",
             "/api/document",
             "/api/pulls",
@@ -331,6 +338,15 @@ export function listener(
             await engine.handle(action, (id) => shells.hasShell(id, true));
 
             return send(res, "OK");
+          }
+
+          if (url === "/api/project-folders") {
+            const query = Schema.decodeUnknownSync(FolderQuery)(data);
+
+            return send(
+              res,
+              await browseFolders(query, store.state().projects),
+            );
           }
 
           if (url === "/api/project-actions") {

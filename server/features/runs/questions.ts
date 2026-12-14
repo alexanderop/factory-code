@@ -1,16 +1,62 @@
-import { Action, SteeringInput, type Run } from "../../../shared/contracts.ts";
+import {
+  Action,
+  SteeringInput,
+  localFactoryReady,
+  runnerTrusted,
+  type Run,
+} from "../../../shared/contracts.ts";
 import {
   currentQuestion,
+  factoryQuestion,
   formatAnswers,
   validQuestions,
+  type QuestionItem,
 } from "../../../shared/questions.ts";
-import { effortFields } from "../../../shared/models.ts";
+import { modelOptions } from "../../../shared/models.ts";
 import type { Ask, ProjectFiles, Store } from "../../ports.ts";
 import { append, entry } from "./events.ts";
-import { followUp, requestText } from "./queue.ts";
+import { followUp, pauseQueue, requestText } from "./queue.ts";
 import type { steeringService } from "./steering.ts";
 
 type Reply = NonNullable<Parameters<Ask>[1]>;
+
+export function waitForAnswers(
+  run: Run,
+  pending: { stage: string; questions: readonly QuestionItem[] },
+) {
+  const { stage, questions: items } = pending;
+  const index = run.entries.findLastIndex((e) => e.kind === "request");
+
+  if (index < 0 || !validQuestions(items))
+    throw Error("Invalid stage questions.");
+
+  const set = {
+    key: crypto.randomUUID(),
+    index,
+    position: run.entries.length,
+    factoryStage: stage,
+    blocking: true,
+    items,
+  };
+
+  const name = run.factory.steps.find((s) => s.id === stage)?.label ?? stage;
+
+  const text =
+    name +
+    " asked " +
+    items.length +
+    (items.length === 1 ? " question" : " questions");
+
+  return append(
+    run,
+    { ...entry(stage, "log", text), factoryQuestions: items.length },
+    {
+      status: "waiting",
+      stage,
+      questions: [set],
+    },
+  );
+}
 
 function without(run: Run, key: string) {
   return {
@@ -118,6 +164,75 @@ export function questionService(
       const dismissal = mode === "dismiss";
       const reply = handlers.get(key);
 
+      if (set.factoryStage) {
+        if (
+          factoryQuestion(run)?.key !== key ||
+          run.updated !== action.version ||
+          run.stage !== set.factoryStage ||
+          !run.factory.sketchcastRunner ||
+          run.entries.findLastIndex((e) => e.kind === "request") !== set.index
+        )
+          throw Error("Review the latest factory questions before answering.");
+
+        if (dismissal) {
+          store.save(
+            append(
+              pauseQueue(without(run, key)),
+              entry(run.stage, "log", "Stopped by you."),
+              { status: "cancelled" },
+            ),
+          );
+
+          return { id };
+        }
+
+        if (mode !== "reply" || answers.some((a) => a.attachments.length))
+          throw Error("Send text answers to this factory stage.");
+
+        const state = store.state();
+        const project = state.projects.find((p) => p.id === run.project);
+
+        // An updated runner needs both project trust and a reply for that exact revision.
+        const revision = action.runnerRevision ?? run.factory.sketchcastRunner;
+
+        if (
+          !project?.factory?.sketchcastRunner ||
+          !localFactoryReady(project) ||
+          !runnerTrusted(project)
+        )
+          throw Error("Review and enable the project runner before answering.");
+
+        if (project.factory.sketchcastRunner !== revision)
+          throw Error(
+            "The blueprint changed. Review the current questions before sending.",
+          );
+
+        const { values } = formatAnswers(set, answers);
+
+        const answered = set.items
+          .map((item, i) => item.question + "\n" + values[i].join("\n"))
+          .join("\n\n");
+
+        const prompt =
+          run.entries[set.index].text.trimEnd() +
+          "\n\n## Answers from the owner\n\n" +
+          answered;
+
+        return {
+          id: launch(
+            followUp(
+              { ...without(run, key), factory: project.factory },
+              {
+                prompt,
+                provider: "factory",
+                model: "",
+              },
+              state.providers,
+            ),
+          ),
+        };
+      }
+
       if (set.blocking) {
         if (
           !reply ||
@@ -178,7 +293,7 @@ export function questionService(
         attachments: result.attachments,
         provider: run.provider,
         model: run.model,
-        ...effortFields(run.effort),
+        ...modelOptions(run.effort, run.speed),
       };
 
       if (mode === "steer" && currentQuestion(run, set))

@@ -9,7 +9,7 @@ import { unused } from "../../../shared/sideChats.ts";
 import { resumeThread } from "../../domain/triage.ts";
 import {
   checkChoice,
-  effortFields,
+  modelOptions,
   effortLabel,
 } from "../../../shared/models.ts";
 import {
@@ -29,6 +29,7 @@ type Turn = Pick<
   | "provider"
   | "model"
   | "effort"
+  | "speed"
   | "prompt"
   | "attachments"
   | "threadAccess"
@@ -95,6 +96,7 @@ export function followUp(
   const changed =
     prev.provider !== turn.provider ||
     prev.model !== turn.model ||
+    (prev.speed ?? "") !== (turn.speed ?? "") ||
     (prev.effort ?? "") !== (turn.effort ?? "");
 
   const previous = changed
@@ -106,6 +108,7 @@ export function followUp(
           "Switched to " +
             turn.provider +
             (turn.model ? " · " + turn.model : "") +
+            (turn.speed === "priority" ? " · Fast" : "") +
             (turn.effort ? " · " + effortLabel(turn.effort) : ""),
         ),
       )
@@ -146,6 +149,7 @@ export function followUp(
       provider: turn.provider,
       model: turn.model,
       effort: turn.effort ?? "",
+      speed: turn.speed ?? "",
       status: "running",
       archived: false,
       stage: "",
@@ -255,6 +259,7 @@ export function changeQueue(
       provider,
       model,
       effort,
+      speed,
       attachments = [],
       threadAccess = [],
       resumeToken,
@@ -275,7 +280,7 @@ export function changeQueue(
         )
           throw Error("Choose a paused Codex goal that is not already queued.");
       } else checkObjective(prompt, provider);
-      checkChoice({ provider, model, ...effortFields(effort) });
+      checkChoice({ provider, model, ...modelOptions(effort, speed) });
 
       const item = {
         id: crypto.randomUUID(),
@@ -284,7 +289,7 @@ export function changeQueue(
         threadAccess,
         provider,
         model,
-        ...effortFields(effort),
+        ...modelOptions(effort, speed),
       };
 
       items.push(resumeToken ? { ...item, resumeToken } : item);

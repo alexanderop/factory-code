@@ -1,0 +1,108 @@
+.settings-main .property-row {
+  font-size: 13px;
+  align-items: center;
+}
+.settings-main .property-row small {
+  font-size: 13px;
+  color: var(--subtle);
+}
+.settings-main .nav-item {
+  padding: 14px 6px;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.settings-main .nav-item .ic {
+  color: var(--dim);
+}
+.settings-main .nav-item strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.settings-main .nav-item small {
+  margin-top: 2px;
+  font-size: 13px;
+}
+.settings-main .dialog-body :is(.input, select) {
+  max-width: 100%;
+  min-width: 0;
+}
+.settings-main .dialog-body .input {
+  padding-block: 7px;
+}
+.settings-main .model-settings > .apart {
+  gap: 16px;
+  margin: 16px 0 4px;
+}
+.settings-main .model-settings > .apart strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.settings-main .model-settings > .apart + p {
+  margin: 0;
+  color: var(--dim);
+  padding: 0 44px 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-main .model-settings .model-row {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 8px 0;
+}
+.provider-accounts > .side-card {
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  margin-top: 18px;
+}
+.provider-accounts > .side-card h4 {
+  margin-top: 18px;
+}
+.provider-accounts .side-card .side-card {
+  padding: 16px;
+  margin-block: 14px;
+  border-radius: 10px;
+}
+.provider-accounts .actions {
+  margin-top: 6px;
+}
+.provider-accounts details {
+  margin-top: 12px;
+}
+.provider-accounts summary {
+  cursor: pointer;
+  color: var(--subtle);
+}
+.provider-accounts .side-card .plain {
+  background: var(--line);
+  color: var(--text);
+  padding: 6px 10px;
+}
+.provider-accounts .side-card .plain:hover {
+  background: var(--hover);
+}
+
+.connected-settings .segments {
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.connected-settings .line {
+  flex-wrap: wrap;
+  margin-block: 8px;
+}
+.connected-settings .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 374px) {
+  .connected-settings .segments {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+}

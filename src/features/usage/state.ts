@@ -1,4 +1,5 @@
 import { Schema as S } from "effect";
+import { AcpProvider, LocalProvider } from "../../../shared/models.ts";
 import { amount, type Tokens, type Reading } from "../../../shared/usage.ts";
 import { providerName, type Run } from "../../../shared/contracts.ts";
 
@@ -33,7 +34,7 @@ export type Prices = typeof Prices.Type;
 
 const CatalogRows = S.Array(
   S.Struct({
-    provider: S.Literals(["codex", "claude-code", "opencode", "gemini", "acp"]),
+    provider: S.Literals([...LocalProvider.literals, ...AcpProvider.literals]),
     model: S.String.check(S.isMaxLength(200)),
     premium: S.optionalKey(premium),
     ...rates.fields,
@@ -61,6 +62,8 @@ export const Usage = S.Struct({
   tab: S.Literals(tabs),
   days: S.Literals(periods),
   environment: S.String,
+  provider: S.String,
+  breakdown: S.Literals(["Model", "Time"]),
   model: S.String,
   project: S.String,
   thread: S.String,
@@ -81,6 +84,8 @@ export const initialUsage: Usage = {
   tab: "Tokens",
   days: 7,
   environment: "",
+  provider: "",
+  breakdown: "Model",
   model: "",
   project: "",
   thread: "",
@@ -155,6 +160,7 @@ type Source = Pick<Run, "id" | "title" | "remote" | "usage">;
 
 export function catalog(runs: readonly Source[]) {
   const models = new Map<string, string>();
+  const providers = new Map<string, string>();
   const environments = new Map([["local", "Local"]]);
   const entries = [];
 
@@ -162,6 +168,7 @@ export function catalog(runs: readonly Source[]) {
     const env = run.remote?.environment ?? "local";
 
     for (const reading of run.usage ?? []) {
+      providers.set(reading.provider, providerName(reading.provider));
       environments.set(env, run.remote?.name ?? "Local");
       const source = { reading, env, thread: run.id, title: run.title };
       entries.push(source);
@@ -175,7 +182,7 @@ export function catalog(runs: readonly Source[]) {
     }
   }
 
-  return { models, environments, entries };
+  return { models, providers, environments, entries };
 }
 
 type Catalog = ReturnType<typeof catalog>;
@@ -226,6 +233,7 @@ function priced(
   return {
     key,
     original,
+    provider: reading.provider,
     cost,
     tokens,
     time: reading.time,
@@ -298,6 +306,8 @@ export function report(data: Catalog, prices: Prices, u: Usage, now: number) {
     if (u.environment && env !== u.environment) continue;
     const { time, provider, project, request } = reading;
 
+    if (u.provider && u.provider !== provider) continue;
+
     for (const limit of reading.limits) {
       const key = JSON.stringify([provider, env, limit.window]);
 
@@ -333,13 +343,16 @@ export function report(data: Catalog, prices: Prices, u: Usage, now: number) {
     buckets: buckets.map((bucket, i) => ({
       time: start + (i * span) / size,
       totals: summary(bucket),
+      providers: new Map(
+        byGroup(bucket, "provider").map((row) => [row.key, row]),
+      ),
     })),
   };
 }
 
-export function byGroup(
-  rows: ReturnType<typeof report>["rows"],
-  column: "key" | "thread" | "project",
+export function byGroup<K extends "key" | "thread" | "project" | "provider">(
+  rows: readonly (Sample & Record<K, string>)[],
+  column: K,
 ) {
   const groups = new Map<string, Sample[]>();
 

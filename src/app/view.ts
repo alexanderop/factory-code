@@ -1,3 +1,5 @@
+import { factoryLink } from "../features/studio/runView.ts";
+import { directFactoryNotice } from "../features/threads/factoryDraft.ts";
 import { workspaceTools } from "./workspaceTools.ts";
 import { transferPanel } from "../features/environments/view.ts";
 import { canAsk, children } from "../../shared/sideChats.ts";
@@ -19,7 +21,7 @@ import { sidebarWidth, resizeHandle } from "../features/threads/width.ts";
 import { Sidebar } from "../features/threads/Sidebar.ts";
 import { Changes } from "../features/git/view.ts";
 import { Transcript } from "../features/threads/Transcript.ts";
-import { NewThread } from "../features/threads/NewThread.ts";
+import { NewThread, DraftActions } from "../features/threads/NewThread.ts";
 import { Composer } from "../features/threads/Composer.ts";
 import {
   Msg,
@@ -28,6 +30,7 @@ import {
   projectOf,
   studioTarget,
   usesDirect,
+  workspacePanelOpen,
   type Model,
 } from "./model.ts";
 import { studio } from "../features/studio/view.ts";
@@ -78,7 +81,7 @@ export function view(h: H, m: Model) {
     m.section !== "Pull requests" &&
     m.section !== "Files";
 
-  const show = panelAvailable && !browser && m.panel;
+  const show = panelAvailable && !browser && workspacePanelOpen(m);
 
   const files = r ? diffFiles(r) : [];
 
@@ -132,21 +135,37 @@ export function view(h: H, m: Model) {
                 h.span.class("truncate").children(p.name),
               ),
             h.span.class("slash").children("/"),
-            h.strong
-              .class("truncate")
-              .children(
-                editing
-                  ? target.id === "global"
-                    ? "Global Factory Studio"
-                    : "Factory Studio"
-                  : full
-                    ? "Blueprint"
-                    : m.section === "Changes" ||
-                        m.section === "Files" ||
-                        m.section === "Pull requests"
-                      ? m.section
-                      : (r?.title ?? "New thread"),
-              ),
+            r && m.section === "Activity"
+              ? h.button
+                  .class("thread-actions-trigger")
+                  .attrs({
+                    type: "button",
+                    "aria-label": "Thread actions",
+                    "aria-description": r.title,
+                    "aria-haspopup": "dialog",
+                    "aria-expanded": String(m.modal === "Thread actions"),
+                    title: r.title,
+                  })
+                  .on("click", set("modal", "Thread actions"))
+                  .children(
+                    h.strong.class("truncate").children(r.title),
+                    Icon(h, "ChevronDown", 14),
+                  )
+              : h.strong
+                  .class("truncate")
+                  .children(
+                    editing
+                      ? target.id === "global"
+                        ? "Global Factory Studio"
+                        : "Factory Studio"
+                      : full
+                        ? "Blueprint"
+                        : m.section === "Changes" ||
+                            m.section === "Files" ||
+                            m.section === "Pull requests"
+                          ? m.section
+                          : (r?.title ?? "New thread"),
+                  ),
             h.div
               .key(p.id + "/" + m.thread)
               .class("right")
@@ -234,58 +253,73 @@ export function view(h: H, m: Model) {
               ),
           ),
           h.div.class("body").children(
-            h.section.class("center").children(
-              !m.modal && transferPanel(h, m),
-              !m.online &&
-                h.div
-                  .class("error")
-                  .children("Server disconnected. Reconnecting…"),
-              m.error &&
-                !m.modal &&
-                h.div.class("error apart").children(
-                  m.error,
-                  Button(h, {
-                    label: "Dismiss error",
-                    onClick: set("error", ""),
-                    icon: "X",
-                    variant: "icon",
-                  }),
-                ),
-              editing
-                ? studio(h, m, target)
-                : m.section === "Pull requests"
-                  ? pullPanel(h, m)
-                  : full
-                    ? pipeline(h, m, f, r, true)
-                    : m.section === "Files" &&
-                        r &&
-                        (!r.remote || r.paired?.workspace) &&
-                        !r.cloud
-                      ? h.div
-                          .key("files-" + r.id)
-                          .class("file-space", splitFiles && "split-files")
-                          .children(
-                            fileBrowser(h, m, r),
-                            splitFiles &&
-                              h.section
-                                .class("file-chat")
-                                .attr("aria-label", "Conversation beside files")
-                                .children(
-                                  Transcript(h, m, r, files),
-                                  Composer(h, m, r),
-                                ),
-                          )
-                      : m.section === "Changes" && r
-                        ? Changes(h, m, r, files)
-                        : r
-                          ? Transcript(h, m, r, files)
-                          : NewThread(h, m),
-              m.section === "Activity" && Composer(h, m, r),
-              r &&
-                shell &&
-                !dock &&
-                terminalPanel(h, m, r.remote?.name || r.branch || p.name),
-            ),
+            h.section
+              .class(
+                "center",
+                !r && m.section === "Activity" && "draft-stage scroll",
+              )
+              .children(
+                !m.modal && transferPanel(h, m),
+                !m.online &&
+                  h.div
+                    .class("error")
+                    .children("Server disconnected. Reconnecting…"),
+                m.error &&
+                  !m.modal &&
+                  h.div.class("error apart").children(
+                    m.error,
+                    Button(h, {
+                      label: "Dismiss error",
+                      onClick: set("error", ""),
+                      icon: "X",
+                      variant: "icon",
+                    }),
+                  ),
+                r &&
+                  !r.cloud &&
+                  m.section === "Activity" &&
+                  (r.factory.path
+                    ? !show && factoryLink(h, r.factory, r)
+                    : directFactoryNotice(h, m, r, p)),
+                editing
+                  ? studio(h, m, target)
+                  : m.section === "Pull requests"
+                    ? pullPanel(h, m)
+                    : full
+                      ? pipeline(h, m, f, r, true)
+                      : m.section === "Files" &&
+                          r &&
+                          (!r.remote || r.paired?.workspace) &&
+                          !r.cloud
+                        ? h.div
+                            .key("files-" + r.id)
+                            .class("file-space", splitFiles && "split-files")
+                            .children(
+                              fileBrowser(h, m, r),
+                              splitFiles &&
+                                h.section
+                                  .class("file-chat")
+                                  .attr(
+                                    "aria-label",
+                                    "Conversation beside files",
+                                  )
+                                  .children(
+                                    Transcript(h, m, r, files),
+                                    Composer(h, m, r),
+                                  ),
+                            )
+                        : m.section === "Changes" && r
+                          ? Changes(h, m, r, files)
+                          : r
+                            ? Transcript(h, m, r, files)
+                            : NewThread(h, m),
+                m.section === "Activity" && Composer(h, m, r),
+                !r && m.section === "Activity" && DraftActions(h, m),
+                r &&
+                  shell &&
+                  !dock &&
+                  terminalPanel(h, m, r.remote?.name || r.branch || p.name),
+              ),
             dock &&
               r &&
               h.aside

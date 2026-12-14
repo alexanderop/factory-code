@@ -1,4 +1,4 @@
-import { effortFields } from "../../../shared/models.ts";
+import { modelOptions } from "../../../shared/models.ts";
 import { Action, type Run } from "../../../shared/contracts.ts";
 import { canAsk, sideCommand } from "../../../shared/sideChats.ts";
 import { branchPoint } from "../../../shared/forks.ts";
@@ -91,7 +91,7 @@ export function sideRequest(m: Model, run: Run, prompt = "") {
     prompt,
     provider: m.provider,
     model: m.model.trim(),
-    ...effortFields(m.effort),
+    ...modelOptions(m.effort, m.speed),
   });
 }
 

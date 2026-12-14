@@ -100,6 +100,7 @@ export function blankDraft(m: Model, project: string, group = ""): Model {
     provider: m.provider,
     model: m.model,
     effort: m.effort,
+    speed: m.speed,
     workflow: m.workflow,
     comparisons: m.comparisons,
   };

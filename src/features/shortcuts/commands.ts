@@ -1,3 +1,4 @@
+import { emptyPicker, enterPicker } from "../projects/state.ts";
 import { savedLayout } from "../terminal/update.ts";
 import { targets, optionsFor, setEffort, metadata } from "../models/catalog.ts";
 import { initialUsage } from "../usage/state.ts";
@@ -12,6 +13,7 @@ import {
   choose,
   fresh,
   projectOf,
+  workspacePanelOpen,
   selected,
   defaultsForm,
   type Model,
@@ -54,12 +56,19 @@ export function execute(m: Model, command: string): Model {
     case "palette":
       return {
         ...base,
+        ...emptyPicker,
+        path: "",
         modal: m.modal === "Command palette" ? "" : "Command palette",
       };
     case "permissions":
       return { ...base, modal: "Permissions" };
     case "models":
-      return { ...base, modelFilter: "", modal: "Choose models" };
+      return {
+        ...base,
+        modelFilter: "",
+        effortTarget: "",
+        modal: "Choose models",
+      };
     case "effortUp":
     case "effortDown": {
       const [choice] = targets(base);
@@ -90,6 +99,13 @@ export function execute(m: Model, command: string): Model {
     case "scratch":
       return fresh(base, scratchId);
     case "new":
+      return {
+        ...base,
+        modal: "New thread in",
+        path: "",
+        ...emptyPicker,
+      };
+    case "newHere":
       return newThread(base, m.projectFilter || projectOf(m).id);
     case "nextUnread": {
       const unread = groups({ ...m, filter: "Unread" }).flatMap((g) => g.rows);
@@ -136,7 +152,10 @@ export function execute(m: Model, command: string): Model {
         ...base,
         section: "Activity",
         preview: { ...m.preview, open: false, recording: false },
-        panel: !m.preview.open && m.section === "Activity" ? !m.panel : true,
+        panel:
+          !m.preview.open && m.section === "Activity"
+            ? !workspacePanelOpen(m)
+            : true,
       };
     case "files":
       return {
@@ -202,7 +221,12 @@ export function execute(m: Model, command: string): Model {
     case "search":
       return { ...base, modal: "Search" };
     case "add":
-      return { ...base, modal: "Add project", path: "" };
+      return {
+        ...base,
+        modal: "Add project",
+        path: "",
+        ...enterPicker(m),
+      };
     default:
       return { ...base, modal: spec[1] };
   }

@@ -256,7 +256,6 @@ try {
   assert(!existsSync(input));
   await field("Message").fill("Implement the requested fix");
   await click("Send request");
-  await click("Start run");
   await see("Updated PR worktree");
   assert.equal(readFileSync(join(home, "agent-cwd"), "utf8").trim(), cwd);
   assert.match(readFileSync(input, "utf8"), /github.com\/acme\/demo\/pull\/7/);
@@ -396,7 +395,7 @@ try {
   );
   await page.keyboard.press("Escape");
   await field("Message").fill("Existing notes");
-  await press("Control+n");
+  await press("Control+Shift+n");
   assert.equal(await field("Message").innerText(), "Original draft");
   const branch = git(cwd, "branch", "--show-current").trim();
   await page.goto(link);

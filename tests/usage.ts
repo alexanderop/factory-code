@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -36,6 +37,7 @@ git(
 writeFileSync(
   join(home, "codex"),
   `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 set -eu
 cat >> "$FACTORY_CODE_HOME/requests"
 i=0
@@ -54,6 +56,7 @@ done
 writeFileSync(
   join(home, "claude"),
   `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 cat >> "$FACTORY_CODE_HOME/requests"
 echo '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","utilization":0.83,"rateLimitType":"five_hour"}}'
 echo '{"type":"result","result":"Second reply.","usage":{"input_tokens":500,"output_tokens":200},"modelUsage":{"vision":{"inputTokens":500,"outputTokens":200,"cacheReadInputTokens":300,"costUSD":0.2}}}'
@@ -114,7 +117,6 @@ try {
 
   async function send() {
     await click("Send request");
-    await click("Start run");
   }
 
   const dialog = page.getByRole("dialog", { name: "Usage" });
@@ -139,7 +141,13 @@ try {
   await page.keyboard.press("Escape");
   writeFileSync(join(home, "go"), "");
   await see("First reply.");
-  await click("Usage for turn 1");
+  const replies = page.getByRole("main").getByRole("article");
+  await replies
+    .filter({ hasText: "First reply." })
+    .getByText("Codex", { exact: true })
+    .waitFor();
+  await button("Usage for turn 1").focus();
+  await page.keyboard.press("Enter");
   await read("120,000");
   await read("70.0%");
   await read("25,000");
@@ -161,12 +169,14 @@ try {
   await click("Cost");
   await read("$0.30");
   await page.keyboard.press("Escape");
-  await page
-    .getByRole("combobox", { name: "Provider" })
-    .selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await message.fill("Review the estimate");
   await send();
   await see("Second reply.");
+  await replies
+    .filter({ hasText: "Second reply." })
+    .getByText("Claude Code", { exact: true })
+    .waitFor();
   await slash();
   await read("83.0% used");
   await read("Near limit");
@@ -188,6 +198,19 @@ try {
 
   if (process.env.USAGE_SCREENSHOT)
     await page.screenshot({ path: process.env.USAGE_SCREENSHOT });
+  const provider = dialog.getByRole("combobox", { name: "Usage provider" });
+  await provider.selectOption({ label: "Codex" });
+  await read("120,000");
+  await read("$0.30");
+  const breakdown = dialog.getByRole("table", { name: "Breakdown" });
+  assert.equal(await breakdown.getByText("Claude Code · vision").count(), 0);
+  await click("Hour");
+  await breakdown.getByRole("columnheader", { name: "Hour" }).waitFor();
+  await click("7d");
+  await breakdown.getByRole("columnheader", { name: "Day" }).waitFor();
+  await click("Model");
+  await provider.selectOption({ label: "All providers" });
+  await read("121,000");
   const model = page.getByRole("combobox", { name: "Usage model" });
   await model.selectOption({ label: "Claude Code · vision" });
   await read("1,000");

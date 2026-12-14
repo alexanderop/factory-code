@@ -1,4 +1,5 @@
 import type { Model } from "../../app/model.ts";
+import { isAcpProvider } from "../../../shared/models.ts";
 import {
   defaultPermission,
   localPermissions,
@@ -26,7 +27,7 @@ export function runnerModes(m: Model) {
         ]?.permissionModes
       : m.data.managedModes;
 
-  if (["gemini", "opencode", "acp"].includes(m.provider))
+  if (isAcpProvider(m.provider))
     return (modes ?? ["standard", "supervised"]).filter(
       (mode) => mode === "standard" || mode === "supervised",
     );

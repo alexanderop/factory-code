@@ -5,15 +5,13 @@ import {
 } from "../../shared/daily.ts";
 import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join, basename, resolve } from "node:path";
 import { Predicate } from "effect";
 import { explain } from "../domain/errors.ts";
 import { actionsRepo, githubRepo } from "./github.ts";
 import { readFactory, revision } from "./projects/factory.ts";
 import type { Project, Run } from "../../shared/contracts.ts";
-
-const sample = resolve(import.meta.dirname, "../../example");
 
 export function git(cwd: string, ...args: string[]) {
   return gitWith(cwd, {}, ...args);
@@ -44,28 +42,6 @@ export function gitWith(
       maxBuffer: 8_000_000,
     },
   );
-}
-
-export function initExample(home: string) {
-  const folder = join(home, "todo-app");
-
-  if (!existsSync(folder)) {
-    cpSync(sample, folder, { recursive: true });
-    git(folder, "init", "-b", "main");
-    git(folder, "add", ".");
-    git(
-      folder,
-      "-c",
-      "user.name=Factory Code",
-      "-c",
-      "user.email=demo@localhost",
-      "commit",
-      "-m",
-      "Start todo example",
-    );
-  }
-
-  return folder;
 }
 
 export function resolvePath(input: string) {

@@ -1,3 +1,4 @@
+import { runFixture } from "./fixtureWorkspace.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { once } from "node:events";
@@ -7,14 +8,15 @@ import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { openStore } from "../server/adapters/sqlite.ts";
-import { initExample, inspect } from "../server/adapters/workspace.ts";
+import { initExample } from "./example.ts";
+import { inspect } from "../server/adapters/workspace.ts";
 import { chatFactory } from "../server/domain/chatFactory.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-groups-"));
 const db = openStore(home, []);
 const root = initExample(home);
 
-db.put(inspect("example", root, true));
+db.put(inspect("fixture", root, true));
 
 const now = Date.now();
 
@@ -33,7 +35,7 @@ for (const [i, title] of [
     status: "completed",
     archived: false,
     cwd: root,
-    project: "example",
+    project: "fixture",
     branch: "topic-" + i,
     base: "",
     model: "",
@@ -56,7 +58,7 @@ for (let i = 1; i <= 12; i++)
 
 db.close();
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: { ...process.env, FACTORY_CODE_HOME: home, FACTORY_CODE_PORT: "0" },
   stdio: ["ignore", "pipe", "inherit"],
 });
@@ -88,7 +90,61 @@ try {
 
   const heading = (name: RegExp) => page.getByRole("heading", { name });
   const name = page.getByRole("textbox", { name: "Group name" });
+  const rail = page.getByRole("complementary");
+  const settled = button("Settled (12)");
+
+  async function assertSettledAboveFooter() {
+    const bottom = await settled.boundingBox();
+    const footer = await button("Settings").boundingBox();
+    assert.ok(bottom && footer);
+    const gap = footer.y - (bottom.y + bottom.height);
+    assert.ok(
+      gap >= 0 && gap < 12,
+      `Gap between Settled and Settings is ${gap}px`,
+    );
+  }
+
   await page.goto(url);
+  await settled.waitFor();
+  assert.equal(await settled.getAttribute("aria-expanded"), "false");
+  assert.equal(await row("History entry").count(), 0);
+  await assertSettledAboveFooter();
+  const search = rail.getByRole("combobox", { name: "Search threads" });
+  await search.fill("missing-thread-xyz");
+  await rail.getByText("No matching threads").waitFor();
+  await search.press("Escape");
+  await settled.waitFor();
+  assert.equal(await search.inputValue(), "");
+  await search.fill("history");
+  await rail
+    .getByRole("option", { selected: true, name: /History entry 1 / })
+    .waitFor();
+  await search.press("ArrowDown");
+  await rail
+    .getByRole("option", { selected: true, name: /History entry 2 / })
+    .waitFor();
+  await search.press("Enter");
+  await settled.waitFor();
+  assert.equal(await search.inputValue(), "");
+  await settled.click();
+  assert.equal(
+    await row("History entry 2 ").getAttribute("aria-current"),
+    "true",
+  );
+  await row("Alpha").waitFor();
+  const above = await row("Alpha").boundingBox();
+  const expanded = await settled.boundingBox();
+  const below = await row("History entry 1 ").boundingBox();
+  assert.ok(
+    above && expanded && below && above.y < expanded.y && expanded.y < below.y,
+  );
+  await page.reload();
+  await row("History entry 2 ").waitFor();
+  assert.equal(await settled.getAttribute("aria-expanded"), "true");
+  await settled.click();
+  await row("History entry 2 ").waitFor({ state: "hidden" });
+  assert.equal(await row("History entry").count(), 0);
+  await row("Alpha").click();
   await row("Alpha").click({ modifiers: ["ControlOrMeta"] });
   await row("Charlie").click({ modifiers: ["Shift"] });
   await button("Organize selected (3)").waitFor();
@@ -120,15 +176,33 @@ try {
   await click("Snooze group (4)");
   await click("Indefinitely");
   await click("Snoozed (4)");
+  await row("Alpha").waitFor();
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await assertSettledAboveFooter();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await settled.click();
+  await rail
+    .getByRole("button", { name: "Settled (12)", expanded: true })
+    .waitFor();
+  const snoozedRow = rail.getByRole("group", { name: "Alpha", exact: true });
+  const firstSnoozed = await snoozedRow.boundingBox();
+  const lower = await settled.boundingBox();
+  assert.ok(
+    firstSnoozed && lower && firstSnoozed.y + firstSnoozed.height <= lower.y,
+  );
+  await settled.click();
+  await rail
+    .getByRole("button", { name: "Settled (12)", expanded: false })
+    .waitFor();
   await click("Group actions for Snoozed · Review");
   await click("Wake group (4)");
-  await click("Clear filters");
   await click("Group actions for Pinned · Review");
   await click("Unpin group (4)");
   await review.waitFor();
   await page.keyboard.press("Control+z");
   await click("Group actions for Pinned · Review");
   await click("Settle group (4)");
+  await click("Settled (16)");
   await heading(/Settled · Review/).waitFor();
   await click("Undo");
   await click("Group actions for Pinned · Review");
@@ -150,7 +224,7 @@ try {
   await button("Undo").waitFor();
   await button("Undo").waitFor({ state: "hidden", timeout: 7500 });
   await page.keyboard.press("Control+z");
-  await heading(/^Settled\s*1/).waitFor();
+  await button("Settled (13)").waitFor();
   await row("Alpha").click({ modifiers: ["ControlOrMeta"] });
   await row("Bravo").click({ modifiers: ["ControlOrMeta"] });
   await click("Organize selected (2)");
@@ -176,7 +250,11 @@ try {
   await click("Group actions for Pinned · Launch");
   await click("New thread in group · todo-app");
   await field.getByText("Release draft", { exact: true }).waitFor();
-  await page.getByRole("button", { name: /Run the offline example/ }).click();
+  await runFixture(url, "Launch");
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /Fix duplicate todos/ })
+    .click();
   await heading(/Active · Launch/).waitFor();
   await button("Approve & continue").waitFor();
   await click("Group actions for Active · Launch");
@@ -193,7 +271,7 @@ try {
     .first()
     .waitFor();
   const history = heading(/Settled · History/);
-  await history.getByRole("button").click();
+  await history.getByRole("button", { expanded: true }).waitFor();
   await row("History entry 10").waitFor();
   assert.equal(await row("History entry 11").count(), 0);
   await click("Show more in Settled · History");

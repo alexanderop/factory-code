@@ -1,3 +1,4 @@
+import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -36,6 +37,7 @@ git(
 writeFileSync(
   join(home, "codex"),
   `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 set -eu
 cat > "$FACTORY_CODE_HOME/input"
 wait_for() {
@@ -66,6 +68,7 @@ echo '{"type":"turn.completed"}'
 writeFileSync(
   join(home, "claude"),
   `#!/bin/sh
+case "$1" in debug|--help) exit 0;; esac
 cat > "$FACTORY_CODE_HOME/next"
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"node check.mjs"}}]}}'
 echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"Claude checks passed"}]}}'
@@ -128,7 +131,6 @@ try {
 
   async function send() {
     await click("Send request");
-    await click("Start run");
   }
 
   const release = (key: string) => writeFileSync(join(home, key), "");
@@ -242,9 +244,7 @@ try {
   await click("Show entire turn");
   await button("Collapse extra.txt").waitFor();
   await click("Activity");
-  await page
-    .getByRole("combobox", { name: "Provider" })
-    .selectOption("claude-code");
+  await chooseProvider(page, "claude-code");
   await message.fill("Review the build");
   await send();
   await see("Independent review finished.");

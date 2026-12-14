@@ -114,14 +114,15 @@ export function runPicker(h: H, m: Model) {
           props: {
             label: "Workflow",
             value: direct ? "direct" : "factory",
-            disabled: m.busy,
+            disabled: m.busy || (local && !!p.factory?.sketchcastRunner),
             options: [
-              ...(f
+              ...(f || (local && p.factoryProblem)
                 ? [
                     {
                       value: "factory",
                       label:
-                        f.name + (unavailable ? " · unavailable" : " factory"),
+                        (f?.name ?? "Factory") +
+                        (unavailable ? " · unavailable" : " factory"),
                       disabled: unavailable,
                     },
                   ]
@@ -132,11 +133,16 @@ export function runPicker(h: H, m: Model) {
           onEmit: { Changed: ({ value }) => Msg.Workflow({ value }) },
         }),
     h.span.class("tool-spacer"),
-    h.small
-      .class("truncate")
-      .children(
-        local ? "New worktree" : github ? p.actionsRepo : env?.projects[p.id],
-      ),
+    Button(h, {
+      label: github ? (p.actionsRepo ?? p.name) : p.branch,
+      onClick: set("modal", "Workspace"),
+      icon: "GitBranch",
+      variant: "plain",
+    }),
+    !github &&
+      h.small
+        .class("truncate")
+        .children(local ? "New worktree" : env?.projects[p.id]),
   );
 }
 
@@ -189,7 +195,11 @@ export function environments(h: H, m: Model) {
         entry(
           "local",
           "Local",
-          (localFactoryReady(p) ? "Factory or direct agent" : "Direct agent") +
+          (p.factory?.sketchcastRunner
+            ? "Project runner · Claude Code"
+            : localFactoryReady(p)
+              ? "Factory or direct agent"
+              : "Direct agent") +
             " · This computer · Default" +
             recommended("local"),
           "Monitor",
@@ -244,6 +254,7 @@ export function environments(h: H, m: Model) {
         ),
       !configure &&
         p.factory?.warning &&
+        !p.factory.sketchcastRunner &&
         h.details
           .class("target-help")
           .children(

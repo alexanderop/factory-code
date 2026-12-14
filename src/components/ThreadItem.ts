@@ -61,6 +61,11 @@ export const ThreadItem = Html.component({
     marked: Schema.Boolean,
     status: Run.fields.status,
     label: Schema.String,
+    age: Schema.String,
+    pinned: Schema.Boolean,
+    terminal: Schema.Boolean,
+    delegated: Schema.Boolean,
+    environment: Schema.String,
     location: Schema.String,
     locationIcon: Schema.Literals(["Cloud", "Server", "GitBranch", "Folder"]),
     workflow: Schema.String,
@@ -84,6 +89,11 @@ export const ThreadItem = Html.component({
       sidebar,
       status,
       label,
+      age,
+      pinned,
+      terminal,
+      delegated,
+      environment,
       location,
       locationIcon,
       workflow,
@@ -106,7 +116,8 @@ export const ThreadItem = Html.component({
         ),
         "data-thread-id":
           locationIcon === "GitBranch" || locationIcon === "Folder" ? id : "",
-        title: title + " · " + new Date(updated).toLocaleString(),
+        title:
+          title + " · " + location + " · " + new Date(updated).toLocaleString(),
       })
       .attr("data-sidebar-id", sidebar ? id : undefined)
       .attr("data-upload-owner", dropCount >= 0 ? id : undefined)
@@ -124,17 +135,23 @@ export const ThreadItem = Html.component({
         h.span
           .class(meta, "thread-meta")
           .children(
-            ProjectMark(h, project),
-            h.span.class("tw:truncate").children(project),
             h.span
-              .class(
-                "tw:ml-auto tw:flex tw:items-center tw:gap-[4px]",
-                state.color,
-              )
-              .children(Icon(h, state.icon, 13), label),
+              .class("thread-icon tw:flex tw:items-center tw:gap-[5px]")
+              .children(pinned && Icon(h, "Pin", 12), ProjectMark(h, project)),
+            h.span.class("thread-project tw:truncate").children(project),
+            h.span
+              .class("thread-status", !age && state.color)
+              .children(
+                age
+                  ? h.span.class("tw:sr-only").children(label)
+                  : Icon(h, state.icon, 13),
+                age || label,
+              ),
           ),
         h.span
-          .class("tw:truncate tw:text-[14.5px] tw:tracking-[-0.12px]")
+          .class(
+            "thread-title tw:truncate tw:text-[14.5px] tw:tracking-[-0.12px]",
+          )
           .children(
             unread &&
               h.span
@@ -142,14 +159,35 @@ export const ThreadItem = Html.component({
                 .attrs({ role: "img", "aria-label": "Unread" }),
             title,
           ),
-        h.span.class(meta).children(
+        h.span.class(meta, "thread-location").children(
           Icon(h, locationIcon, 13),
-          h.span.class("tw:truncate").children(location),
-          workflow &&
+          h.span
+            .class("tw:truncate")
+            .children(
+              environment || location,
+              environment &&
+                h.span.class("tw:sr-only").children(" " + location),
+            ),
+          (terminal || delegated || workflow) &&
             h.span
-              .class("tw:ml-auto tw:flex")
-              .attr("title", workflow)
-              .children(Icon(h, "Workflow", 14)),
+              .class("tw:ml-auto tw:flex tw:items-center tw:gap-[6px]")
+              .children(
+                terminal &&
+                  h.span
+                    .class("tw:flex")
+                    .attr("title", "Open terminal")
+                    .children(Icon(h, "Terminal", 13)),
+                delegated &&
+                  h.span
+                    .class("tw:flex")
+                    .attr("title", "Subagent")
+                    .children(Icon(h, "Users", 13)),
+                workflow &&
+                  h.span
+                    .class("tw:flex")
+                    .attr("title", workflow)
+                    .children(Icon(h, "Workflow", 14)),
+              ),
         ),
       );
   },

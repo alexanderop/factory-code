@@ -16,7 +16,7 @@ import { inventory } from "./databaseFixture.ts";
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-db-"));
 
-const server = spawn(process.execPath, ["server/main.ts"], {
+const server = spawn(process.execPath, ["tests/fixtureServer.ts"], {
   env: { ...process.env, FACTORY_CODE_HOME: home, FACTORY_CODE_PORT: "0" },
   stdio: ["ignore", "pipe", "inherit"],
 });
@@ -180,7 +180,7 @@ try {
   await cell("Gala apple").first().waitFor();
   await click("Open sales.sqlite3");
   await panel.getByText(/write-ahead log/).waitFor();
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("Control+Shift+n");
   await page.getByLabel("Attach files", { exact: true }).setInputFiles({
     name: "inventory.snapshot",
     mimeType: "application/octet-stream",

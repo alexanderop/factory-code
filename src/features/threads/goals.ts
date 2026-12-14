@@ -1,4 +1,4 @@
-import { effortFields } from "../../../shared/models.ts";
+import { modelOptions } from "../../../shared/models.ts";
 import {
   Action,
   QueueChange,
@@ -231,7 +231,7 @@ export function goalPanel(h: H, m: Model, run: Run | undefined) {
                 resumeToken: goal.token,
                 provider: goal.provider,
                 model: run.model,
-                ...effortFields(run.effort),
+                ...modelOptions(run.effort, run.speed),
               }),
             }),
           ),
@@ -259,6 +259,7 @@ export function changeGoalPanel(h: H, m: Model, run: Run) {
     run.provider === m.provider &&
     run.model === m.model.trim() &&
     (run.effort ?? "") === (m.effort ?? "") &&
+    (run.speed ?? "") === m.speed &&
     !m.attachments.length &&
     !threadIds(m.draft).length;
 

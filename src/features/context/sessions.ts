@@ -6,6 +6,7 @@ import {
 } from "../../../shared/contracts.ts";
 import {
   canRestartSession,
+  canTransferSession,
   canClear,
   compactCommand,
 } from "../../../shared/sessions.ts";
@@ -154,6 +155,58 @@ export function sessionPanel(h: H, m: Model, run: Run) {
         (run.paired ?? m.data.models).nativeSessions
           ? "Reopen compatible provider sessions"
           : "Portable history except Codex goals",
+      ),
+    !review &&
+      canTransferSession(run) &&
+      h.details.children(
+        h.summary("Hand off native session"),
+        h.p(
+          "Copy this provider’s full transcript, including tool data and potentially sensitive content, to a trusted destination. A new thread starts there with Factory default permissions at its project HEAD. Files and credentials stay here.",
+        ),
+        Actions(h).children(
+          run.remote &&
+            Button(h, {
+              label: "Copy session to Local",
+              disabled: busy || !m.data.models.nativeSessions,
+              onClick: send(
+                Action.cases.TransferSession.make({
+                  id: run.id,
+                  version: run.updated,
+                  environment: "local",
+                }),
+              ),
+            }),
+          m.data.environments.map(
+            (env) =>
+              env.id !== run.remote?.environment &&
+              env.projects[run.project] &&
+              Button(h, {
+                label: "Copy session to " + env.name,
+                disabled: busy,
+                onClick: send(
+                  Action.cases.TransferSession.make({
+                    id: run.id,
+                    version: run.updated,
+                    environment: env.id,
+                  }),
+                ),
+              }),
+          ),
+        ),
+        !m.data.environments.length &&
+          h.small("Connect a runner for this project first."),
+      ),
+    run.nativeSession?.forkAt &&
+      h.p(
+        "The next compatible turn will fork the provider session at the retained reply.",
+      ),
+    run.nativeSession?.interrupted &&
+      h.p(
+        "The previous turn was interrupted. Send a follow-up to reopen its compatible session.",
+      ),
+    m.data.daily?.nativeCompact &&
+      h.p(
+        "Compatible saved Codex and Claude sessions compact in the provider. Other sessions use a portable summary. The transcript remains available.",
       ),
     Property(h, "Requests since last summary or reset", String(count)),
     !review &&

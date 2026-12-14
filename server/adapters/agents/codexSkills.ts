@@ -1,3 +1,4 @@
+import { agentEnvironment } from "../accounts.ts";
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { Schema as S } from "effect";
@@ -76,16 +77,27 @@ export function codexCatalog({ data }: typeof response.Type, cwd: string) {
 // Use the installed provider's own enabled list. No thread, model request,
 // workspace tools or prompt text are involved in this connection.
 export function codexSkills(cwd: string) {
-  return new Promise<Skill[]>((resolve, reject) => {
+  return codexRead("skills/list", { cwds: [cwd] }, (result) =>
+    codexCatalog(S.decodeUnknownSync(response)(result), cwd),
+  );
+}
+
+export function codexRead<T>(
+  method: string,
+  params: S.Json,
+  parse: (result: S.Json) => T,
+) {
+  return new Promise<T>((resolve, reject) => {
     const child = spawn("codex", ["app-server"], {
       cwd: homedir(),
+      env: agentEnvironment(),
       stdio: ["pipe", "pipe", "ignore"],
     });
 
     let closed = false;
     const timer = setTimeout(() => finish(), 6000);
 
-    function finish(items?: Skill[]) {
+    function finish(items?: T) {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
@@ -94,7 +106,9 @@ export function codexSkills(cwd: string) {
 
       if (items) resolve(items);
       else
-        reject(Error("Unable to list Codex skills. Check the installed CLI."));
+        reject(
+          Error("Unable to read " + method + " from the installed Codex CLI."),
+        );
     }
 
     function send(data: S.Json) {
@@ -128,11 +142,9 @@ export function codexSkills(cwd: string) {
           if (data.id === 1 && !ready && data.result) {
             ready = true;
             send({ method: "initialized" });
-            send({ id: 2, method: "skills/list", params: { cwds: [cwd] } });
+            send({ id: 2, method, params });
           } else if (data.id === 2 && ready)
-            finish(
-              codexCatalog(S.decodeUnknownSync(response)(data.result), cwd),
-            );
+            finish(parse(S.decodeUnknownSync(S.Json)(data.result)));
           else return finish();
         } catch {
           return finish();
@@ -142,7 +154,12 @@ export function codexSkills(cwd: string) {
     send({
       id: 1,
       method: "initialize",
-      params: { clientInfo: { name: "factory_code", version: "0.1.0" } },
+      params: {
+        clientInfo: { name: "factory_code", version: "0.1.0" },
+        ...(method.startsWith("account/")
+          ? { capabilities: { experimentalApi: true } }
+          : undefined),
+      },
     });
   });
 }

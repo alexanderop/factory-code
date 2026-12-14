@@ -137,3 +137,31 @@
     min-height: 30px;
   }
 }
+
+.inline-suggestion {
+  color: var(--quiet);
+  pointer-events: none;
+  opacity: 0.8;
+}
+.prompt-editor [data-task-marker] {
+  display: inline-block;
+  min-width: 16px;
+  vertical-align: bottom;
+  cursor: pointer;
+}
+.prompt-editor :is(.hljs-keyword, .hljs-tag, .hljs-built_in, .hljs-meta) {
+  color: var(--syntax-keyword);
+}
+.prompt-editor :is(.hljs-string, .hljs-regexp) {
+  color: var(--syntax-string);
+}
+.prompt-editor :is(.hljs-title, .hljs-name, .hljs-attr) {
+  color: var(--syntax-key);
+}
+.prompt-editor :is(.hljs-number, .hljs-type, .hljs-literal) {
+  color: var(--orange);
+}
+.prompt-editor .hljs-comment,
+.context-meter {
+  color: var(--quiet);
+}

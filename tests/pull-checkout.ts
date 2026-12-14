@@ -429,6 +429,13 @@ try {
   assert.notEqual(fork, cwd);
   assert(branches().includes("worktree " + fork));
   assert.equal(git(fork, "rev-parse", "HEAD").trim(), pushed);
+  await button("Update fork branch").waitFor();
+  await click("Pull PR updates");
+  await click("Fast-forward from PR");
+  await page
+    .getByText(/Updated from other\/fork/)
+    .first()
+    .waitFor();
 
   rmSync(join(home, "ci-failed"));
   await palette("Linked items");

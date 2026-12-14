@@ -34,6 +34,7 @@ export interface Store {
   readonly deleteScratch: (id: string) => void;
   readonly currentDefaults: () => Defaults;
   readonly reloadDefaults: (prefs?: Preferences) => void;
+  readonly setDaily: (daily: import("../shared/daily.ts").Daily) => void;
   readonly setThreadSettings: (settings: State["threadSettings"]) => void;
   readonly setScripts: (
     catalog: import("../shared/projectActions.ts").Catalog,
@@ -50,6 +51,13 @@ export type Inspect = (
 ) => Project;
 
 export interface ProjectFiles {
+  readonly cleanWorktree: (run: Run) => void;
+  readonly exportSession: (
+    run: Run,
+  ) => import("../shared/sessionTransfer.ts").SessionArchive;
+  readonly prepareSession: (
+    archive: import("../shared/sessionTransfer.ts").SessionArchive,
+  ) => (run: Run) => Run;
   readonly scratch: (defaults: Defaults) => Project;
   readonly plainProject: (path: string) => Project;
   readonly openFolder: (p: Project, id: string, prompt: string) => string;
@@ -62,16 +70,28 @@ export interface ProjectFiles {
     project: Project;
     base: string;
   };
+  readonly checkoutOriginal: (
+    project: Project,
+    id: string,
+    base: string,
+  ) => Pick<Run, "cwd" | "branch" | "base" | "inPlace">;
   readonly preparePull: (
     cwd: string,
     pull: PullCheckout,
     github: GitHubApi,
+  ) => Promise<string>;
+  readonly syncPull: (
+    cwd: string,
+    pull: PullCheckout,
+    api: GitHubApi,
+    revision: string,
   ) => Promise<string>;
   readonly checkPullPush: (
     cwd: string,
     pull: PullCheckout,
     sha: string,
     github: GitHubApi,
+    fork?: string,
   ) => Promise<void>;
   readonly verifyUploads: (files: Attachments) => readonly string[];
   readonly createProject: (
@@ -83,7 +103,18 @@ export interface ProjectFiles {
     request: FileRequest,
     folder?: boolean,
   ) => FileResult;
-  readonly push: (cwd: string, sha: string, branch: string) => Promise<void>;
+  readonly fastForward: (
+    cwd: string,
+    branch: string,
+    revision: string,
+  ) => Promise<string>;
+  readonly connectOrigin: (cwd: string, destination: string) => void;
+  readonly push: (
+    cwd: string,
+    sha: string,
+    branch: string,
+    fork?: string,
+  ) => Promise<void>;
   readonly review: (run: Run, request: GitRequest) => GitReview;
   readonly inspect: Inspect;
   readonly resolvePath: (input: string) => string;
@@ -92,6 +123,7 @@ export interface ProjectFiles {
     project: Project,
     id: string,
     base?: string,
+    options?: import("../shared/daily.ts").WorkspaceSettings,
   ) => Pick<Run, "cwd" | "branch" | "base">;
   readonly effective: (
     project: Project,
@@ -129,10 +161,14 @@ export type Ask = (
 
 export type RequestPermission = (
   detail: import("../shared/permissions.ts").PermissionDetail,
-  reply: (choice: import("../shared/permissions.ts").PermissionChoice) => void,
+  reply: (
+    choice: import("../shared/permissions.ts").PermissionChoice,
+    answer?: string,
+  ) => void,
 ) => () => void;
 
 export type AgentControl = {
+  readonly onCompacted?: () => void;
   readonly summarizing?: boolean;
   readonly handoffDetails?: boolean;
   readonly permission?: RequestPermission | undefined;
@@ -204,6 +240,7 @@ export type GitHubApi = (
         head: string;
         draft: boolean;
       }
+    | { name: string; private: boolean }
     | { title: string; body: string }
     | {
         query: string;

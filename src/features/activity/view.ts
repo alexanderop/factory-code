@@ -146,6 +146,62 @@ export function highlight(h: H, text: string, query: string) {
   ];
 }
 
+const decodeRecord = S.decodeUnknownSync(
+  S.fromJsonString(
+    S.Struct({
+      events: S.Array(S.Json),
+      before: S.optionalKey(S.String),
+      after: S.optionalKey(S.String),
+      patch: S.optionalKey(S.String),
+    }),
+  ),
+);
+
+const inspectRecord = Mount.make(
+  "ToolRecord",
+  { args: { id: S.String, tool: S.String } },
+  (node: HTMLElement, args) =>
+    Effect.gen(function* () {
+      const controller = yield* Effect.acquireRelease(
+        Effect.sync(() => new AbortController()),
+        (c) => Effect.sync(() => c.abort()),
+      );
+
+      const { signal } = controller;
+      node.addEventListener(
+        "toggle",
+        () => {
+          if (!node.hasAttribute("open")) return;
+          const output = node.querySelector("pre")!;
+
+          if (output.textContent) return;
+          output.textContent = "Loading…";
+          void fetch("/api/tool-record", {
+            method: "POST",
+            signal,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Factory-Code": "1",
+            },
+            body: JSON.stringify(args),
+          })
+            .then(async (response) => {
+              const text = S.decodeUnknownSync(S.String)(await response.json());
+              const { patch, ...record } = decodeRecord(text);
+              output.textContent =
+                JSON.stringify(record, null, 2) + (patch ? "\n\n" + patch : "");
+            })
+            .catch(() => {
+              output.textContent = "Tool record unavailable.";
+            });
+        },
+        { signal },
+      );
+
+      return Component.noop;
+    }),
+);
+
 function callView(
   h: H,
   m: Model,
@@ -191,10 +247,23 @@ function callView(
             )
             .attr("tabindex", "0")
             .children(h.pre.children(highlight(h, call.output, query))),
+        call.inspection &&
+          !r.remote &&
+          h.details
+            .onMount(inspectRecord({ id: r.id, tool: call.id }))
+            .children(
+              h.summary(
+                call.kind === "edit"
+                  ? "Inspect edit snapshot"
+                  : "Inspect tool payload",
+              ),
+              h.pre.class("tool-output scroll").attr("tabindex", "0"),
+            ),
         call.clipped && h.small("Only the most recent output was retained."),
         !call.output &&
           !call.input &&
           !call.clipped &&
+          !call.inspection &&
           h.small("No additional details recorded."),
         call.kind === "edit" &&
           !side &&

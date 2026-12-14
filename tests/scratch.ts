@@ -28,6 +28,7 @@ writeFileSync(
   join(home, "codex"),
   `#!/bin/sh
 set -eu
+if [ "$1" = "debug" ]; then echo '{"models":[]}'; exit 0; fi
 cat > "$FACTORY_CODE_HOME/last-message"
 echo "$@" > "$FACTORY_CODE_HOME/last-args"
 pwd -P >> "$FACTORY_CODE_HOME/directories"

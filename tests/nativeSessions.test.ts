@@ -1,4 +1,9 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it, expect, vi } from "vitest";
+import { canTransferSession } from "../shared/sessions.ts";
+import { prepareSession } from "../server/adapters/sessionTransfer.ts";
+import { SessionArchive } from "../shared/sessionTransfer.ts";
 import { Run } from "../shared/contracts.ts";
 import { chatFactory } from "../server/domain/chatFactory.ts";
 import { sessionUsage } from "../server/domain/sessionUsage.ts";
@@ -61,6 +66,13 @@ it("limits saved provider sessions to the matching thread, workspace and permiss
 
   const boundaries: Partial<Run>[] = [
     { id: "fork" },
+    {
+      nativeSession: {
+        ...base.nativeSession!,
+        account: "different-account",
+        interrupted: true,
+      },
+    },
     { provider: "codex" },
     { project: "other" },
     { workspaceVersion: "moved" },
@@ -125,6 +137,92 @@ it("does not replay a Claude request once a session started, even after a missin
     usage: { input_tokens: 1, output_tokens: 0 },
   });
   expect(ambiguous.failure()).toBeUndefined();
+});
+
+it("recovers with portable history when an imported Codex rollout has been removed", () => {
+  vi.stubEnv("CODEX_HOME", join(tmpdir(), crypto.randomUUID()));
+
+  try {
+    const report = vi.fn();
+
+    const session = nativeSession(
+      {
+        ...base,
+        provider: "codex",
+        nativeSession: {
+          ...base.nativeSession!,
+          provider: "codex",
+          imported: true,
+        },
+      },
+      true,
+      report,
+    )!;
+
+    expect(session.resume).toBeUndefined();
+    const replacement = crypto.randomUUID();
+    expect(session.confirm(replacement)).toBe(true);
+    expect(report).toHaveBeenCalledWith("", undefined, undefined, undefined, {
+      nativeId: replacement,
+      session: "recovered",
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("only offers handoff after a compatible session becomes idle", () => {
+  const ready: Run = { ...base, status: "completed", entries: [one, answered] };
+  expect(canTransferSession(ready)).toBe(true);
+
+  for (const change of [
+    { imported: true },
+    { forkAt: "earlier" },
+    { request: 4 },
+    { goalToken: "goal" },
+    { owner: "sibling" },
+  ])
+    expect(
+      canTransferSession({
+        ...ready,
+        nativeSession: { ...ready.nativeSession!, ...change },
+      }),
+    ).toBe(false);
+  expect(
+    canTransferSession({
+      ...ready,
+      entries: [
+        one,
+        answered,
+        { ...entry("", "log", "Restart"), newSession: true },
+      ],
+    }),
+  ).toBe(false);
+});
+
+it("rejects foreign, corrupt or unsafe provider archives before creating a worktree", () => {
+  const archive = SessionArchive.make({
+    provider: "codex",
+    session: id,
+    title: "chat",
+    model: "gpt-5.4",
+    messages: [{ kind: "request", text: "test", time: 1 }],
+    data: JSON.stringify({ type: "session_meta", payload: { id } }),
+  });
+
+  expect(() => prepareSession("", archive)).not.toThrow();
+  expect(() =>
+    prepareSession("", { ...archive, provider: "claude-code" }),
+  ).toThrow(/Claude/);
+  expect(() =>
+    prepareSession("", { ...archive, session: crypto.randomUUID() }),
+  ).toThrow(/Codex/);
+  expect(() => prepareSession("", { ...archive, model: "--flag" })).toThrow(
+    /model/,
+  );
+  expect(() =>
+    prepareSession("", { ...archive, data: "private content" }),
+  ).toThrow(/^Invalid native transcript\.$/);
 });
 
 it("partitions per-model session costs and omits unchanged models", () => {

@@ -32,9 +32,9 @@ export function available(run: Run | undefined) {
     !run.sideChat &&
     !run.missing &&
     !run.archived &&
-    !run.remote &&
-    !run.paired &&
-    !run.id.startsWith("remote-") &&
+    (run.remote
+      ? !!run.paired?.actions
+      : !run.paired && !run.id.startsWith("remote-")) &&
     !run.cloud
   );
 }
@@ -55,6 +55,7 @@ export function actionShortcuts(m: Model) {
 
   if (
     !run ||
+    run.remote ||
     !available(run) ||
     m.modal ||
     m.busy ||

@@ -1,3 +1,4 @@
+import { agentEnvironment } from "../accounts.ts";
 import { MissingSession, type NativeSession } from "./nativeSession.ts";
 import { codexGoal } from "./providerGoals.ts";
 import type { ThreadGoal } from "../../../shared/goals.ts";
@@ -13,6 +14,7 @@ import { replyLimit } from "../../../shared/streaming.ts";
 import { providerOutput } from "./provider-output.ts";
 
 type Options = {
+  compact?: boolean;
   goal?: ThreadGoal | undefined;
   session?: NativeSession | undefined;
   handoff?:
@@ -140,7 +142,12 @@ export function codexServer(options: Options) {
         ...(goal ? ["-c", "features.goals=true"] : []),
         ...options.tools,
       ],
-      { cwd, signal: goal ? undefined : signal, stdio: "pipe" },
+      {
+        cwd,
+        env: agentEnvironment(),
+        signal: goal ? undefined : signal,
+        stdio: "pipe",
+      },
     );
 
     const questions = codexQuestions(options.ask, send);
@@ -171,6 +178,8 @@ export function codexServer(options: Options) {
       stderr = "";
 
     const resume = options.session?.resume;
+    const forkAt = options.session?.forkAt;
+    const path = options.session?.path;
     let baseline: typeof totals.Type | undefined;
     let availableHistory = false;
     let injecting = false;
@@ -284,6 +293,8 @@ export function codexServer(options: Options) {
       if (reason instanceof MissingSession) return reject(reason);
 
       if (reason) return reject(Error(reason.slice(0, 1800)));
+
+      if (options.compact) return resolve("Session compacted.");
 
       if (!result.text.trim() && questions.asked())
         return resolve("Asked for your input.");
@@ -434,9 +445,20 @@ export function codexServer(options: Options) {
 
           send({
             id: 2,
-            method: resume ? "thread/resume" : "thread/start",
+            method:
+              forkAt || path
+                ? "thread/fork"
+                : resume
+                  ? "thread/resume"
+                  : "thread/start",
             params: resume
-              ? { ...policy, threadId: resume, excludeTurns: true }
+              ? {
+                  ...policy,
+                  threadId: resume,
+                  ...(path ? { path } : undefined),
+                  excludeTurns: true,
+                  ...(forkAt ? { lastTurnId: forkAt } : undefined),
+                }
               : { ...policy, ephemeral: !goal && !options.session },
           });
         } else if (id === 2) {
@@ -447,10 +469,25 @@ export function codexServer(options: Options) {
               "Codex did not confirm the requested permissions. Check your CLI and policy settings.",
             );
 
-          if (resume && result.thread.id !== resume)
+          if (
+            resume &&
+            (forkAt || path
+              ? result.thread.id === resume
+              : result.thread.id !== resume)
+          )
             return end("Codex returned an unexpected session.");
           threadId = result.thread.id;
           actualModel = result.model || model;
+
+          if (options.compact) {
+            send({
+              id: 3,
+              method: "thread/compact/start",
+              params: { threadId },
+            });
+
+            return;
+          }
 
           if (availableHistory && options.handoff?.items.length) {
             injecting = true;
@@ -461,9 +498,16 @@ export function codexServer(options: Options) {
             });
           } else prepareTurn(false);
         } else if (id === 3) {
+          if (options.compact) {
+            clearTimeout(setup);
+
+            return;
+          }
+
           if (!accepted(result)) return end("Codex returned no turn.");
           turnId = result.turn.id;
-          options.session?.confirm(threadId);
+
+          if (options.session?.confirm(threadId)) options.session.point(turnId);
           clearTimeout(setup);
 
           if (goal)
@@ -560,6 +604,7 @@ export function codexServer(options: Options) {
           type: starting ? "item.started" : "item.completed",
           item: {
             type,
+            providerItem: data,
             id: data.id,
             text: data.text,
             phase: data.phase,
@@ -679,7 +724,7 @@ export function codexServer(options: Options) {
           title: "Factory Code",
           version: "0.1.0",
         },
-        capabilities: { experimentalApi: !!goal },
+        capabilities: { experimentalApi: !!goal || !!path },
       },
     });
   });

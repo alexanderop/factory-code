@@ -8,7 +8,14 @@ import {
   promote,
   initializeGit,
 } from "./adapters/projects/scratch.ts";
-import { preparePull, checkPullPush } from "./adapters/pullCheckout.ts";
+import { exportSession, prepareSession } from "./adapters/sessionTransfer.ts";
+import { withAccount } from "./adapters/accounts.ts";
+import { recordTools } from "./adapters/toolRecords.ts";
+import {
+  preparePull,
+  checkPullPush,
+  syncPull,
+} from "./adapters/pullCheckout.ts";
 import { modelWindow } from "./adapters/agents/discovery.ts";
 import { historyBudget } from "./domain/history.ts";
 import { rewindFiles } from "./adapters/rewind.ts";
@@ -16,16 +23,18 @@ import { snapshot, turnPatch } from "./adapters/checkpoints.ts";
 import { uploads } from "./adapters/uploads.ts";
 import { createProject } from "./adapters/projects/create.ts";
 import { worktreeFiles } from "./adapters/files.ts";
-import { review, push } from "./adapters/git.ts";
+import { review, push, fastForward, connectOrigin } from "./adapters/git.ts";
 import { Effect, Layer } from "effect";
 import { openStore } from "./adapters/sqlite.ts";
 import { github } from "./adapters/github.ts";
 import { agent, demo, installed } from "./adapters/agents/cli.ts";
 import {
   changes,
+  cleanWorktree,
   resolvePath,
   inspect,
   checkout,
+  checkoutOriginal,
   initExample,
 } from "./adapters/workspace.ts";
 import {
@@ -55,6 +64,9 @@ export function localAdapters(
 
   return {
     files: {
+      cleanWorktree: (run) => cleanWorktree(home, run),
+      exportSession: (run) => exportSession(home, run),
+      prepareSession: (archive) => prepareSession(home, archive),
       scratch: (defaults) => scratchProject(home, defaults),
       plainProject: (dir) => plainProject(home, dir),
       destinationFolder: (dir, id) => destinationFolder(home, dir, id),
@@ -63,10 +75,14 @@ export function localAdapters(
       initializeGit,
       preparePull,
       checkPullPush,
+      syncPull,
+      checkoutOriginal,
       verifyUploads: storage.verify,
       review: (run, request) =>
         review(run, request, (index) => turnPatch(home, run, index)),
       push,
+      fastForward,
+      connectOrigin,
       worktreeFiles,
       createProject: (name, source) => createProject(home, name, source),
       inspect,
@@ -75,7 +91,8 @@ export function localAdapters(
       writeInstructions,
       editFactory,
       effective,
-      checkout: (project, id, base) => checkout(home, project, id, base),
+      checkout: (project, id, base, options) =>
+        checkout(home, project, id, base, options),
       example: () => initExample(home),
     },
     workers: {
@@ -96,16 +113,21 @@ export function localAdapters(
         const files =
           run.entries.findLast((e) => e.kind === "request")?.attachments ?? [];
 
-        return invoke(
-          run,
-          worker,
-          instruction,
-          signal,
-          progress,
-          target,
-          storage.verify(files),
-          threads,
-          control,
+        return withAccount(
+          home,
+          run.provider === "factory" ? worker.provider : run.provider,
+          () =>
+            invoke(
+              run,
+              worker,
+              instruction,
+              signal,
+              recordTools(home, run, progress),
+              target,
+              storage.verify(files),
+              threads,
+              control,
+            ),
         );
       },
       demo,

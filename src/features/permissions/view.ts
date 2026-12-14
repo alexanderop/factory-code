@@ -69,9 +69,12 @@ export function permissionsDialog(h: H, m: Model) {
     run?.remote?.name ??
     m.data.environments.find((e) => e.id === m.runner)?.name;
 
+  const interrupt =
+    run?.status === "running" && !run.remote && !run.queue?.items.length;
+
   const locked =
     run &&
-    (run.status === "running" ||
+    ((run.status === "running" && !interrupt) ||
       run.status === "waiting" ||
       !!run.queue?.items.length);
 
@@ -82,6 +85,80 @@ export function permissionsDialog(h: H, m: Model) {
         ? "Applies to future turns of this thread, including automatic follow-ups."
         : "Applies to this new thread and its follow-ups.",
     ),
+    !!m.data.managedModes &&
+      !target &&
+      h.p("Available modes are limited by managed policy."),
+    ["gemini", "opencode", "acp"].includes(m.provider) &&
+      h.p(
+        "ACP agents enforce their own sandbox. Default declines permission requests. Supervised lets you review requests sent by the agent.",
+      ),
+    interrupt &&
+      h.p
+        .class("permission-high")
+        .children(
+          "Changing mode stops this turn immediately. Send another message to continue with the new permissions.",
+        ),
+    run &&
+      !run.remote &&
+      current !== "standard" &&
+      h.div(
+        h.strong("Incoming tool requests"),
+        h.p(
+          "Effective immediately for new requests in this local thread. The agent can still perform operations its own policy permits.",
+        ),
+        Actions(h).children(
+          (["rules", "ask", "deny"] as const).map((policy) =>
+            Button(h, {
+              label: {
+                rules: "Apply rules",
+                ask: "Always ask",
+                deny: "Deny requests",
+              }[policy],
+              selected: (run.requestPolicy ?? "rules") === policy,
+              disabled: m.busy || !m.online,
+              onClick: send(
+                Action.cases.SetPermission.make({
+                  id: run.id,
+                  mode: current,
+                  expected: current,
+                  policy,
+                }),
+              ),
+            }),
+          ),
+        ),
+      ),
+    run &&
+      !!run.toolRules?.length &&
+      h.details(
+        h.summary("Thread approval rules · " + run.toolRules.length),
+        h.p(
+          "Matches identical tool input and scope in this workspace. Changing mode clears these rules.",
+        ),
+        run.toolRules.map((rule) =>
+          h.div(
+            h.pre(rule.description),
+            Actions(h).children(
+              (["allow", "deny", "ask"] as const).map((decision) =>
+                Button(h, {
+                  label: { allow: "Allow", deny: "Deny", ask: "Remove rule" }[
+                    decision
+                  ],
+                  disabled: rule.decision === decision || m.busy,
+                  onClick: send(
+                    Action.cases.SetPermission.make({
+                      id: run.id,
+                      mode: current,
+                      expected: current,
+                      editRule: { key: rule.key, decision },
+                    }),
+                  ),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
     locked &&
       h.p
         .class("permission-high")
@@ -111,6 +188,13 @@ export function permissionsDialog(h: H, m: Model) {
                     id: run.id,
                     mode,
                     expected: current,
+                    ...(interrupt
+                      ? {
+                          interruptTurn: run.entries.findLastIndex(
+                            (e) => e.kind === "request",
+                          ),
+                        }
+                      : undefined),
                   }),
                 )
               : Msg.DraftPermission({ mode }),
@@ -118,7 +202,10 @@ export function permissionsDialog(h: H, m: Model) {
           .children(
             Icon(h, mode === current ? "CircleCheck" : "ShieldCheck", 17),
             h.span(
-              h.strong(permissionNames[mode]),
+              h.strong(
+                (interrupt ? "Stop and switch to " : "") +
+                  permissionNames[mode],
+              ),
               h.small(descriptions[mode]),
             ),
           ),
@@ -142,7 +229,9 @@ export function permissionSettings(h: H, m: Model) {
   const project = projectOf(m);
   const local = m.data.projects.some((p) => p.id === project?.id);
 
-  const options = PermissionMode.literals.map((mode) => ({
+  const available = m.data.managedModes ?? PermissionMode.literals;
+
+  const options = available.map((mode) => ({
     value: mode,
     label: permissionNames[mode],
   }));
@@ -163,6 +252,21 @@ export function permissionSettings(h: H, m: Model) {
 
   return h.div.class("permission-defaults").children(
     h.h4("New local threads"),
+    h.p(
+      "T3 Code starts with Full access. Factory Code keeps its existing permissions until you explicitly choose and save a different default. Project overrides and existing threads keep their settings.",
+    ),
+    Button(h, {
+      label: "Use T3 Full access default",
+      variant: "plain",
+      disabled: value.mode === "full" || !available.includes("full"),
+      onClick: change("full", false),
+    }),
+    Button(h, {
+      label: "Use Factory default",
+      variant: "plain",
+      disabled: value.mode === "standard" || !available.includes("standard"),
+      onClick: change("standard", false),
+    }),
     h.label(
       "Permissions",
       Select(h, {
@@ -216,7 +320,11 @@ export function approvalCards(h: H, m: Model, run: Run) {
     .attrs({ role: "region", "aria-label": "Pending approvals" })
     .children(
       jobs.map((job) => {
-        const decide = (label: string, choice: PermissionChoice) =>
+        const decide = (
+          label: string,
+          choice: PermissionChoice,
+          remember = false,
+        ) =>
           Button(h, {
             label,
             variant: choice === "allow" ? "primary" : "default",
@@ -226,6 +334,10 @@ export function approvalCards(h: H, m: Model, run: Run) {
                 id: run.id,
                 key: job.key,
                 choice,
+                ...(remember ? { remember } : undefined),
+                ...(job.form && choice === "allow"
+                  ? { answer: m.dailyForm[job.key] ?? "{}" }
+                  : undefined),
               }),
             ),
           });
@@ -249,6 +361,31 @@ export function approvalCards(h: H, m: Model, run: Run) {
             job.reason && h.p(job.reason),
             job.scope && h.small(job.scope),
             job.details && h.pre(job.details),
+            job.form &&
+              h.label(
+                "JSON response · sent to this MCP server. Never include secrets.",
+                h.textarea
+                  .attrs({ "aria-label": "MCP response", rows: "4" })
+                  .value(m.dailyForm[job.key] ?? "{}")
+                  .on("input", (e) =>
+                    Msg.DailyForm({
+                      values: { ...m.dailyForm, [job.key]: e.value },
+                    }),
+                  ),
+              ),
+            !job.form &&
+              !run.remote &&
+              !!job.details &&
+              h.details(
+                h.summary("Remember an exact match"),
+                h.p(
+                  "Save this tool input and scope for this thread until removed or the mode changes.",
+                ),
+                Actions(h).children(
+                  decide("Always allow this input", "allow", true),
+                  decide("Always deny this input", "deny", true),
+                ),
+              ),
             Actions(h).children(
               decide("Deny", "deny"),
               job.session && decide("Allow for session", "session"),

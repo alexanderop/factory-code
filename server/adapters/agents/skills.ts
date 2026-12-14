@@ -1,3 +1,5 @@
+import { ensureCommands } from "./discovery.ts";
+import { withAccount, accountId } from "../accounts.ts";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -85,7 +87,15 @@ export async function listSkills(
   project: string,
   id: string,
   provider: SkillProvider,
-) {
+  home?: string,
+): Promise<Skill[]> {
+  if (home)
+    return withAccount(home, provider, async () => {
+      if (provider === "claude-code" && state.providers.includes(provider))
+        await ensureCommands();
+
+      return listSkills(state, project, id, provider);
+    });
   const run = id ? state.runs.find((r) => r.id === id) : undefined;
   const p = state.projects.find((item) => item.id === project);
 
@@ -103,7 +113,7 @@ export async function listSkills(
   )
     throw Error("Choose an available workspace.");
   const live = run?.cwd ?? (p?.folder ? p.path : "");
-  const key = JSON.stringify([provider, project, id, live]);
+  const key = JSON.stringify([accountId(), provider, project, id, live]);
   const active = pending.get(key);
 
   if (active) return active;

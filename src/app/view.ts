@@ -10,6 +10,7 @@ import { pullPanel, openPulls } from "../features/pulls/view.ts";
 import { browserPanel } from "../features/browser/view.ts";
 import { besideFiles } from "../features/viewer/state.ts";
 import { fileBrowser } from "../features/files/view.ts";
+import { canOpenTerminal } from "../features/terminal/layout.ts";
 import { terminalPanel } from "../features/terminal/view.ts";
 import { Button, Icon } from "../components/controls.ts";
 import { ProjectMark } from "../components/ThreadItem.ts";
@@ -56,12 +57,19 @@ export function view(h: H, m: Model) {
 
   const remote = !!r?.cloud || (!r && (m.runner !== "local" || usesDirect(m)));
 
-  const browser = r && !r.cloud && !r.remote && m.preview.open;
+  const browser =
+    r && !r.cloud && (!r.remote || r.paired?.workspace) && m.preview.open;
 
   const aside = visiblePanel(m);
   const splitFiles = besideFiles(m);
 
+  const shell = !!r && m.shell && canOpenTerminal(m);
+
+  const dock =
+    shell && m.shellRight && !m.compact && !aside && !browser && !m.shellLarge;
+
   const show =
+    !dock &&
     !aside &&
     !browser &&
     m.section !== "Pull requests" &&
@@ -156,7 +164,7 @@ export function view(h: H, m: Model) {
                 !editing &&
                   r &&
                   !r.missing &&
-                  !r.remote &&
+                  (!r.remote || r.paired?.workspace) &&
                   !r.cloud &&
                   Button(h, {
                     label: "Browse files",
@@ -220,6 +228,22 @@ export function view(h: H, m: Model) {
                   }),
                 r &&
                   canAsk(r) &&
+                  !r.design &&
+                  m.data.runs.some(
+                    (c) => c.delegation?.parent === r.id && !c.archived,
+                  ) &&
+                  Button(h, {
+                    label: "Manage subagents",
+                    variant: "icon",
+                    icon: "Users",
+                    selected: m.data.runs.some(
+                      (c) =>
+                        c.delegation?.parent === r.id && c.status === "running",
+                    ),
+                    onClick: set("modal", "Subagents"),
+                  }),
+                r &&
+                  canAsk(r) &&
                   Button(h, {
                     label: "Side chats",
                     variant: "icon",
@@ -232,13 +256,13 @@ export function view(h: H, m: Model) {
                   }),
                 !editing &&
                   p.id !== scratchId &&
-                  !r?.remote &&
+                  (!r?.remote || r.paired?.actions) &&
                   !r?.cloud &&
                   !r?.sideChat &&
                   projectButton(h, m, p.id),
                 r &&
                   !r.cloud &&
-                  !r.remote &&
+                  (!r.remote || r.paired?.workspace) &&
                   Button(h, {
                     label: "Toggle browser",
                     onClick: Msg.Shortcut({ command: "browser" }),
@@ -246,10 +270,7 @@ export function view(h: H, m: Model) {
                     selected: m.preview.open,
                     variant: "icon",
                   }),
-                r &&
-                  !r.cloud &&
-                  !r.missing &&
-                  !r.remote &&
+                canOpenTerminal(m) &&
                   Button(h, {
                     label: "Toggle terminal",
                     onClick: Msg.Shortcut({ command: "terminal" }),
@@ -320,7 +341,10 @@ export function view(h: H, m: Model) {
                   ? pullPanel(h, m)
                   : full
                     ? pipeline(h, m, f, r, true)
-                    : m.section === "Files" && r && !r.remote && !r.cloud
+                    : m.section === "Files" &&
+                        r &&
+                        (!r.remote || r.paired?.workspace) &&
+                        !r.cloud
                       ? h.div
                           .key("files-" + r.id)
                           .class("file-space", splitFiles && "split-files")
@@ -342,11 +366,23 @@ export function view(h: H, m: Model) {
                           : NewThread(h, m),
               m.section === "Activity" && Composer(h, m, r),
               r &&
-                !r.remote &&
-                !r.cloud &&
-                m.shell &&
-                terminalPanel(h, m, r.branch || p.name),
+                shell &&
+                !dock &&
+                terminalPanel(h, m, r.remote?.name || r.branch || p.name),
             ),
+            dock &&
+              r &&
+              h.aside
+                .class("terminal-dock")
+                .attr("aria-label", "Terminal tabs")
+                .children(
+                  terminalPanel(
+                    h,
+                    m,
+                    r.remote?.name || r.branch || p.name,
+                    true,
+                  ),
+                ),
             aside && r && sidePanel(h, m, r, aside),
             browser && browserPanel(h, m),
             show &&

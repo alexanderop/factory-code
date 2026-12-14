@@ -55,7 +55,7 @@ echo '{"type":"item.completed","item":{"id":"a","type":"command_execution","exit
 echo '{"type":"item.completed","item":{"id":"b","type":"command_execution","command":"pnpm lint","exit_code":2,"aggregated_output":"Line 3 has an error","status":"failed"}}'
 echo "updated after lint" > note.txt
 echo "other unrelated change" > extra.txt
-echo '{"type":"item.completed","item":{"id":"c","type":"file_change","changes":[{"path":"note.txt","kind":"add"}],"status":"completed"}}'
+echo '{"type":"item.completed","item":{"id":"c","custom":"unabridged metadata","type":"file_change","changes":[{"path":"note.txt","kind":"add"}],"status":"completed"}}'
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"Ready for a review."}}'
 echo '{"type":"turn.completed"}'
 `,
@@ -79,6 +79,7 @@ const server = spawn(process.execPath, ["server/main.ts"], {
     PATH: home + ":" + process.env.PATH,
     FACTORY_CODE_HOME: home,
     FACTORY_CODE_PORT: "0",
+    FACTORY_CODE_TOOL_PAYLOADS: "1",
   },
   stdio: ["ignore", "pipe", "inherit"],
 });
@@ -224,6 +225,11 @@ try {
 
   if (process.env.ACTIVITY_SCREENSHOT)
     await page.screenshot({ path: process.env.ACTIVITY_SCREENSHOT });
+  await page.getByText("Inspect edit snapshot", { exact: true }).click();
+  const record = page.locator("pre").filter({ hasText: "unabridged metadata" });
+  await record.waitFor();
+  assert.match(await record.innerText(), /updated after lint/);
+  assert.doesNotMatch(await record.innerText(), /unrelated change/);
   await click("Open file diff");
   await page
     .getByText("updated after lint", { exact: false })

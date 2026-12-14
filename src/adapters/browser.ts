@@ -1,3 +1,4 @@
+import { outbox } from "./connected.ts";
 import {
   formulaSelection,
   copyFormula,
@@ -85,7 +86,7 @@ function restoreDrafts() {
 
 function takeLink() {
   if (!/^#(?:new(?:\?|$)|threads\/)/.test(window.location.hash)) return "";
-  const link = window.location.href;
+  const link = "http://127.0.0.1/" + window.location.hash;
   history.replaceState(null, "", window.location.pathname);
 
   return link;
@@ -199,6 +200,7 @@ export function browserModel(): Model {
   return {
     ...initial,
     ...restoreDrafts(),
+    outbox: outbox(),
     alerts: { ...initial.alerts, settings: preferences() },
     ...appearanceModel(),
     prices: readPrices(),
@@ -250,7 +252,9 @@ export function chord(e: KeyboardEvent) {
     ? e.code.slice(3).toLowerCase()
     : e.code.startsWith("Digit")
       ? e.code.slice(5)
-      : punctuation.get(e.code);
+      : /^F(?:[1-9]|1\d|2[0-4])$|^Arrow(?:Up|Right|Down|Left)$/.test(e.code)
+        ? e.code.toLowerCase()
+        : punctuation.get(e.code);
 
   return key
     ? ["mod", e.altKey && "alt", e.shiftKey && "shift", key]

@@ -103,7 +103,9 @@ export function issue(items: readonly Script[]) {
 
     if (
       action.shortcut &&
-      (!/^mod\+alt\+shift\+[1-9]$/.test(action.shortcut) ||
+      (!/^mod\+(?:alt\+)?(?:shift\+)?(?:[a-z0-9,./\x60[\]]|enter|f(?:[1-9]|1\d|2[0-4])|arrow(?:up|right|down|left))$/.test(
+        action.shortcut,
+      ) ||
         shortcuts.has(action.shortcut))
     )
       return "Choose an unused project shortcut.";

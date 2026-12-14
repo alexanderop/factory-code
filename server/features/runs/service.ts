@@ -1,3 +1,5 @@
+import { dailyService } from "./daily.ts";
+import { sessionTransfers } from "./sessionTransfers.ts";
 import { pauseGoal, changeGoal, checkObjective } from "./goals.ts";
 import {
   canRestartSession,
@@ -24,6 +26,7 @@ import { checkChoice, effortFields } from "../../../shared/models.ts";
 import { changeModels, startModels } from "./models.ts";
 import { promptSummary } from "../../../shared/context.ts";
 import { referencedRuns } from "./context.ts";
+import { GitRequest, Publication } from "../../../shared/git.ts";
 import { publish } from "./publication.ts";
 import type { Scope } from "effect";
 import {
@@ -76,6 +79,8 @@ export function runService(
   github: GitHubApi,
 ) {
   const publishing = new Set<string>();
+  const daily = dailyService(store, files, act, publishing);
+  const sessions = sessionTransfers(store, files, remote);
 
   const rewind = rewinds(store, files, workers, publishing);
   const actions = projectActions(store, publishing);
@@ -154,6 +159,45 @@ export function runService(
     }
 
     return Action.match(action, {
+      Plan: ({ id, before, text }) => {
+        const run = store.get(id);
+
+        if (
+          run.remote ||
+          run.cloud ||
+          run.archived ||
+          (run.planText ?? "") !== before
+        )
+          throw Error("Review the current local plan.");
+        store.save({ ...run, planText: text });
+
+        return id;
+      },
+      TaskCheck: ({ id, index, time, item, checked }) => {
+        const run = store.get(id);
+        const row = run.entries[index];
+
+        if (
+          !row ||
+          row.time !== time ||
+          item < 0 ||
+          item > 18000 ||
+          run.archived ||
+          run.remote ||
+          run.cloud
+        )
+          throw Error("Choose a current local task.");
+        store.save({
+          ...run,
+          taskChecks: {
+            ...run.taskChecks,
+            [index + "/" + time + "/" + item]: checked,
+          },
+        });
+
+        return id;
+      },
+      Daily: useRemote,
       CheckRewind: () => {
         throw Error("Review through the rewind handler.");
       },
@@ -164,6 +208,8 @@ export function runService(
       MoveThread: relocate,
       MergeBack: (a) => mergeBack(store, a),
       DiscardMerge: (a) => mergeBack(store, a),
+      TransferSession: useRemote,
+      Delegate: side,
       SideChat: side,
       DeleteSide: (a) => {
         if (publishing.has(a.id))
@@ -190,6 +236,33 @@ export function runService(
       SetPermission: (action) => {
         if (publishing.has(action.id))
           throw Error("Wait for the workspace operation to finish.");
+
+        if (
+          store.state().managedModes &&
+          !store.state().managedModes?.includes(action.mode)
+        )
+          throw Error("This mode is disabled by managed policy.");
+        const run = store.get(action.id);
+
+        if (action.interruptTurn !== undefined) {
+          if (
+            run.remote ||
+            run.cloud ||
+            run.paired ||
+            run.archived ||
+            run.design ||
+            run.provider === "example" ||
+            run.status !== "running" ||
+            run.queue?.items.length ||
+            action.editRule ||
+            action.policy ||
+            (run.permission ?? "standard") !== action.expected
+          )
+            throw Error("Run changed. Reopen permissions.");
+          act(
+            Action.cases.Stop.make({ id: run.id, turn: action.interruptTurn }),
+          );
+        }
 
         return permissions.change(action);
       },
@@ -529,6 +602,18 @@ export function runService(
       },
 
       Start: (action) => {
+        if (
+          action.draftShell &&
+          (hosted ||
+            comparison ||
+            action.from ||
+            action.design ||
+            !action.direct ||
+            action.attachments?.length ||
+            action.threadAccess?.length)
+        )
+          throw Error("Choose a local direct draft.");
+
         if (action.threadAccess?.length) {
           if (hosted || action.design || action.provider === "example")
             throw Error("Choose a local agent to reference a thread.");
@@ -713,7 +798,14 @@ export function runService(
               folder: true,
               inPlace: true,
             }
-          : files.checkout(p, id, base);
+          : files.checkout(
+              p,
+              id,
+              base,
+              hosted || offline
+                ? undefined
+                : store.state().daily?.projects[p.id],
+            );
 
         const paired = hosted?.options ? { paired: hosted.options } : {};
 
@@ -752,6 +844,19 @@ export function runService(
           diff: "",
           archived: false,
         };
+
+        if (action.draftShell) {
+          store.save(
+            join({
+              ...run,
+              status: "ready",
+              entries: [],
+              title: "Terminal draft",
+            }),
+          );
+
+          return id;
+        }
 
         const setup =
           hosted ||
@@ -825,6 +930,9 @@ export function runService(
             entry(run.stage, "log", "Stopped by you."),
             {
               status: "cancelled",
+              nativeSession: run.nativeSession
+                ? { ...run.nativeSession, interrupted: true }
+                : null,
               goal: pauseGoal(run, true).goal ?? null,
             },
           ),
@@ -885,7 +993,12 @@ export function runService(
               "error",
               "Interrupted by server shutdown. Inspect the worktree before continuing.",
             ),
-            { status: "interrupted" },
+            {
+              status: "interrupted",
+              nativeSession: run.nativeSession
+                ? { ...run.nativeSession, interrupted: true }
+                : null,
+            },
           ),
         );
       else if (!run.remote && run.queue?.items.length && !run.queue.paused)
@@ -911,6 +1024,56 @@ export function runService(
     action: Action,
     hasSession: (id: string) => boolean = () => false,
   ) {
+    if (
+      Action.isAnyOf([
+        "Files",
+        "SideChat",
+        "Delegate",
+        "BranchThread",
+        "CheckRewind",
+        "Rewind",
+        "CheckFolder",
+        "DeleteSide",
+      ])(action) &&
+      store.get(action.id).remote
+    )
+      return remote.workspace(action, (id) => store.deleteSide(id));
+
+    if (Action.guards.Daily(action))
+      return { id: daily.manage(action, hasSession) };
+
+    if (Action.guards.MoveThread(action)) {
+      const id = act(action);
+      const moved = store.get(id);
+
+      if (
+        store.state().daily?.projects[moved.project]?.setupMoves &&
+        moved.inPlace &&
+        !moved.folder
+      ) {
+        publishing.add(id);
+
+        try {
+          await actions.setup(moved, undefined, true);
+        } catch (error) {
+          store.save(
+            append(
+              store.get(id),
+              entry(
+                "",
+                "error",
+                error instanceof Error ? error.message : "Move setup failed.",
+              ),
+            ),
+          );
+        } finally {
+          publishing.delete(id);
+        }
+      }
+
+      return { id };
+    }
+
     if (Action.isAnyOf(["CheckRewind", "Rewind"])(action))
       return rewind(action, hasSession);
 
@@ -985,6 +1148,9 @@ export function runService(
         (id) => store.get(id).base,
       );
 
+    if (Action.guards.TransferSession(action))
+      return { id: await sessions.transfer(action) };
+
     if (Action.guards.CreateProject(action)) {
       const project = await files.createProject(action.name, action.source);
       store.put(project);
@@ -1003,6 +1169,19 @@ export function runService(
 
       if (publishing.has(action.id))
         throw Error("Publication already in progress.");
+      const owner = store.get(action.id).project;
+
+      const creating =
+        Publication.guards.ConnectOrigin(action.publication) ||
+        Publication.guards.CreateOrigin(action.publication);
+
+      if (
+        creating &&
+        store
+          .state()
+          .runs.some((r) => r.project === owner && publishing.has(r.id))
+      )
+        throw Error("Wait for publication to finish.");
       publishing.add(action.id);
 
       try {
@@ -1014,6 +1193,17 @@ export function runService(
         );
 
         const current = store.get(action.id);
+        const git = files.review(current, GitRequest.cases.Status.make({}));
+        const project = store.state().projects.find((p) => p.id === owner);
+
+        if (
+          project &&
+          (creating ||
+            Publication.isAnyOf(["Pull", "SyncPull"])(action.publication))
+        )
+          store.put(
+            inspect(owner, project.path, project.example, project.folder),
+          );
 
         const next =
           event.pull && !event.pull.head && !current.archived
@@ -1032,7 +1222,7 @@ export function runService(
             : next,
         );
 
-        return { id: action.id };
+        return { id: action.id, git };
       } finally {
         publishing.delete(action.id);
       }
@@ -1092,8 +1282,14 @@ export function runService(
     streams,
     steering,
     permissions,
+    daily,
+    sessions,
     transfers: remote.transfers,
     runnerSkills: remote.skills,
+    runnerModels: remote.models,
+    runnerScript: remote.script,
+    runnerPreview: remote.preview,
+    runnerDocument: remote.document,
     actions,
     act,
     initialize,

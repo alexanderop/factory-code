@@ -203,6 +203,23 @@ try {
 
   if (process.env.PREVIEW_SCREENSHOT)
     await page.screenshot({ path: process.env.PREVIEW_SCREENSHOT });
+  await click("Browser settings");
+  await field("Browser profile").fill("fixture");
+  await click("save profile");
+  await page.getByText("Profile fixture saved.", { exact: true }).waitFor();
+  await click("125%");
+  await click("100%");
+  await click("Browser settings");
+  await click("Select region");
+  await field("Region annotation").fill("Feedback");
+  await canvas.waitFor();
+  const box = await canvas.boundingBox();
+  assert(box);
+  await page.mouse.move(box.x + 34, box.y + 55);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + 180, { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: /^Remove region-.*png/ }).click();
   await click("Pick element to comment");
   await point(0.5);
   await field("Review comment").fill("Increase contrast");

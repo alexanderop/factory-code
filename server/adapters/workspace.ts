@@ -1,3 +1,8 @@
+import {
+  sparseFolders,
+  workspaceDefaults,
+  type WorkspaceSettings,
+} from "../../shared/daily.ts";
 import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, realpathSync } from "node:fs";
@@ -153,20 +158,138 @@ export function inspect(
     : configured;
 }
 
+export function checkoutOriginal(project: Project, id: string, base: string) {
+  const cwd = project.path;
+
+  if (
+    git(cwd, "status", "--porcelain", "--untracked-files=normal").trim() ||
+    git(cwd, "branch", "--show-current").trim() !== project.branch
+  )
+    throw Error(
+      "The original checkout changed. Commit or stash local edits before switching branches.",
+    );
+  const branch = "factory-code/" + id.slice(0, 8);
+  git(
+    cwd,
+    "-c",
+    "core.hooksPath=/dev/null",
+    "checkout",
+    "--no-overwrite-ignore",
+    "--no-recurse-submodules",
+    "-b",
+    branch,
+    base,
+  );
+
+  return { cwd, branch, base, inPlace: true };
+}
+
 export function checkout(
   home: string,
   project: Project,
   id: string,
   pinnedBase?: string,
+  options: WorkspaceSettings = workspaceDefaults,
 ) {
-  const cwd = join(home, "worktrees", id),
-    branch = "factory-code/" + id.replace(/^remote-/, "").slice(0, 8);
+  const parent = join(home, "worktrees");
 
-  mkdirSync(join(home, "worktrees"), { recursive: true });
-  const base = pinnedBase ?? git(project.path, "rev-parse", "HEAD").trim();
-  git(project.path, "worktree", "add", "-b", branch, cwd, base);
+  const dir = {
+    project: join(parent, project.id),
+    date: join(parent, new Date().toISOString().slice(0, 10)),
+    flat: parent,
+  }[options.layout];
+
+  const cwd = join(dir, id);
+  const branch = "factory-code/" + id.replace(/^remote-/, "").slice(0, 8);
+  const folders = sparseFolders(options.sparse);
+
+  if (options.branch)
+    git(project.path, "check-ref-format", "refs/heads/" + options.branch);
+
+  const base =
+    pinnedBase ??
+    git(
+      project.path,
+      "rev-parse",
+      "--verify",
+      options.branch ? "refs/heads/" + options.branch + "^{commit}" : "HEAD",
+    ).trim();
+
+  mkdirSync(dir, { recursive: true });
+
+  if (!realpathSync(dir).startsWith(realpathSync(home) + "/worktrees"))
+    throw Error("Invalid worktree directory.");
+  git(
+    project.path,
+    "worktree",
+    "add",
+    ...(folders.length ? ["--no-checkout"] : []),
+    "-b",
+    branch,
+    cwd,
+    base,
+  );
+
+  try {
+    if (folders.length) {
+      git(cwd, "sparse-checkout", "set", "--cone", "--", ...folders);
+      git(cwd, "checkout", branch);
+    }
+
+    if (options.submodules !== "off")
+      gitWith(
+        cwd,
+        { GIT_TERMINAL_PROMPT: "0" },
+        "-c",
+        "protocol.file.allow=never",
+        "submodule",
+        "update",
+        "--init",
+        ...(options.submodules === "recursive" ? ["--recursive"] : []),
+      );
+  } catch {
+    throw Error(
+      "Workspace setup failed. Inspect the new checkout at " +
+        cwd +
+        " before retrying.",
+    );
+  }
 
   return { cwd, branch, base };
+}
+
+export function cleanWorktree(home: string, run: Run) {
+  const cwd = realpathSync(run.cwd);
+
+  if (
+    run.folder ||
+    run.inPlace ||
+    run.remote ||
+    run.cloud ||
+    !run.archived ||
+    !cwd.startsWith(realpathSync(home) + "/worktrees/") ||
+    basename(cwd) !== run.id ||
+    git(cwd, "branch", "--show-current").trim() !== run.branch ||
+    git(
+      cwd,
+      "status",
+      "--porcelain",
+      "--ignored",
+      "--untracked-files=all",
+    ).trim()
+  )
+    throw Error(
+      "Choose a clean archived worktree without ignored or untracked files.",
+    );
+
+  const common = git(
+    cwd,
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ).trim();
+
+  git(home, "--git-dir=" + common, "worktree", "remove", cwd);
 }
 
 export function changes(run: Run, unstaged = false) {

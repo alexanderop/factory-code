@@ -1,6 +1,8 @@
 import type { View } from "@effect/ui";
 import { Schema as S, type Scope } from "effect";
-import { Msg, type Model } from "../../app/model.ts";
+import { browserPolicy } from "../../../shared/daily.ts";
+import { Action } from "../../../shared/contracts.ts";
+import { Msg, selected, send, type Model } from "../../app/model.ts";
 import type { H } from "../../app/ui.ts";
 import { Button } from "../../components/controls.ts";
 import { highlight } from "../activity/view.ts";
@@ -56,6 +58,14 @@ export function markdown(
 
   if (!parsed) return h.pre.class("report-text").children(text);
 
+  const thread = selected(m);
+
+  const position =
+    thread && scope.startsWith(thread.id + "-")
+      ? Number(scope.slice(thread.id.length + 1))
+      : -1;
+
+  const row = thread?.entries[position];
   let index = 0;
 
   function show(part: Part): View.Children<Msg, Scope.Scope>[number] {
@@ -82,6 +92,21 @@ export function markdown(
       case "link_open": {
         const href = String(t.attrGet("href") ?? "");
         const link = destination(href, root, path);
+
+        const run = selected(m);
+
+        if (
+          link?.url &&
+          run &&
+          !run.cloud &&
+          (!run.remote || run.paired?.workspace) &&
+          browserPolicy(m.data.daily, run).internal
+        )
+          return h.button
+            .class("md-file")
+            .attr("title", link.url)
+            .on("click", Msg.OpenInBrowser({ url: link.url }))
+            .children(content());
 
         if (link?.url)
           return h.a
@@ -225,12 +250,40 @@ export function markdown(
           start?.token.type === "text" &&
           /^\[([ xX])\]\s+/.exec(start.token.content);
 
+        const item = index;
+
+        const checked =
+          (row &&
+            thread?.taskChecks?.[position + "/" + row.time + "/" + item]) ??
+          (!!task && task[1] !== " ");
+
+        const editable =
+          thread &&
+          row &&
+          row.text === text &&
+          !thread.remote &&
+          !thread.cloud &&
+          !thread.archived;
+
         if (task)
           return h.li.class("md-task").children(
             h.input
               .attrs({ type: "checkbox", "aria-label": "Task" })
-              .checked(task[1] !== " ")
-              .disabled(true),
+              .checked(checked)
+              .disabled(!editable || m.busy || !m.online)
+              .on("change", () =>
+                thread && row
+                  ? send(
+                      Action.cases.TaskCheck.make({
+                        id: thread.id,
+                        index: position,
+                        time: row.time,
+                        item,
+                        checked: !checked,
+                      }),
+                    )
+                  : undefined,
+              ),
             h.div.children(
               h.p.children(
                 start.token.content.slice(task[0].length),

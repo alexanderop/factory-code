@@ -24,9 +24,9 @@ export type RewindPlan = typeof RewindPlan.Type;
 export function editableTurn(run: Run, index: number) {
   return (
     canCheckFolder(run) &&
-    !run.paired &&
+    (!run.paired || !!run.paired.workspace) &&
     !run.missing &&
-    !run.id.startsWith("remote-") &&
+    (!run.id.startsWith("remote-") || !!run.paired?.workspace) &&
     index >= (run.sideChat?.start ?? 0) &&
     run.entries[index]?.kind === "request"
   );

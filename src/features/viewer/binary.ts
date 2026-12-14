@@ -4,6 +4,7 @@ import { uploadUrl } from "../../../shared/uploads.ts";
 
 export const Source = S.Union([
   WorkspaceDocument,
+  S.Struct({ local: S.instanceOf(Blob) }),
   S.Struct({ upload: S.String, size: S.Int }),
 ]);
 
@@ -25,9 +26,15 @@ export function download(data: Blob, name: string) {
 export async function fetchDocument(
   source: Source,
   signal: AbortSignal,
-  kind: "PDF" | "Archive" | "SQLite",
+  kind: "PDF" | "Archive" | "SQLite" | "Media",
 ) {
   const large = kind + " previews support up to 64 MiB.";
+
+  if ("local" in source) {
+    if (source.local.size > documentLimit) throw Error(large);
+
+    return source.local;
+  }
 
   if ("upload" in source && source.size > documentLimit) throw Error(large);
 

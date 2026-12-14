@@ -15,6 +15,17 @@ const navigating = BrowserAction.isAnyOf([
 ]);
 
 export const browserUpdates = {
+  OpenInBrowser: Workspace.update("OpenInBrowser", ($, { url }) =>
+    $.evolve({
+      modal: "",
+      preview: { ...$.model.preview, open: true, loading: true },
+    }).run(
+      PreviewRequest.make({
+        id: $.model.thread,
+        action: BrowserAction.cases.Open.make({ url }),
+      }),
+    ),
+  ),
   PreviewEdit: Workspace.update("PreviewEdit", ($, { patch }) =>
     $.evolve({ preview: { ...$.model.preview, ...patch } }),
   ),
@@ -65,6 +76,11 @@ export const browserUpdates = {
       if (BrowserAction.guards.Reset(action))
         return $.evolve({
           preview: { ...initialPreview, open: true, large: preview.large },
+        });
+
+      if (BrowserAction.guards.Profile(action))
+        return $.evolve({
+          preview: { ...preview, text, address: null, loading: false },
         });
 
       if (navigating(action))

@@ -36,6 +36,9 @@ const run = Effect.gen(function* () {
     bedrock === "1",
     uploads(home),
     process.env.FACTORY_CODE_RUNNER_ALLOW_FULL_ACCESS === "1",
+    process.env.FACTORY_CODE_RUNNER_TERMINAL === "1",
+    home,
+    process.env.FACTORY_CODE_RUNNER_WORKSPACE === "1",
   );
 
   engine.initialize();
@@ -49,6 +52,7 @@ const run = Effect.gen(function* () {
     ),
     () =>
       Effect.sync(() => {
+        host.shutdownTerminals();
         host.close();
         host.closeAllConnections();
       }),

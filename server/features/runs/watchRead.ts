@@ -25,16 +25,22 @@ const query = `query FactoryCodeWatch($owner:String!, $repo:String!, $number:Int
           }
         }
       } } }
-      comments(last:100) { nodes { id updatedAt author { login } } }
-      reviews(last:100) { nodes { id updatedAt state author { login } } }
-      reviewThreads(last:50) { nodes { comments(last:10) { nodes { id updatedAt author { login } } } } }
+      timelineItems(last:100,itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT,REOPENED_EVENT,CLOSED_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { __typename ... on Node { id } } }
+      comments(last:100) { pageInfo {hasPreviousPage} nodes { id updatedAt author { login } } }
+      reviews(last:100) { pageInfo {hasPreviousPage} nodes { id updatedAt state author { login } } }
+      reviewThreads(last:50) { pageInfo {hasPreviousPage} nodes { comments(last:10) { pageInfo {hasPreviousPage} nodes { id updatedAt author { login } } } } }
     }
   }
 }`;
 
 const actor = S.NullOr(S.Struct({ login: S.String }));
 const remark = S.Struct({ id: S.String, updatedAt: S.String, author: actor });
-const nodes = <A extends S.Top>(node: A) => S.Struct({ nodes: S.Array(node) });
+
+const nodes = <A extends S.Top>(node: A) =>
+  S.Struct({
+    nodes: S.Array(node),
+    pageInfo: S.optionalKey(S.Struct({ hasPreviousPage: S.Boolean })),
+  });
 
 const check = S.Union([
   S.Struct({
@@ -71,6 +77,9 @@ const pull = S.Struct({
   mergeable: S.Literals(["CONFLICTING", "MERGEABLE", "UNKNOWN"]),
   isInMergeQueue: S.Boolean,
   commits: nodes(S.Struct({ commit })),
+  timelineItems: S.optionalKey(
+    nodes(S.Struct({ id: S.String, __typename: S.String })),
+  ),
   comments: nodes(remark),
   reviews: nodes(S.Struct({ ...remark.fields, state: S.String })),
   reviewThreads: nodes(S.Struct({ comments: nodes(remark) })),
@@ -134,6 +143,9 @@ function snapshot(
     allPassed: outcomes.length > 0 && outcomes.every((c) => c.passed),
     failures: outcomes.flatMap((c) => (!c.passed && !c.pending ? [c.key] : [])),
     finished: outcomes.flatMap((c) => (!c.pending ? [c.key] : [])),
+    ...(p.timelineItems
+      ? { events: p.timelineItems.nodes.map((n) => n.__typename + "/" + n.id) }
+      : undefined),
     remarks: remarks.map((r) => r.id + "/" + r.updatedAt),
   };
 }
@@ -170,8 +182,59 @@ export async function readWatch(ref: PullRef, api: GitHubApi) {
     const contexts = c.statusCheckRollup?.contexts;
     checks.push(...(contexts?.nodes ?? []));
 
-    if (!contexts?.pageInfo.hasNextPage)
-      return snapshot(p, viewer.login, checks);
+    if (!contexts?.pageInfo.hasNextPage) {
+      const summary = snapshot(p, viewer.login, checks);
+      const root = "repos/" + ref.repo;
+
+      const older = [
+        ...(p.comments.pageInfo?.hasPreviousPage
+          ? [root + "/issues/" + ref.number + "/comments"]
+          : []),
+        ...(p.reviews.pageInfo?.hasPreviousPage
+          ? [root + "/pulls/" + ref.number + "/reviews"]
+          : []),
+        ...(p.reviewThreads.pageInfo?.hasPreviousPage ||
+        p.reviewThreads.nodes.some((t) => t.comments.pageInfo?.hasPreviousPage)
+          ? [root + "/pulls/" + ref.number + "/comments"]
+          : []),
+      ];
+
+      const remarks = new Set(summary.remarks);
+
+      for (const path of older) {
+        for (let page = 1; page <= 50; page++) {
+          const list = S.decodeUnknownSync(
+            S.Array(
+              S.Struct({
+                node_id: S.String,
+                user: actor,
+                updated_at: S.optionalKey(S.String),
+                submitted_at: S.optionalKey(S.NullOr(S.String)),
+                state: S.optionalKey(S.String),
+              }),
+            ),
+          )(await api(path + "?per_page=100&page=" + page));
+
+          for (const row of list)
+            if (
+              row.user &&
+              row.user.login.toLowerCase() !== viewer.login.toLowerCase() &&
+              row.state !== "PENDING" &&
+              !remarks.has(row.node_id + "/" + row.updated_at)
+            )
+              remarks.add(
+                row.node_id + "/" + (row.updated_at ?? row.submitted_at ?? ""),
+              );
+
+          if (list.length < 100) break;
+
+          if (page === 50) throw Error("Incomplete feedback history.");
+        }
+      }
+
+      return { ...summary, remarks: [...remarks] };
+    }
+
     cursor = contexts.pageInfo.endCursor;
 
     if (!cursor) break;

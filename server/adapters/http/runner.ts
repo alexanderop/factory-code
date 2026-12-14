@@ -1,3 +1,7 @@
+import { previewResource } from "./tunnels.ts";
+import { workspaceDocument } from "./documents.ts";
+import { runnerTerminals } from "./terminals.ts";
+import { discover } from "../agents/discovery.ts";
 import { listSkills } from "../agents/skills.ts";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
@@ -5,6 +9,7 @@ import { Schema } from "effect";
 import type { RunService } from "../../features/runs/service.ts";
 import { git } from "../workspace.ts";
 import { explain } from "../../domain/errors.ts";
+import { terminals } from "../terminal.ts";
 import { hostedRuns } from "../../features/runner/hosted.ts";
 import type { Uploads } from "../uploads.ts";
 import type { Attachment } from "../../../shared/uploads.ts";
@@ -15,17 +20,28 @@ import { RunnerRequest, Transfer } from "../../../shared/runner.ts";
 export function runnerHost(
   engine: Pick<
     RunService,
-    "store" | "act" | "handle" | "steering" | "streams" | "permissions"
+    | "store"
+    | "act"
+    | "handle"
+    | "steering"
+    | "streams"
+    | "permissions"
+    | "sessions"
   >,
   paths: Record<string, string>,
   secret: string,
   bedrock: boolean,
   storage: Uploads,
   allowFullAccess = false,
+  allowTerminal = false,
+  home?: string,
+  workspace = false,
 ) {
   if (!/^[!-~]{32,512}$/.test(secret))
     throw Error("Use a runner token with at least 32 non-space characters.");
   const auth = Buffer.from("Bearer " + secret);
+
+  const shells = allowTerminal ? terminals(engine.store) : undefined;
 
   const { handle, scope } = hostedRuns(
     engine,
@@ -35,7 +51,11 @@ export function runnerHost(
     storage.verify,
     allowFullAccess,
     (project, id, provider) =>
-      listSkills(engine.store.state(), project, id, provider),
+      listSkills(engine.store.state(), project, id, provider, home),
+    allowTerminal,
+    (refresh) => discover(engine.store.state().providers, refresh, home),
+    workspace,
+    shells,
   );
 
   function prune() {
@@ -53,7 +73,11 @@ export function runnerHost(
     async (req, res) => {
       const send = (
         status: number,
-        result: string | Attachment | Awaited<ReturnType<typeof handle>>,
+        result:
+          | Awaited<ReturnType<typeof previewResource>>
+          | string
+          | Attachment
+          | Awaited<ReturnType<typeof handle>>,
       ) => {
         res.writeHead(status, {
           "Content-Type": "application/json",
@@ -102,13 +126,33 @@ export function runnerHost(
         for await (const part of req) {
           size += part.length;
 
-          if (size > 1600000) return send(413, "Request too large.");
+          if (size > 36 * 1024 * 1024) return send(413, "Request too large.");
           chunks.push(part);
         }
 
         const command = Schema.decodeUnknownSync(RunnerRequest)(
           JSON.parse(Buffer.concat(chunks).toString()),
         );
+
+        if (RunnerRequest.isAnyOf(["Preview", "Document"])(command)) {
+          scope(command.project, command.id);
+          const run = engine.store.get(command.id);
+
+          if (!workspace || !run.paired || run.archived)
+            throw Error("Runner preview disabled.");
+
+          if (RunnerRequest.guards.Document(command))
+            return workspaceDocument(run, command, res);
+
+          return send(
+            200,
+            await previewResource(
+              command.port,
+              command.path,
+              process.env.FACTORY_CODE_PREVIEW_PORTS ?? "",
+            ),
+          );
+        }
 
         send(200, await handle(command));
       } catch (error) {
@@ -121,5 +165,18 @@ export function runnerHost(
   timer.unref();
   server.once("close", () => clearInterval(timer));
 
-  return server;
+  const shutdownTerminals = allowTerminal
+    ? runnerTerminals(
+        server,
+        engine.store,
+        scope,
+        (supplied) =>
+          supplied.length === auth.length && timingSafeEqual(supplied, auth),
+        shells,
+      )
+    : () => undefined;
+
+  server.once("close", shutdownTerminals);
+
+  return Object.assign(server, { shutdownTerminals });
 }

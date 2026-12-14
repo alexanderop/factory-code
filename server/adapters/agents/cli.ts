@@ -4,9 +4,11 @@ import {
   MissingSession,
   type NativeSession,
 } from "./nativeSession.ts";
+import { acpCommand, acpTurn } from "./acp.ts";
 import { workingGoal } from "../../../shared/goals.ts";
 import { quoteCodexSkills } from "./codexSkills.ts";
 import { claudeInvocation } from "./claudeSkills.ts";
+import { serverFlags } from "../accounts.ts";
 import { claudeModes } from "./permissions.ts";
 import { claudeFiles, imagePaths } from "./steerFiles.ts";
 import { command } from "./command.ts";
@@ -183,6 +185,69 @@ async function execute(
   if (control?.summarizing) {
     const selected = run.provider === "factory" ? worker : run;
 
+    if (
+      control.onCompacted &&
+      run.nativeSession &&
+      !run.factory.path &&
+      !run.paired &&
+      !run.nativeSession.interrupted
+    ) {
+      const session = nativeSession(run, true, () => {}, false, true);
+
+      if (session?.resume && !session.path && !session.forkAt) {
+        if (run.provider === "codex")
+          await codexServer({
+            compact: true,
+            session,
+            mode: run.permission ?? "standard",
+            cwd: run.cwd,
+            model: run.model,
+            effort: "",
+            guidance: "",
+            input: "",
+            images: [],
+            tools: [],
+            sandbox: "workspace-write",
+            signal,
+            progress,
+          });
+        else
+          await command(
+            run.cwd,
+            "claude",
+            [
+              "-p",
+              "--resume",
+              session.resume,
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--tools",
+              "",
+              "--strict-mcp-config",
+              "--mcp-config",
+              '{"mcpServers":{}}',
+            ],
+            "/compact",
+            signal,
+            progress,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            claudeSession(session, true),
+          );
+        control.onCompacted();
+
+        return "Provider session compacted.";
+      }
+    }
+
+    if (!["codex", "claude-code"].includes(selected.provider))
+      throw Error("Select Codex or Claude for compaction.");
+
     return summarize(
       selected.provider,
       selected.model,
@@ -291,6 +356,31 @@ async function execute(
   const effort = run.provider === "factory" ? "" : (run.effort ?? "");
 
   if (run.provider !== "factory") checkChoice({ provider, model, effort });
+  const acp = acpCommand(provider);
+
+  if (acp) {
+    if (
+      run.design ||
+      run.factory.path ||
+      !["standard", "supervised"].includes(mode)
+    )
+      throw Error(
+        "Use a direct ACP thread with default or supervised permissions.",
+      );
+
+    return acpTurn(
+      acp,
+      run.cwd,
+      model,
+      input,
+      signal,
+      progress,
+      control?.permission,
+    );
+  }
+
+  if (provider !== "codex" && provider !== "claude-code")
+    throw Error("Agent is unavailable.");
   const flags = model ? ["--model", model] : [];
 
   if (effort) {
@@ -380,6 +470,7 @@ async function execute(
           ...(claude?.args ?? ["--no-session-persistence"]),
           ...(directories.length ? ["--add-dir", ...directories] : []),
           ...tools.claude,
+          ...(run.design ? [] : serverFlags(provider)),
           ...flags,
         ],
         input,
@@ -411,7 +502,7 @@ async function execute(
         guidance,
         input,
         images,
-        tools: tools.codex,
+        tools: [...tools.codex, ...(run.design ? [] : serverFlags(provider))],
         sandbox: run.design ? "read-only" : "workspace-write",
         signal,
         progress,
@@ -428,6 +519,7 @@ async function execute(
           ...(run.folder ? ["--skip-git-repo-check"] : []),
           ...images.map((path) => "--image=" + path),
           ...tools.codex,
+          ...(run.design ? [] : serverFlags(provider)),
           "-c",
           "developer_instructions=" + JSON.stringify(guidance),
           "--sandbox",
@@ -453,6 +545,8 @@ async function execute(
 
 export function installed() {
   return [
+    ...["gemini", "opencode"].filter(available),
+    ...(process.env.FACTORY_CODE_ACP ? ["acp"] : []),
     ...(available("codex") ? ["codex"] : []),
     ...(available("claude") ? ["claude-code"] : []),
   ];

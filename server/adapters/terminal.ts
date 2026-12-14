@@ -1,3 +1,10 @@
+import { readlink } from "node:fs/promises";
+import { basename } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
+import { listeners as listeningServers } from "./listeners.ts";
+import type { ServersRequest } from "../../shared/terminal.ts";
 import type { Script } from "../../shared/projectActions.ts";
 import type { Run } from "../../shared/contracts.ts";
 import type { ShellAction } from "../../shared/terminal.ts";
@@ -57,7 +64,34 @@ function openShell(
   const session = crypto.randomUUID();
   const listeners = new Set<Output>();
   const history = scrollback();
+  let last = Date.now();
+
+  const touch = () => {
+    last = Date.now();
+  };
+
+  let osc = "";
+  let reported = "";
   pty.onData((data) => {
+    touch();
+    osc = (osc + data).slice(-4096);
+
+    // OSC 7 separates shell directory reports with BEL or ST.
+    // oxlint-disable-next-line no-control-regex
+    const match = /\x1b\]7;file:\/\/[^/]*(\/[^\x07\x1b]+)(?:\x07|\x1b\\)/.exec(
+      osc,
+    );
+
+    if (match) {
+      try {
+        reported = decodeURIComponent(match[1]);
+      } catch {
+        reported = "";
+      }
+
+      osc = "";
+    }
+
     history.append(data);
 
     for (const write of listeners) write(data);
@@ -118,6 +152,10 @@ function openShell(
 
   return {
     cwd,
+    touch,
+    last: () => last,
+    reported: () => reported,
+    shell: basename(shell),
     pty,
     session,
     attach,
@@ -133,6 +171,9 @@ export function terminals(store: Store) {
     id: string;
     slot: Slot;
     action?: ShellAction;
+    directory?: string;
+    idle?: boolean;
+    checked?: number;
   };
 
   const sessions = new Map<string, Session>();
@@ -140,10 +181,76 @@ export function terminals(store: Store) {
   const listeners = new Set<(live: RunningShells) => void>();
 
   function live() {
-    return Array.from(sessions.values(), ({ id, slot, action }) =>
-      action ? { id, slot, action } : { id, slot },
+    return Array.from(
+      sessions.values(),
+      ({ id, slot, action, directory, idle, shell }) => ({
+        id,
+        slot,
+        shell,
+        ...(action ? { action } : undefined),
+        ...(directory ? { directory } : undefined),
+        idle: !!idle,
+      }),
     );
   }
+
+  let checking = false;
+
+  async function metadata() {
+    if (checking || !sessions.size) return;
+    checking = true;
+    let changed = false;
+    const threshold = (store.state().daily?.idleMinutes ?? 10) * 60000;
+
+    try {
+      for (const session of sessions.values()) {
+        if (session.finished()) continue;
+        const idle = Date.now() - session.last() >= threshold;
+
+        if (idle !== session.idle) {
+          session.idle = idle;
+          changed = true;
+        }
+
+        if ((session.checked ?? 0) >= session.last()) continue;
+        session.checked = session.last();
+        let cwd = session.reported();
+
+        try {
+          const pid = session.pty.pid;
+
+          if (process.platform === "linux")
+            cwd = await readlink("/proc/" + pid + "/cwd");
+          else if (process.platform === "darwin")
+            cwd =
+              (
+                await promisify(execFile)(
+                  "lsof",
+                  ["-a", "-p", String(pid), "-d", "cwd", "-Fn"],
+                  { timeout: 1500 },
+                )
+              ).stdout
+                .split("\n")
+                .find((x) => x.startsWith("n/"))
+                ?.slice(1) ?? cwd;
+        } catch {
+          /* OSC 7 is available in integrated shells without lsof. */
+        }
+
+        if (cwd && cwd !== session.directory) {
+          session.directory = cwd;
+          changed = true;
+        }
+      }
+    } finally {
+      checking = false;
+
+      if (changed) publish();
+    }
+  }
+
+  const clock = setInterval(() => void metadata(), 1500);
+  clock.unref();
 
   function subscribe(notify: (items: RunningShells) => void) {
     listeners.add(notify);
@@ -322,6 +429,7 @@ export function terminals(store: Store) {
 
     if (TerminalAction.guards.Input(action)) {
       if (action.text.length > 65536) throw Error("Input too long.");
+      existing.touch();
       existing.pty.write(action.text);
     } else if (TerminalAction.guards.Resize(action))
       existing.pty.resize(action.cols, action.rows);
@@ -332,6 +440,7 @@ export function terminals(store: Store) {
   }
 
   function close() {
+    clearInterval(clock);
     unsubscribe();
 
     for (const terminal of sessions.values()) terminal.stop();
@@ -361,5 +470,41 @@ export function terminals(store: Store) {
     return false;
   }
 
-  return { handle, close, urls, hasShell, subscribe, runScript, stopOnSettle };
+  async function servers({ id, slot, stop }: typeof ServersRequest.Type) {
+    const key = id + "/" + slot;
+    const session = sessions.get(key);
+
+    if (!session || session.finished())
+      throw Error("Choose a running terminal.");
+    const items = await listeningServers(session.pty.pid);
+
+    if (sessions.get(key) !== session || session.finished())
+      throw Error("Terminal changed.");
+
+    if (!stop) return items;
+
+    const found = items.find(
+      (s) => s.pid === stop.pid && s.port === stop.port && s.name === stop.name,
+    );
+
+    if (!found || found.pid <= 1) throw Error("Server changed. Refresh first.");
+    process.kill(found.pid, "SIGTERM");
+
+    await delay(200);
+
+    if (sessions.get(key) !== session || session.finished()) return [];
+
+    return listeningServers(session.pty.pid);
+  }
+
+  return {
+    servers,
+    handle,
+    close,
+    urls,
+    hasShell,
+    subscribe,
+    runScript,
+    stopOnSettle,
+  };
 }

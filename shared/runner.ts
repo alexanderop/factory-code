@@ -1,9 +1,19 @@
 import { Schema as S } from "effect";
+import { WorkspaceDocument } from "./documents.ts";
+import { SessionArchive } from "./sessionTransfer.ts";
 import { SkillProvider } from "./skills.ts";
 import { Attachment, optionalAttachments } from "./uploads.ts";
 import { Approval, PermissionMode } from "./permissions.ts";
 import { ReplyPreview } from "./streaming.ts";
-import { Action, Provider, Run, Control, PairedOptions } from "./contracts.ts";
+import { Script } from "./projectActions.ts";
+import {
+  Reply,
+  Action,
+  Provider,
+  Run,
+  Control,
+  PairedOptions,
+} from "./contracts.ts";
 
 export const RunnerInput = S.Union([
   Action.cases.Start,
@@ -56,8 +66,50 @@ const start = {
   direct: S.Boolean,
 };
 
+export const WorkspaceCommand = S.Union([
+  Action.cases.Files,
+  Action.cases.SideChat,
+  Action.cases.Delegate,
+  Action.cases.DeleteSide,
+  Action.cases.BranchThread,
+  Action.cases.CheckRewind,
+  Action.cases.Rewind,
+  Action.cases.CheckFolder,
+]);
+
+export type WorkspaceCommand = typeof WorkspaceCommand.Type;
+
+export const WorkspaceResult = S.Struct({
+  id: S.String,
+  files: Reply.fields.files,
+  rewindPlan: Reply.fields.rewindPlan,
+});
+
+export const Resource = S.Struct({
+  status: S.Int,
+  mime: S.String,
+  body: S.String,
+});
+
 export const RunnerRequest = S.TaggedUnion({
+  Document: { project: S.String, ...WorkspaceDocument.fields },
+  Preview: { project: S.String, id: S.String, port: S.Int, path: S.String },
+  Workspace: {
+    project: S.String,
+    id: S.String,
+    version: S.Number,
+    action: WorkspaceCommand,
+  },
+  Script: {
+    project: S.String,
+    id: S.String,
+    version: S.Number,
+    script: Script,
+  },
+  ExportSession: { project: S.String, id: S.String, version: S.Number },
+  ImportSession: { project: S.String, id: S.String, archive: SessionArchive },
   Inspect: { project: S.String },
+  Models: { project: S.String, refresh: S.Boolean },
   Skills: { project: S.String, id: S.String, provider: SkillProvider },
   Input: {
     project: S.String,

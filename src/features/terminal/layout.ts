@@ -2,6 +2,24 @@ import { Schema as S } from "effect";
 import { Slot } from "../../../shared/terminal.ts";
 import type { Model } from "../../app/model.ts";
 
+export function canOpenTerminal(m: Model) {
+  const run = m.data.runs.find((r) => r.id === m.thread);
+
+  if (!run || run.cloud || run.missing) return false;
+  const remote = run.remote;
+
+  if (!remote) return true;
+  const env = m.data.environments.find((e) => e.id === remote.environment);
+
+  return !!(
+    remote.interactive &&
+    remote.version &&
+    !run.archived &&
+    env?.projects[run.project] === remote.project &&
+    env.capabilities[run.project]?.terminal
+  );
+}
+
 export const maxPanes = 4;
 
 const Group = S.Struct({

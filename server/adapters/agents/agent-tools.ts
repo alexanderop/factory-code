@@ -2,6 +2,7 @@ import {
   validQuestions,
   type QuestionItem,
 } from "../../../shared/questions.ts";
+import { WorkspaceOffer } from "../../../shared/activity.ts";
 import type { AgentPull } from "../../../shared/pulls.ts";
 import { parsePull, pullUrl } from "../../../shared/linkedPulls.ts";
 import { readSources } from "./transcripts.ts";
@@ -200,6 +201,7 @@ function attach(
   card:
     | HtmlCard
     | Proposal
+    | { offer: typeof WorkspaceOffer.Type }
     | { pull: AgentPull }
     | { questions: readonly QuestionItem[] },
 ) {
@@ -212,6 +214,40 @@ function attach(
   renameSync(file + ".tmp", file);
   count++;
 }
+
+server.registerTool(
+  "request_worktree",
+  {
+    description:
+      "Ask the user to approve a new isolated worktree and delegate a specific task there. Wait for approval.",
+    inputSchema: { task: z.string().trim().min(1).max(4000) },
+  },
+  async ({ task }) => {
+    attach({ offer: WorkspaceOffer.cases.Worktree.make({ task }) });
+
+    return {
+      content: [
+        { type: "text", text: "Worktree requested. No task has been started." },
+      ],
+    };
+  },
+);
+
+server.registerTool(
+  "group_thread",
+  {
+    description:
+      "Suggest grouping this thread with other threads by group name. The user approves the change.",
+    inputSchema: { name: z.string().trim().min(1).max(64) },
+  },
+  async ({ name }) => {
+    attach({ offer: WorkspaceOffer.cases.Group.make({ name }) });
+
+    return {
+      content: [{ type: "text", text: "Group change offered to the user." }],
+    };
+  },
+);
 
 server.registerTool(
   "link_pull_request",

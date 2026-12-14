@@ -1,4 +1,5 @@
-import type { Action, Run } from "../../../shared/contracts.ts";
+import { Action, type Run } from "../../../shared/contracts.ts";
+import { GitRequest } from "../../../shared/git.ts";
 import { canAsk, sideAgent, unused } from "../../../shared/sideChats.ts";
 import { branchPoint } from "../../../shared/forks.ts";
 import { checkChoice, effortFields } from "../../../shared/models.ts";
@@ -14,7 +15,9 @@ export function sideChats(
   workers: Execution,
   launch: (run: Run) => string,
 ) {
-  return (action: Extract<Action, { _tag: "SideChat" | "DeleteSide" }>) => {
+  return (
+    action: Extract<Action, { _tag: "SideChat" | "DeleteSide" | "Delegate" }>,
+  ) => {
     const parent = store.get(action.id);
 
     if ("unused" in action) {
@@ -32,6 +35,7 @@ export function sideChats(
     }
 
     if (
+      parent.remote ||
       !canAsk(parent) ||
       action.expected !== branchPoint(parent, null) ||
       action.provider === "example"
@@ -47,7 +51,7 @@ export function sideChats(
 
     if (action.attachments?.length) files.verifyUploads(action.attachments);
     referencedRuns(runs, parent.id, action.prompt, action.threadAccess);
-    const id = crypto.randomUUID();
+    const id = (parent.paired ? "remote-" : "") + crypto.randomUUID();
     const now = Date.now();
 
     // Inherit stable conversation text, never an in-flight gate or another
@@ -80,6 +84,7 @@ export function sideChats(
 
     const fresh: Run = {
       id,
+      ...(parent.paired ? { paired: parent.paired } : undefined),
       permission: parent.permission ?? "standard",
       project: parent.project,
       title: "Side chat",
@@ -108,6 +113,53 @@ export function sideChats(
     };
 
     const run = parent.design ? { ...fresh, design: parent.design } : fresh;
+
+    if (Action.guards.Delegate(action)) {
+      const project = store
+        .state()
+        .projects.find((p) => p.id === parent.project);
+
+      if (
+        parent.design ||
+        !action.prompt.trim() ||
+        !providers.includes(agent.provider) ||
+        (action.isolated && (!project || project.folder || parent.folder))
+      )
+        throw Error(
+          "Choose an installed provider, task and available workspace.",
+        );
+      const { sideChat: _side, ...thread } = run;
+
+      const delegated: Run = {
+        ...thread,
+        title: action.prompt.trim().split("\n")[0].slice(0, 64),
+        delegation: { parent: parent.id, isolated: action.isolated },
+        origin: {
+          thread: parent.id,
+          title: parent.title,
+          root: parent.origin?.root ?? parent.id,
+          reply: inherited.length - 1,
+        },
+      };
+
+      const next = followUp(delegated, { ...action, ...agent }, providers);
+
+      if (action.isolated && project) {
+        const head = files.review(parent, GitRequest.cases.Status.make({}))
+          .history[0]?.sha;
+
+        if (!head) throw Error("Commit the workspace first.");
+
+        return launch({
+          ...next,
+          ...files.checkout(project, id, head),
+          folder: false,
+          inPlace: false,
+        });
+      }
+
+      return launch(next);
+    }
 
     if (!action.prompt.trim() && !action.attachments?.length) {
       store.save(run);

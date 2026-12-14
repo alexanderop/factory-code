@@ -178,6 +178,15 @@ export function restoreFiles(
     e.attachments?.length ? { ...e, attachments: local(e.attachments) } : e,
   );
 
+  if (run.rewindDraft)
+    run = {
+      ...run,
+      rewindDraft: {
+        ...run.rewindDraft,
+        attachments: local(run.rewindDraft.attachments),
+      },
+    };
+
   if (!run.queue) return { ...run, entries };
 
   const items = run.queue.items.map((t) =>

@@ -3,6 +3,8 @@ import { Schema as S } from "effect";
 export const FileRequest = S.TaggedUnion({
   List: {},
   Read: { path: S.String },
+  Create: { path: S.String, revision: S.Literal("new") },
+  Move: { path: S.String, destination: S.String, revision: S.String },
   Save: { path: S.String, revision: S.String, text: S.String },
 });
 

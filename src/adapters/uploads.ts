@@ -82,6 +82,20 @@ export function uploadEvents(emit: (message: Msg) => void) {
   }
 
   window.addEventListener(
+    "factory-preview-region",
+    (e) => {
+      if (!(e instanceof CustomEvent)) return;
+
+      const scope = document.querySelector<HTMLElement>(
+        '[data-upload-owner="' + CSS.escape(e.detail.owner) + '"]',
+      );
+
+      if (scope && e.detail.file instanceof File)
+        attach(scope, [e.detail.file]);
+    },
+    options,
+  );
+  window.addEventListener(
     "change",
     ({ target }) => {
       const scope = zone(target);

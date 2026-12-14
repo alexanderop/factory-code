@@ -1,8 +1,13 @@
+import { promptPanel } from "../features/composer/tools.ts";
+import { connectedPanel } from "../features/settings/connected.ts";
+import { dailyPanel } from "../features/settings/daily.ts";
 import {
   goalNotice,
   goalPanel,
   changeGoalPanel,
 } from "../features/threads/goals.ts";
+import { accountSettings } from "../features/settings/accounts.ts";
+import { delegationPanel } from "../features/threads/delegation.ts";
 import { sessionPanel } from "../features/context/sessions.ts";
 import { rewindDialog } from "../features/threads/rewind.ts";
 import {
@@ -56,6 +61,8 @@ import { previewContext, accessNote } from "../features/context/view.ts";
 import { attachmentDialog } from "../features/attachments/view.ts";
 import { linkDialog } from "../features/threads/LinkDialog.ts";
 import { editQueued, stashPanel } from "../features/threads/Prompts.ts";
+import { ExternalReader } from "../features/files/preview.ts";
+import { FileRequest } from "../../shared/files.ts";
 import { publicationDialog } from "../features/git/publish.ts";
 import { ThreadList } from "../features/threads/ThreadList.ts";
 import { Select } from "../components/Select.ts";
@@ -153,6 +160,8 @@ export function dialog(h: H, m: Model) {
         return actionDialog(h, m);
       case "Fork context":
         return r && findingsDialog(h, m, r);
+      case "Subagents":
+        return r && delegationPanel(h, m, r);
       case "Side chats":
         return r && sideList(h, m, r);
       case "New side question":
@@ -237,6 +246,12 @@ export function dialog(h: H, m: Model) {
             ),
           )
         );
+      case "Review URL":
+      case "Stack pull request":
+      case "Enable auto-merge":
+      case "Disable auto-merge":
+      case "Join merge queue":
+      case "Leave merge queue":
       case "Work on PR":
       case "Draft line comment":
       case "Submit review":
@@ -252,8 +267,16 @@ export function dialog(h: H, m: Model) {
         return modelPicker(h, m);
       case "Models":
         return modelSettings(h, m);
+      case "Accounts and tools":
+        return accountSettings(h);
       case "Providers":
         return h.div(
+          NavigationItem(h, {
+            label: "Accounts and tools",
+            detail: "Sign in, switch accounts, manage secrets and MCP servers",
+            icon: "Settings2",
+            onClick: set("modal", "Accounts and tools"),
+          }),
           NavigationItem(h, {
             label: "Models",
             detail: "Manage custom IDs, display names and project defaults",
@@ -337,7 +360,52 @@ export function dialog(h: H, m: Model) {
             }),
           ),
         );
+      case "External file":
+        return ExternalReader(h, { key: m.thread, props: { path: m.path } });
+      case "Create file":
+      case "Move file": {
+        const move = m.modal === "Move file";
+        const path = m.path.trim();
+
+        const doc = m.documents.find(
+          (d) => d.id === m.thread && d.path === m.openPath,
+        );
+
+        const request = move
+          ? FileRequest.cases.Move.make({
+              path: m.openPath,
+              destination: path,
+              revision: doc?.revision ?? "",
+            })
+          : FileRequest.cases.Create.make({ path, revision: "new" });
+
+        return h.div(
+          move && h.code(m.openPath),
+          h.p(
+            "Enter a path relative to the workspace. Missing folders will be created.",
+          ),
+          TextInput(h, "path", "Workspace path", m.path),
+          Actions(h).children(
+            Button(h, { label: "Cancel", onClick: Msg.Close() }),
+            Button(h, {
+              label: move ? "Move" : "Create",
+              variant: "primary",
+              disabled:
+                m.busy ||
+                !m.online ||
+                !path ||
+                m.paths.includes(path) ||
+                path.endsWith("/"),
+              onClick: send(Action.cases.Files.make({ id: m.thread, request })),
+            }),
+          ),
+        );
+      }
+
+      case "Pull PR updates":
       case "Update PR branch":
+      case "Publish repository":
+      case "Pull changes":
       case "Push branch":
       case "Open pull request":
         return publicationDialog(h, m);
@@ -996,6 +1064,14 @@ export function dialog(h: H, m: Model) {
           h.div(
             TextInput(h, "title", "Thread title", m.title).onMount(focus({})),
             canAsk(r) &&
+              !r.design &&
+              Button(h, {
+                label: "Subagents",
+                variant: "plain",
+                icon: "Users",
+                onClick: set("modal", "Subagents"),
+              }),
+            canAsk(r) &&
               Button(h, {
                 label: "Side chats",
                 icon: "MessageSquare",
@@ -1176,8 +1252,40 @@ export function dialog(h: H, m: Model) {
             Button(h, { label: "Remove theme", onClick: Msg.RemoveTheme() }),
           ),
         );
+      case "Prompt tools":
+        return promptPanel(h, m, r);
+      case "Worktrees":
+      case "Maintenance":
+      case "Automations":
+        return dailyPanel(h, m);
+      case "Connected workspaces":
+        return connectedPanel(h, m);
       case "Settings":
         return h.div(
+          NavigationItem(h, {
+            label: "Connected workspaces",
+            detail: "Repositories, offline queue, access and diagnostics",
+            icon: "Globe",
+            onClick: set("modal", "Connected workspaces"),
+          }),
+          NavigationItem(h, {
+            label: "Automations",
+            detail: "One-time and recurring agent runs",
+            icon: "Workflow",
+            onClick: set("modal", "Automations"),
+          }),
+          NavigationItem(h, {
+            label: "Worktrees",
+            detail: "Branches, folders, setup and previews",
+            icon: "GitBranch",
+            onClick: set("modal", "Worktrees"),
+          }),
+          NavigationItem(h, {
+            label: "Maintenance",
+            detail: "Context, idle time and cleanup",
+            icon: "Settings2",
+            onClick: set("modal", "Maintenance"),
+          }),
           !!m.data.projects.length &&
             NavigationItem(h, {
               label: "Projects",

@@ -80,6 +80,13 @@ export async function interact(
   await BrowserAction.matchOrElse(
     action,
     {
+      Zoom: async ({ percent }) => {
+        if (percent < 50 || percent > 200)
+          throw Error("Choose zoom from 50 to 200 percent.");
+        await page.evaluate((value) => {
+          document.documentElement.style.zoom = value + "%";
+        }, percent);
+      },
       Navigate: async (a) => {
         await page.goto(address(a.url, origin), nav);
       },

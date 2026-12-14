@@ -29,6 +29,9 @@ export type GitRequest = typeof GitRequest.Type;
 export const GitReview = S.Struct({
   branch: S.String,
   destination: S.String,
+  source: S.String,
+  upstream: S.String,
+  hasRemote: S.Boolean,
   repo: S.String,
   revision: S.String,
   files: S.Array(
@@ -53,8 +56,12 @@ export const GitReview = S.Struct({
 export type GitReview = typeof GitReview.Type;
 
 export const Publication = S.TaggedUnion({
-  UpdatePull: { expected: S.String },
+  SyncPull: { expected: S.String },
+  UpdatePull: { expected: S.String, fork: S.optionalKey(S.String) },
   Push: {},
+  Pull: { branch: S.String },
+  ConnectOrigin: { destination: S.String },
+  CreateOrigin: { repo: S.String, private: S.Boolean },
   PullRequest: {
     base: S.String,
     title: S.String,

@@ -11,6 +11,8 @@ export const captions = {
   output: "Output",
 };
 
+const premium = S.Number.check(S.isBetween({ minimum: 0, maximum: 10000 }));
+
 const rates = S.Struct({
   input: amount,
   read: amount,
@@ -19,10 +21,38 @@ const rates = S.Struct({
 });
 
 export const Prices = S.Array(
-  S.Struct({ key: S.String, target: S.String, rates: S.NullOr(rates) }),
+  S.Struct({
+    premium: S.optionalKey(premium),
+    key: S.String,
+    target: S.String,
+    rates: S.NullOr(rates),
+  }),
 );
 
 export type Prices = typeof Prices.Type;
+
+const CatalogRows = S.Array(
+  S.Struct({
+    provider: S.Literals(["codex", "claude-code", "opencode", "gemini", "acp"]),
+    model: S.String.check(S.isMaxLength(200)),
+    premium: S.optionalKey(premium),
+    ...rates.fields,
+  }),
+).check(S.isMaxLength(500));
+
+export function importPrices(prices: Prices, text: string): Prices {
+  const rows = S.decodeSync(S.fromJsonString(CatalogRows))(text);
+
+  if (!rows.length) throw Error("Empty price list.");
+  const next = new Map(prices.map((rule) => [rule.key, rule]));
+
+  for (const { provider, model, premium = 0, ...rates } of rows) {
+    const key = JSON.stringify([provider, model]);
+    next.set(key, { key, rates, premium, target: "" });
+  }
+
+  return [...next.values()];
+}
 
 export const tabs = ["Tokens", "Cost", "Limits", "Model prices"] as const;
 export const periods = [1, 7, 30, 90] as const;
@@ -35,6 +65,8 @@ export const Usage = S.Struct({
   project: S.String,
   thread: S.String,
   request: S.Int,
+  catalog: S.String,
+  premium: S.String,
   edit: S.String,
   target: S.String,
   input: S.String,
@@ -53,6 +85,8 @@ export const initialUsage: Usage = {
   project: "",
   thread: "",
   request: -1,
+  catalog: "",
+  premium: "0",
   edit: "",
   target: "",
   input: "",
@@ -68,6 +102,7 @@ export function editor(key: string, prices: Prices) {
   return {
     edit: key,
     target: rule?.target ?? "",
+    premium: String(rule?.premium ?? 0),
     input: String(price?.input ?? ""),
     read: String(price?.read ?? ""),
     write: String(price?.write ?? ""),
@@ -97,10 +132,14 @@ export function changePrices(prices: Prices, u: Usage, remove: boolean) {
   )
     return "Enter all four prices as non-negative numbers. Use 0 for a free category.";
 
+  if (!S.is(premium)(Number(u.premium)))
+    return "Use a premium between 0 and 10000 percent.";
+
   return [
     ...rest,
     {
       key: u.edit,
+      premium: Number(u.premium),
       target: "",
       rates: {
         input: Number(u.input),
@@ -180,7 +219,8 @@ function priced(
   const price = rules.get(key)?.rates;
 
   const cost = price
-    ? units.reduce((sum, k) => sum + price[k] * tokens[k], 0) / 1e6
+    ? (units.reduce((sum, k) => sum + price[k] * tokens[k], 0) / 1e6) *
+      (1 + (rules.get(key)?.premium ?? 0) / 100)
     : tokens.cost;
 
   return {

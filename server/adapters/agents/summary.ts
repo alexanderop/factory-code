@@ -1,4 +1,5 @@
 import { Schema as S } from "effect";
+import { agentEnvironment } from "../accounts.ts";
 import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ function disabledServers(cwd: string, signal: AbortSignal) {
       ["mcp", "list", "--json"],
       {
         cwd,
+        env: agentEnvironment(),
         signal,
         timeout: 12000,
         maxBuffer: 8 * 1024 * 1024,

@@ -64,11 +64,13 @@ export function recovery(h: H, m: Model, r: Run) {
   return h.div.class("pr-card").children(
     h.h3("Workspace folder unavailable"),
     h.p(
-      r.sideChat
-        ? "Restore this folder or move the parent to continue."
-        : "Sending is paused. Restore this folder or choose where the next message should run.",
+      r.remote
+        ? "Restore the folder on " + r.remote.name + " and check again."
+        : r.sideChat
+          ? "Restore this folder or move the parent to continue."
+          : "Sending is paused. Restore this folder or choose where the next message should run.",
     ),
-    Property(h, "Missing folder", r.cwd),
+    !r.remote && Property(h, "Missing folder", r.cwd),
     Actions(h).children(
       Button(h, {
         label: "Check again",
@@ -81,7 +83,8 @@ export function recovery(h: H, m: Model, r: Run) {
           }),
         ),
       }),
-      !r.sideChat &&
+      !r.remote &&
+        !r.sideChat &&
         !shared?.example &&
         Button(h, {
           label: shared ? "Change project folder" : "Choose folder",
@@ -89,7 +92,8 @@ export function recovery(h: H, m: Model, r: Run) {
           onClick: Msg.OpenMove({ id: r.id, folder: true }),
         }),
       moveButton(h, r),
-      !r.sideChat &&
+      !r.remote &&
+        !r.sideChat &&
         Button(h, {
           label: "Continue without project",
           variant: "plain",

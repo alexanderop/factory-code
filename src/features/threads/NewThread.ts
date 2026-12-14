@@ -26,6 +26,13 @@ export function NewThread(h: H, m: Model) {
   const env = environmentOf(m),
     direct = usesDirect(m);
 
+  const agent =
+    m.provider !== "factory" && m.provider !== "example"
+      ? m.provider
+      : m.data.providers.includes("codex")
+        ? "codex"
+        : "claude-code";
+
   return h.div.class("welcome scroll").children(
     h.div.class("welcome-body").children(
       m.draftGroup &&
@@ -75,6 +82,45 @@ export function NewThread(h: H, m: Model) {
           icon: "FileCode2",
           variant: "plain",
         }),
+      !env &&
+        !cloud &&
+        h.div.class("choices").children(
+          m.data.providers.includes(agent) &&
+            Button(h, {
+              label: "Open draft terminal",
+              icon: "Terminal",
+              variant: "plain",
+              disabled: m.busy || !m.online,
+              onClick: send(
+                Action.cases.Start.make({
+                  draftShell: true,
+                  project: p.id,
+                  revision: p.revision,
+                  from: "",
+                  direct: true,
+                  prompt: "Terminal draft",
+                  model: m.provider === agent ? m.model : "",
+                  provider: agent,
+                  ...(m.draftPermission
+                    ? { permission: m.draftPermission }
+                    : undefined),
+                  ...draftFields(m),
+                }),
+              ),
+            }),
+          !p.folder &&
+            Button(h, {
+              label: "Worktree options",
+              variant: "plain",
+              onClick: set("modal", "Worktrees"),
+            }),
+          !p.folder &&
+            Button(h, {
+              label: "Automations",
+              variant: "plain",
+              onClick: set("modal", "Automations"),
+            }),
+        ),
       h.div.class("choices").children(
         m.data.projects.map((project) =>
           Button(h, {

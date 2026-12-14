@@ -255,6 +255,22 @@ export function actionDialog(h: H, m: Model) {
           }),
         ),
       ),
+      h.label(
+        "Custom key binding",
+        h.input
+          .class(inputStyle)
+          .attrs({
+            "aria-label": "Custom key binding",
+            placeholder: "mod+shift+r",
+          })
+          .value(form.shortcut)
+          .on("input", (e) =>
+            change({ shortcut: e.value.trim().toLowerCase() }),
+          ),
+      ),
+      h.p(
+        "Use mod for Cmd or Ctrl. Add alt or shift before the key. Global shortcuts take precedence.",
+      ),
       h.h4("Automatic actions"),
       option("Run when a worktree is created", "runOnWorktreeCreate"),
       form.runOnWorktreeCreate &&
@@ -344,7 +360,9 @@ export function actionDialog(h: H, m: Model) {
           h.div.class("script-buttons").children(
             local &&
               Button(h, {
-                label: "Run",
+                label: selected(m)?.remote
+                  ? "Run on " + selected(m)?.remote?.name
+                  : "Run",
                 accessibleLabel: "Run " + item.name,
                 variant: "plain",
                 icon: "Play",

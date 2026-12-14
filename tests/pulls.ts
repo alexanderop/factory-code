@@ -100,13 +100,47 @@ try {
   await open();
   await see("Sort the results alphabetically.");
 
+  await page.route("**/api/pulls", (route) => route.abort());
+  await click("Refresh pull requests");
+  await see("Offline copy. Refresh before publishing.");
+  await see("Sort the results alphabetically.");
+  await page.unroute("**/api/pulls");
+  await click("Refresh pull requests");
+  await page
+    .getByText("Offline copy. Refresh before publishing.", { exact: true })
+    .waitFor({ state: "hidden" });
+
   if (process.env.PULL_SCREENSHOT)
     await page.screenshot({
       path: join(process.env.PULL_SCREENSHOT, "pull.png"),
     });
+  await click("Review URL");
+  await field("Review URL template").fill(
+    "https://review.example/{repo}/pull/{number}",
+  );
+  await click("Save link");
+  assert.equal(
+    await page.getByRole("link", { name: "Open review" }).getAttribute("href"),
+    "https://review.example/acme/demo/pull/7",
+  );
+  await click("Enable auto-merge");
+  await click("Confirm change");
+  await button("Disable auto-merge").waitFor();
+  await click("Join merge queue");
+  await click("Confirm change");
+  await button("Leave merge queue").waitFor();
   await click("Discussion (2)");
   await see("Ready for review");
   await see("Is this stable?");
+  await field("Reply on lib/sort.ts").fill("Verified locally.");
+  await click("Publish reply");
+  await see("Reply published.");
+  assert.deepEqual(
+    read("addPullRequestReviewThreadReply.json").body,
+    "Verified locally.",
+  );
+  await click("Resolve conversation");
+  await button("Reopen conversation").waitFor();
   await click("Commits (1)");
   await see("Alphabetical order");
   await click("Checks (2)");

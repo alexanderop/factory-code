@@ -15,7 +15,7 @@ export function canAsk(run: Run) {
   return (
     !run.sideChat &&
     !run.cloud &&
-    !run.remote &&
+    (!run.remote || !!run.paired?.workspace) &&
     !run.archived &&
     !run.missing &&
     run.provider !== "example"

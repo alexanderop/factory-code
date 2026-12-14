@@ -108,6 +108,19 @@ try {
     .getByRole("button", { name: "Add project", exact: true })
     .click();
   await richComposer(page);
+  await message.fill("Review the cha");
+  await page.locator(".inline-suggestion").waitFor();
+  await message.press("Tab");
+  await value("Review the changes and flag potential regressions.");
+  await message.fill("- [ ] task");
+  await page.locator(".message-input [data-task-marker]").click();
+  await value("- [x] task");
+  await message.fill("");
+  await click("Prompt tools");
+  await page.getByText("Insert code", { exact: true }).click();
+  await field("Code to insert").fill("const x = 1;");
+  await click("Insert code block");
+  await page.locator(".message-input .hljs-keyword").first().waitFor();
   await message.fill("Refine this idea");
   await message.press("Control+s");
   await value("");
@@ -163,6 +176,8 @@ try {
     name: "oversized.png",
     buffer: Buffer.concat([image.buffer, Buffer.alloc(10 * 1024 * 1024)]),
   });
+  await click("Remove oversized.jpg");
+  await click("Undo remove oversized.jpg");
   await click("Remove oversized.jpg");
 
   await picker.setInputFiles([sample, image]);

@@ -8,6 +8,7 @@ const args = Schema.Struct({
   text: Schema.String,
   titles: Schema.Record(Schema.String, Schema.String),
   hint: Schema.String,
+  suggestion: Schema.optionalKey(Schema.String),
   locked: Schema.Boolean,
   queue: Schema.Boolean,
   queueing: Schema.Boolean,

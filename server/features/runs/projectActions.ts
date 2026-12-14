@@ -101,10 +101,13 @@ export function projectActions(store: Store, busy: Set<string>) {
     });
   }
 
-  async function setup(run: Run, signal?: AbortSignal) {
+  async function setup(run: Run, signal?: AbortSignal, moved = false) {
+    const allowed = (r: Run) =>
+      moved ? local(r) && !!r.inPlace && !r.folder && !r.design : worktree(r);
+
     const runtime = host;
 
-    if (!runtime || !worktree(run)) return;
+    if (!runtime || !allowed(run)) return;
     const plan = settings(run.project);
 
     for (const action of plan.items) {
@@ -114,7 +117,7 @@ export function projectActions(store: Store, busy: Set<string>) {
 
       if (
         settings(run.project).revision !== plan.revision ||
-        !worktree(current) ||
+        !allowed(current) ||
         current.cwd !== run.cwd
       )
         throw Error(

@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import type { PullCheckout } from "../../shared/pulls.ts";
 import type { GitHubApi } from "../ports.ts";
 import { decodeDetail } from "./pullData.ts";
+import { mergeFetched } from "./git.ts";
 import { repository } from "./context.ts";
 import { git } from "./workspace.ts";
 
@@ -114,16 +115,45 @@ export async function preparePull(
   }
 }
 
+export async function syncPull(
+  cwd: string,
+  p: PullCheckout,
+  api: GitHubApi,
+  revision: string,
+) {
+  checkOrigin(cwd, p);
+
+  const remote = decodeDetail(
+    await api("repos/" + p.repo + "/pulls/" + p.number),
+  );
+
+  const latest = { ...p, head: remote.head.sha, base: remote.base.sha };
+  await preparePull(cwd, latest, api);
+
+  try {
+    git(cwd, "merge-base", "--is-ancestor", p.head, latest.head);
+    git(cwd, "merge-base", "--is-ancestor", "HEAD", latest.head);
+  } catch {
+    throw Error(
+      "The PR and checkout have diverged. Inspect them before continuing.",
+    );
+  }
+
+  return mergeFetched(cwd, revision, latest.head);
+}
+
 export async function checkPullPush(
   cwd: string,
   p: PullCheckout,
   sha: string,
   api: GitHubApi,
+  fork?: string,
 ) {
   if (
     !p.sourceRepo ||
-    p.sourceRepo.toLowerCase() !== p.repo.toLowerCase() ||
-    p.target === p.branch
+    (p.sourceRepo.toLowerCase() !== p.repo.toLowerCase()
+      ? !fork || fork !== p.sourceRepo
+      : !!fork || p.target === p.branch)
   )
     throw Error("Only a same-repository pull request branch can be updated.");
   await current(cwd, p, api);

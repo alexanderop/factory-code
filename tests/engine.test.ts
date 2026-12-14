@@ -1,3 +1,4 @@
+import { DailyChange, workspaceDefaults } from "../shared/daily.ts";
 import { goalAction } from "../shared/goals.ts";
 import { handoff } from "../server/domain/handoff.ts";
 import { RewindPlan } from "../shared/rewind.ts";
@@ -10,7 +11,8 @@ import { FileRequest } from "../shared/files.ts";
 import { pullDiscovery } from "../server/adapters/pullDiscovery.ts";
 import { linkedPulls } from "../shared/linkedPulls.ts";
 import { uploads } from "../server/adapters/uploads.ts";
-import { GitRequest } from "../shared/git.ts";
+import { publish } from "../server/features/runs/publication.ts";
+import { GitRequest, Publication } from "../shared/git.ts";
 import { describe, it, expect, afterEach } from "vitest";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -726,6 +728,202 @@ it("keeps pinned groups and approval versions over restarts", async () => {
     }),
   );
   expect((await until(next, "completed")).organization).toEqual(organization);
+});
+
+it("compacts an idle thread once and skips open terminals", async () => {
+  const engine = boot(temporary(), async (...args) =>
+    args[8]?.summarizing ? "Short summary" : "A complete answer. ".repeat(120),
+  );
+
+  const project = engine.store.state().projects[0];
+
+  const id = engine.act(
+    Action.cases.Start.make({
+      project: project.id,
+      revision: project.revision,
+      from: "",
+      provider: "codex",
+      model: "",
+      direct: true,
+      prompt: "Explain this code",
+    }),
+  );
+
+  const completed = await until(engine, "completed", id);
+  engine.store.setDaily({ ...engine.store.state().daily!, compactMinutes: 1 });
+  engine.daily.tick(() => true, completed.updated + 90000);
+  expect(engine.store.get(id).entries.some((row) => row.compactRequest)).toBe(
+    false,
+  );
+  engine.daily.tick(() => false, completed.updated + 90000);
+  const summarized = await until(engine, "completed", id);
+  expect(summarized.entries.some((row) => row.compaction)).toBe(true);
+  engine.daily.tick(() => false, summarized.updated + 90000);
+  expect(
+    engine.store.get(id).entries.filter((row) => row.compactRequest),
+  ).toHaveLength(1);
+});
+
+it("schedules durable runs once, skips missed intervals and protects edited worktrees", async () => {
+  const home = temporary();
+  const engine = boot(home, async () => "Scheduled result");
+  const project = engine.store.state().projects[0];
+
+  const change = (change: DailyChange) =>
+    engine.handle(
+      Action.cases.Daily.make({
+        change,
+        revision: engine.store.state().daily!.revision,
+      }),
+    );
+
+  git(project.path, "branch", "daily-base");
+  await change(
+    DailyChange.cases.Workspace.make({
+      project: project.id,
+      options: {
+        ...workspaceDefaults,
+        layout: "project",
+        branch: "daily-base",
+        sparse: "src",
+      },
+    }),
+  );
+  const now = Date.now() + 60000;
+  await change(
+    DailyChange.cases.Schedule.make({
+      id: "",
+      project: project.id,
+      name: "review",
+      prompt: "Review these files",
+      model: "",
+      provider: "codex",
+      minutes: 60,
+      next: now,
+    }),
+  );
+  const tick = () => engine.daily.tick(() => false, now + 3 * 3600000);
+  tick();
+  tick();
+  const job = engine.store.state().daily!.jobs[0];
+  expect(job.history).toHaveLength(1);
+  expect(job.history[0].error).toBe("");
+  expect(job.next).toBe(now + 4 * 3600000);
+  const run = await until(engine, "completed", job.history[0].run);
+  expect(run.cwd).toContain("/worktrees/" + project.id + "/");
+  expect(git(run.cwd, "sparse-checkout", "list").trim()).toBe("src");
+  expect(readFileSync(join(run.cwd, "src/todos.mjs"), "utf8")).toContain(
+    "addTodo",
+  );
+  engine.store.save({ ...run, archived: true });
+
+  const clean = () =>
+    change(DailyChange.cases.Clean.make({ id: run.id, version: run.updated }));
+
+  writeFileSync(join(run.cwd, "unsaved"), "keep");
+  await expect(clean()).rejects.toThrow(/clean/);
+  rmSync(join(run.cwd, "unsaved"));
+  await clean();
+  expect(engine.store.get(run.id).missing).toBe(true);
+  engine.close();
+  const reopened = boot(home);
+  reopened.daily.tick(() => false, now + 3 * 3600000);
+  expect(reopened.store.state().daily?.jobs[0].history).toHaveLength(1);
+});
+
+it("refuses dirty and diverging pulls without overwriting local work", async () => {
+  const home = temporary();
+  const engine = boot(home);
+  const run = await until(engine, "waiting");
+  const files = localAdapters(home, new Map()).files;
+  const repo = join(home, "remote.git");
+  git(home, "init", "--bare", repo);
+  files.connectOrigin(run.cwd, repo);
+  const review = () => files.review(run, GitRequest.cases.Status.make({}));
+  const target = "topic";
+  const pull = () => files.fastForward(run.cwd, target, review().revision);
+  writeFileSync(join(run.cwd, "local.txt"), "keep");
+  await expect(pull()).rejects.toThrow(/clean/);
+  git(run.cwd, "add", "-A");
+  git(run.cwd, "commit", "-m", "Local work");
+  const sha = git(run.cwd, "rev-parse", "HEAD").trim();
+  const other = join(home, "other");
+  git(home, "clone", run.cwd, other);
+  git(other, "reset", "--hard", "HEAD~1");
+  writeFileSync(join(other, "other.txt"), "other");
+  git(other, "add", "other.txt");
+  git(
+    other,
+    "-c",
+    "user.name=Tester",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "-m",
+    "Other work",
+  );
+  git(other, "push", repo, "HEAD:refs/heads/" + target);
+  await expect(pull()).rejects.toThrow(/fast-forward/);
+  expect(git(run.cwd, "rev-parse", "HEAD").trim()).toBe(sha);
+  expect(readFileSync(join(run.cwd, "local.txt"), "utf8")).toBe("keep");
+});
+
+it("creates only the reviewed GitHub repository and checks visibility before pushing", async () => {
+  const home = temporary();
+  const engine = boot(home);
+  const run = await until(engine, "waiting");
+  const files = localAdapters(home, new Map()).files;
+  const current: Run = { ...run, status: "completed" };
+  const state = files.review(current, GitRequest.cases.Status.make({}));
+
+  const action = Action.cases.Publish.make({
+    id: run.id,
+    revision: state.revision,
+    publication: Publication.cases.CreateOrigin.make({
+      repo: "team/test",
+      private: true,
+    }),
+  });
+
+  const calls: string[] = [];
+
+  const port = {
+    ...files,
+    push: async (cwd: string, sha: string, branch: string) => {
+      calls.push(
+        git(cwd, "remote", "get-url", "origin").trim() +
+          " " +
+          branch +
+          " " +
+          sha,
+      );
+    },
+  };
+
+  await expect(
+    publish(current, action, port, async (path) =>
+      path === "user"
+        ? { login: "me" }
+        : { full_name: "team/test", private: false },
+    ),
+  ).rejects.toThrow(/changed/);
+  expect(git(run.cwd, "remote")).toBe("");
+  await publish(current, action, port, async (path, body) => {
+    if (path === "user") return { login: "me" };
+    expect(path).toBe("orgs/team/repos");
+    expect(body).toEqual({ name: "test", private: true });
+
+    return { full_name: "team/test", private: true };
+  });
+  expect(calls).toEqual([
+    "https://github.com/team/test.git " +
+      current.branch +
+      " " +
+      state.history[0].sha,
+  ]);
+  await expect(
+    publish(current, action, port, async () => null),
+  ).rejects.toThrow(/Refresh/);
 });
 
 it("protects the approval gate, handles literal Git paths, and rejects stale reviews", async () => {

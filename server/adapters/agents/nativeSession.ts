@@ -1,4 +1,6 @@
 import { Schema as S } from "effect";
+import { importedRollout } from "../sessionTransfer.ts";
+import { accountId } from "../accounts.ts";
 import { sessionId } from "../../../shared/activity.ts";
 import type { Run } from "../../../shared/contracts.ts";
 import { workingGoal } from "../../../shared/goals.ts";
@@ -9,12 +11,13 @@ const validId = S.is(sessionId);
 export class MissingSession extends Error {}
 
 // Only use a local provider identifier for the immediately preceding request.
-// An intervening portable turn, compaction, workspace move or fork breaks this chain.
+// A fork reuses the saved ID only to branch at the retained provider turn.
 export function nativeSession(
   run: Run,
   enabled: boolean,
   report: Parameters<Agent>[4],
   recovered = false,
+  compacting = false,
 ) {
   const goal = workingGoal(run);
 
@@ -29,7 +32,8 @@ export function nativeSession(
   const index = run.entries.findLastIndex((e) => e.kind === "request");
   const latest = run.entries[index];
 
-  if (!latest || latest.watchTurn || latest.compactRequest) return;
+  if (!latest || latest.watchTurn || (latest.compactRequest && !compacting))
+    return;
   const saved = run.nativeSession;
 
   const previous = run.entries
@@ -38,10 +42,11 @@ export function nativeSession(
 
   const since = run.entries.slice(previous + 1, index);
 
-  const resume =
+  let resume =
     !recovered &&
     saved &&
     validId(saved.id) &&
+    (saved.account ?? "") === accountId() &&
     saved.owner === run.id &&
     saved.provider === run.provider &&
     saved.project === run.project &&
@@ -51,17 +56,46 @@ export function nativeSession(
     saved.request === previous &&
     previous >= 0 &&
     !since.some((e) => e.newSession || e.compaction) &&
-    (goal || since.some((e) => e.kind === "result" && e.session))
+    (goal ||
+      saved.imported ||
+      saved.interrupted ||
+      since.some((e) => e.kind === "result" && e.session))
       ? saved.id
       : undefined;
 
+  const imported =
+    saved?.imported && run.provider === "codex" ? resume : undefined;
+
+  const path = imported ? importedRollout(imported) : undefined;
+
+  if (imported && !path) resume = undefined;
+  const forkAt = resume ? saved?.forkAt : undefined;
+
   return {
     resume,
+    forkAt,
+    path,
+    point(turn: string) {
+      if (turn && turn.length <= 256 && !turn.startsWith("-"))
+        report("", undefined, undefined, undefined, { nativeTurn: turn });
+    },
     confirm(id: string) {
-      if (!validId(id) || (resume && id !== resume)) return false;
+      if (
+        !validId(id) ||
+        (resume && (forkAt || path ? id === resume : id !== resume))
+      )
+        return false;
       report("", undefined, undefined, undefined, {
         nativeId: id,
-        session: resume ? "resumed" : recovered ? "recovered" : "started",
+        ...(accountId() ? { account: accountId() } : undefined),
+        session:
+          forkAt || path
+            ? "forked"
+            : resume
+              ? "resumed"
+              : recovered || imported
+                ? "recovered"
+                : "started",
       });
 
       return true;
@@ -92,15 +126,41 @@ const missing = S.is(
   }),
 );
 
-export function claudeSession(session: NativeSession) {
+const assistant = S.is(
+  S.Struct({
+    type: S.Literal("assistant"),
+    uuid: sessionId,
+    parent_tool_use_id: S.optionalKey(S.NullOr(S.String)),
+  }),
+);
+
+const boundary = S.is(
+  S.Struct({
+    type: S.Literal("system"),
+    subtype: S.Literal("compact_boundary"),
+    session_id: sessionId,
+  }),
+);
+
+export function claudeSession(session: NativeSession, compacting = false) {
   const id = session.resume ?? crypto.randomUUID();
+
+  let compacted = false;
 
   let seen = false,
     absent = false,
     mismatch = false;
 
   return {
-    args: [session.resume ? "--resume" : "--session-id", id],
+    args: session.forkAt
+      ? [
+          "--resume",
+          id,
+          "--fork-session",
+          "--resume-session-at",
+          session.forkAt,
+        ]
+      : [session.resume ? "--resume" : "--session-id", id],
     observe(raw: S.Json) {
       if (
         !seen &&
@@ -115,13 +175,21 @@ export function claudeSession(session: NativeSession) {
         return;
       }
 
+      if (boundary(raw) && raw.session_id === id) compacted = true;
       seen = true;
+
+      if (assistant(raw) && !raw.parent_tool_use_id) session.point(raw.uuid);
 
       if (init(raw)) mismatch = !session.confirm(raw.session_id);
     },
     failure() {
       if (absent && !seen)
         return new MissingSession("Claude session unavailable.");
+
+      if (compacting && !compacted)
+        return Error(
+          "Claude did not confirm compaction. Check the CLI version or disable native compaction.",
+        );
 
       if (mismatch)
         return Error(

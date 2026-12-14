@@ -56,6 +56,7 @@ function wrapped(buffer: Terminal["buffer"]["active"], y: number) {
 
 export interface ShellEvents {
   root: string;
+  directory?: string;
   openFile(target: FileTarget): void;
   ended(message: string): void;
   selection(text: string): void;
@@ -92,7 +93,11 @@ export function navigation(
 
       if (!line) return callback(undefined);
 
-      const links = terminalLinks(line.text, events.root).flatMap((link) => {
+      const links = terminalLinks(
+        line.text,
+        events.root,
+        events.directory,
+      ).flatMap((link) => {
         const { index, text } = link;
         const start = line.point(index, false);
         const end = line.point(index + text.length, true);

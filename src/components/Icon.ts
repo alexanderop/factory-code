@@ -1,5 +1,7 @@
 import type { Html } from "@effect/ui/html";
 import {
+  Crop,
+  ListChecks,
   Columns2,
   Rows2,
   Ungroup,
@@ -82,6 +84,8 @@ import {
 } from "lucide";
 
 const icons = {
+  Crop,
+  ListChecks,
   Columns2,
   Rows2,
   Ungroup,

@@ -1,7 +1,7 @@
 import { Workspace } from "../../app/definition.ts";
 import type { Model } from "../../app/model.ts";
 import { setupPreview } from "../actions/update.ts";
-import { SaveTerminal } from "../../app/ports.ts";
+import { SaveTerminal, InspectServers } from "../../app/ports.ts";
 import { Slot } from "../../../shared/terminal.ts";
 import {
   activeGroup,
@@ -65,6 +65,14 @@ function drop(m: Model, slot: Slot) {
 }
 
 export const terminalUpdates = {
+  Servers: Workspace.update("Servers", ($, { id, slot, stop }) =>
+    $.evolve({ serversOpen: true, serverList: null }).run(
+      InspectServers.make({ id, slot, stop }),
+    ),
+  ),
+  Listeners: Workspace.update("Listeners", ($, { id, slot, items, error }) =>
+    $.evolve({ serverList: { id, slot, items, error } }),
+  ),
   ShellList: Workspace.update("ShellList", ($, { items }) => {
     const m = $.model;
     const terminals = { ...m.terminals };

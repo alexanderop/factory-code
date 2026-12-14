@@ -61,7 +61,22 @@ export async function pullThread(
 
   if (!factory) throw Error("Missing local factory.");
   const id = crypto.randomUUID();
-  const workspace = files.checkout(project, id, pull.head);
+
+  if (
+    action.original &&
+    (action.pullActionRevision !== undefined ||
+      store.state().runs.some((r) => r.cwd === project.path))
+  )
+    throw Error(
+      "Use a separate worktree when the original folder has a thread or automatic actions.",
+    );
+
+  const workspace = action.original
+    ? files.checkoutOriginal(project, id, pull.head)
+    : files.checkout(project, id, pull.head);
+
+  if (action.original)
+    store.put(files.inspect(project.id, project.path, project.example));
   const now = Date.now();
 
   const run: Run = {
@@ -93,7 +108,9 @@ export async function pullThread(
             pull.branch +
             " at " +
             pull.head.slice(0, 8) +
-            " in a separate worktree.",
+            (action.original
+              ? " in the original folder."
+              : " in a separate worktree."),
         ),
         pull: { repo: pull.repo, number: pull.number },
       },

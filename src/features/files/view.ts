@@ -1,3 +1,4 @@
+import { mediaPreview } from "./preview.ts";
 import { readerFor } from "../viewer/readers.ts";
 import { documentKind } from "../../../shared/documents.ts";
 import { previewDocument } from "../viewer/view.ts";
@@ -139,6 +140,7 @@ export function fileBrowser(h: H, m: Model, r: Run) {
   const dirty = doc && doc.text !== doc.draft;
 
   const Reader = readerFor(m.openPath);
+  const media = documentKind(m.openPath) === "media";
 
   const heading = [
     Button(h, {
@@ -152,6 +154,13 @@ export function fileBrowser(h: H, m: Model, r: Run) {
       .attr("title", m.openPath)
       .children(m.openPath),
     dirty && h.small("Unsaved"),
+    Button(h, {
+      label: "Move file",
+      icon: "Pencil",
+      variant: "icon",
+      disabled: pending || locked || !!dirty,
+      onClick: set("modal", "Move file"),
+    }),
     !m.compact &&
       !m.preview.open &&
       Button(h, {
@@ -182,7 +191,10 @@ export function fileBrowser(h: H, m: Model, r: Run) {
   }
 
   return h.div
-    .class("file-browser", (doc || Reader) && !m.fileIndex && "file-only")
+    .class(
+      "file-browser",
+      (doc || Reader || media) && !m.fileIndex && "file-only",
+    )
     .key(id)
     .onMount(load({ id }))
     .children(
@@ -200,6 +212,21 @@ export function fileBrowser(h: H, m: Model, r: Run) {
             variant: "icon",
             onClick: list(id),
             disabled: pending || m.listing === id,
+          }),
+        ),
+        h.div.class("line").children(
+          Button(h, {
+            label: "Create file",
+            icon: "Plus",
+            variant: "plain",
+            disabled: pending || locked,
+            onClick: set("modal", "Create file"),
+          }),
+          Button(h, {
+            label: "Open external file",
+            icon: "Folder",
+            variant: "icon",
+            onClick: set("modal", "External file"),
           }),
         ),
         h.div.class("scroll").children(
@@ -253,107 +280,123 @@ export function fileBrowser(h: H, m: Model, r: Run) {
             h.small(m.listing === id ? "Loading files…" : "No matching files"),
         ),
       ),
-      Reader
+      media
         ? h.div.class("file-view").children(
             h.div.class("line").children(...heading, mention),
-            Reader(h, {
-              key: JSON.stringify([id, m.openPath, r.workspaceVersion]),
-              props: {
-                name: m.openPath,
-                source: {
-                  id,
-                  path: m.openPath,
-                  version: r.workspaceVersion ?? "",
-                },
-              },
-            }),
-          )
-        : doc
-          ? h.div.class("file-view").children(
-              h.div.class("line").children(
-                ...heading,
-                Button(h, {
-                  label: preview
-                    ? "Edit source"
-                    : "Preview " + format(doc.path),
-                  variant: "plain",
-                  icon: preview ? "CodeXml" : "Eye",
-                  onClick: Msg.FilePreview({ scope: preview ? "" : scope }),
-                }),
-                !locked &&
-                  r.provider !== "example" &&
-                  m.reviewSelection?.kind === "file" &&
-                  m.reviewSelection.path === doc.path &&
-                  Button(h, {
-                    label: "Comment on selection",
-                    icon: "MessageSquare",
-                    onClick: Msg.ReviewLine({
-                      location: m.reviewSelection.location,
-                      source: m.reviewSelection.source,
-                    }),
-                  }),
-                mention,
-                Button(h, {
-                  label: dirty ? "Discard edits" : "Reload file",
-                  variant: "plain",
-                  onClick:
-                    unsaved.includes(doc.path) && m.listing !== id
-                      ? Msg.DiscardFile({
-                          id,
-                          path: doc.path,
-                          revision: doc.revision,
-                        })
-                      : read(doc.path),
-                  disabled: pending,
-                }),
-                Button(h, {
-                  label: "Save file",
-                  className: preview && !dirty ? "viewer-save" : "",
-                  variant: "primary",
-                  disabled:
-                    pending || locked || !dirty || unsaved.includes(doc.path),
-                  onClick: request(
+            h.div
+              .key(m.openPath)
+              .class("local-preview scroll")
+              .onMount(
+                mediaPreview({
+                  source: {
                     id,
-                    FileRequest.cases.Save.make({
+                    path: m.openPath,
+                    version: r.workspaceVersion ?? "",
+                  },
+                }),
+              ),
+          )
+        : Reader
+          ? h.div.class("file-view").children(
+              h.div.class("line").children(...heading, mention),
+              Reader(h, {
+                key: JSON.stringify([id, m.openPath, r.workspaceVersion]),
+                props: {
+                  name: m.openPath,
+                  source: {
+                    id,
+                    path: m.openPath,
+                    version: r.workspaceVersion ?? "",
+                  },
+                },
+              }),
+            )
+          : doc
+            ? h.div.class("file-view").children(
+                h.div.class("line").children(
+                  ...heading,
+                  Button(h, {
+                    label: preview
+                      ? "Edit source"
+                      : "Preview " + format(doc.path),
+                    variant: "plain",
+                    icon: preview ? "CodeXml" : "Eye",
+                    onClick: Msg.FilePreview({ scope: preview ? "" : scope }),
+                  }),
+                  !locked &&
+                    r.provider !== "example" &&
+                    m.reviewSelection?.kind === "file" &&
+                    m.reviewSelection.path === doc.path &&
+                    Button(h, {
+                      label: "Comment on selection",
+                      icon: "MessageSquare",
+                      onClick: Msg.ReviewLine({
+                        location: m.reviewSelection.location,
+                        source: m.reviewSelection.source,
+                      }),
+                    }),
+                  mention,
+                  Button(h, {
+                    label: dirty ? "Discard edits" : "Reload file",
+                    variant: "plain",
+                    onClick:
+                      unsaved.includes(doc.path) && m.listing !== id
+                        ? Msg.DiscardFile({
+                            id,
+                            path: doc.path,
+                            revision: doc.revision,
+                          })
+                        : read(doc.path),
+                    disabled: pending,
+                  }),
+                  Button(h, {
+                    label: "Save file",
+                    className: preview && !dirty ? "viewer-save" : "",
+                    variant: "primary",
+                    disabled:
+                      pending || locked || !dirty || unsaved.includes(doc.path),
+                    onClick: request(
+                      id,
+                      FileRequest.cases.Save.make({
+                        path: doc.path,
+                        text: doc.draft,
+                        revision: doc.revision,
+                      }),
+                    ),
+                  }),
+                ),
+                locked &&
+                  h.small("Read only while the run is active or archived."),
+                h.div
+                  .class("file-editor", preview && "md-hidden")
+                  .key([id, doc.path, doc.revision, m.fileReload].join(":"))
+                  .onMount(
+                    mount({
+                      id,
+                      revision: doc.revision,
+                      original: doc.text,
                       path: doc.path,
                       text: doc.draft,
-                      revision: doc.revision,
+                      locked: locked || pending,
+                      location:
+                        !pending && !preview && m.fileJump?.path === doc.path
+                          ? m.fileJump.location
+                          : null,
                     }),
                   ),
-                }),
-              ),
-              locked &&
-                h.small("Read only while the run is active or archived."),
-              h.div
-                .class("file-editor", preview && "md-hidden")
-                .key([id, doc.path, doc.revision, m.fileReload].join(":"))
-                .onMount(
-                  mount({
-                    id,
-                    revision: doc.revision,
-                    original: doc.text,
-                    path: doc.path,
-                    text: doc.draft,
-                    locked: locked || pending,
-                    location:
-                      !pending && !preview && m.fileJump?.path === doc.path
-                        ? m.fileJump.location
-                        : null,
-                  }),
+                preview &&
+                  previewDocument(h, m, doc.draft, doc.path, scope, r.cwd),
+              )
+            : h.div
+                .class("file-welcome")
+                .children(
+                  Icon(h, "Files", 25),
+                  h.p("Choose a workspace file"),
+                  h.small(
+                    r.folder
+                      ? "Local files · UTF-8 up to 4 MiB · media, PDF, SQLite or archive up to 64 MiB"
+                      : "Tracked and unignored files · UTF-8 up to 4 MiB · media, PDF, SQLite or archive up to 64 MiB",
+                  ),
                 ),
-              preview &&
-                previewDocument(h, m, doc.draft, doc.path, scope, r.cwd),
-            )
-          : h.div
-              .class("file-welcome")
-              .children(
-                Icon(h, "Files", 25),
-                h.p("Choose a workspace file"),
-                h.small(
-                  r.folder
-                    ? "Local files · UTF-8 up to 256 KiB · PDF, SQLite or archive up to 64 MiB"
-                    : "Tracked and unignored files · UTF-8 up to 256 KiB · PDF, SQLite or archive up to 64 MiB",
-                ),
-              ),
     );
 }

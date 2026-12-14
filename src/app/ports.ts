@@ -1,3 +1,5 @@
+import { Outbox, Connected } from "../../shared/connected.ts";
+import { ServersRequest } from "../../shared/terminal.ts";
 import { ProjectRequest } from "../../shared/projectActions.ts";
 import { DiscoveryRequest } from "../../shared/models.ts";
 import { Appearance } from "../features/appearance/state.ts";
@@ -16,6 +18,16 @@ import { Command } from "@effect/ui";
 import { Schema } from "effect";
 import { Action } from "../../shared/contracts.ts";
 import { Msg } from "./model.ts";
+
+export class ConnectCommand extends Command.Service<ConnectCommand>()(
+  "FactoryCode.connected",
+  { args: { request: Connected }, success: Msg, mode: "queue" },
+) {}
+
+export class SaveOutbox extends Command.Service<SaveOutbox>()(
+  "FactoryCode.outbox",
+  { args: { items: Outbox, send: Schema.Int }, success: Msg, mode: "queue" },
+) {}
 
 export class SubmitAction extends Command.Service<SubmitAction>()(
   "FactoryCode.projectAction",
@@ -129,6 +141,18 @@ export class SaveStash extends Command.Service<SaveStash>()(
   },
 ) {}
 
+export class DesktopWindow extends Command.Service<DesktopWindow>()(
+  "FactoryCode.window",
+  {
+    args: {
+      kind: Schema.Literals(["tab", "float", "update"]),
+      id: Schema.String,
+    },
+    success: Msg,
+    mode: "queue",
+  },
+) {}
+
 export class Native extends Command.Service<Native>()("FactoryCode.native", {
   args: { id: Schema.String, terminal: Schema.Boolean },
   success: Msg,
@@ -161,6 +185,11 @@ export class SaveRichText extends Command.Service<SaveRichText>()(
     success: Msg,
     mode: "queue",
   },
+) {}
+
+export class InspectServers extends Command.Service<InspectServers>()(
+  "FactoryCode.servers",
+  { args: ServersRequest.fields, success: Msg, mode: "queue" },
 ) {}
 
 export class SaveTerminal extends Command.Service<SaveTerminal>()(

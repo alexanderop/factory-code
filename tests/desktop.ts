@@ -23,8 +23,14 @@ server.close();
 
 const home = mkdtempSync(join(tmpdir(), "factory-code-desktop-"));
 
+const packaged = process.env.FACTORY_CODE_TEST_DESKTOP;
+
 const app = await electron.launch({
-  args: ["--user-data-dir=" + join(home, "profile"), resolve(".")],
+  ...(packaged ? { executablePath: packaged } : undefined),
+  args: [
+    "--user-data-dir=" + join(home, "profile"),
+    ...(packaged ? [] : [resolve(".")]),
+  ],
   env: {
     ...process.env,
     FACTORY_CODE_HOME: home,
@@ -92,6 +98,14 @@ try {
     .click();
   await page.getByRole("button", { name: "Toggle browser" }).click();
   const bar = page.getByRole("textbox", { name: "Browser address" });
+  const popped = app.waitForEvent("window");
+  await page.getByRole("button", { name: "Float browser" }).click();
+  const floating = await popped;
+  await floating
+    .getByRole("textbox", { name: "Browser address" })
+    .waitFor({ timeout: 8000 });
+  await floating.close();
+  await page.bringToFront();
   await bar.fill("127.0.0.1:" + local.port);
   await bar.press("Enter");
   await page

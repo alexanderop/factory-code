@@ -11,6 +11,7 @@ window.addEventListener("click", (event) => {
 });
 
 contextBridge.exposeInMainWorld("factoryCodeDesktop", {
+  window: (kind, id) => ipcRenderer.invoke("factory-code:window", kind, id),
   mac: process.platform === "darwin",
   alertsSupported: () => ipcRenderer.invoke("factory-code:alerts-supported"),
   showAlert: (id, kind, title) =>
@@ -23,6 +24,8 @@ contextBridge.exposeInMainWorld("factoryCodeDesktop", {
 
     return () => ipcRenderer.removeListener("factory-code:open-alert", handler);
   },
+  externalFile: (target) =>
+    ipcRenderer.invoke("factory-code:external-file", target),
   pick: (folder) => ipcRenderer.invoke("factory-code:pick", folder),
   droppedPath: (file) => webUtils.getPathForFile(file),
   open: (id, terminal) => ipcRenderer.invoke("factory-code:open", id, terminal),

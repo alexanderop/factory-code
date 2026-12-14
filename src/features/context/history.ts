@@ -2,6 +2,8 @@ import type { Handoff, SessionState } from "../../../shared/activity.ts";
 import type { H } from "../../app/ui.ts";
 
 const messages = {
+  forked:
+    "The provider created a separate session at the selected reply. Later turns remain only in the source session.",
   started:
     "The agent saved this conversation on the machine running the CLI. Compatible follow-ups can reopen it.",
   resumed:

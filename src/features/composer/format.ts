@@ -1,3 +1,4 @@
+import { tokens } from "../markdown/syntax.ts";
 import { syntaxTree } from "@codemirror/language";
 import type { Range } from "@codemirror/state";
 import {
@@ -68,6 +69,27 @@ function render(view: EditorView) {
           name === "CodeBlock" ||
           name === "Blockquote"
         ) {
+          if (name === "FencedCode" && to - from < 24000) {
+            const source = doc.sliceString(from, to);
+            const header = /^(?:`{3,}|~{3,})([\w+#-]+)[^\n]*\n/.exec(source);
+
+            if (header) {
+              const offset = from + header[0].length;
+
+              const code = source
+                .slice(header[0].length)
+                .replace(/\n(?:`{3,}|~{3,})\s*$/, "");
+
+              for (const span of tokens(code, header[1]))
+                ranges.push(
+                  Decoration.mark({ class: span.style }).range(
+                    offset + span.from,
+                    offset + span.to,
+                  ),
+                );
+            }
+          }
+
           const stop = doc.lineAt(Math.min(area.to, to)).number;
 
           for (
@@ -100,12 +122,17 @@ function render(view: EditorView) {
                 : "bullet",
           );
         } else if (name === "TaskMarker") {
-          mark(
-            active(from - 1, to + 1)
-              ? "source"
-              : doc.sliceString(from, to) === "[ ]"
-                ? "unchecked"
-                : "checked",
+          const done = doc.sliceString(from, to) !== "[ ]";
+          ranges.push(
+            Decoration.mark({
+              class: done ? "md-checked" : "md-unchecked",
+              attributes: {
+                "data-task-marker": String(from),
+                role: "checkbox",
+                "aria-checked": String(done),
+                "aria-label": "Draft task",
+              },
+            }).range(from, to),
           );
         } else if (marks.has(name)) {
           const block = parent?.name === "FencedCode";

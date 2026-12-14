@@ -1,3 +1,4 @@
+import { branchSession } from "./sessionBranch.ts";
 import { Action, emptyQueue, type Run } from "../../../shared/contracts.ts";
 import { workspaceStamp } from "../../../shared/relocation.ts";
 import { editableTurn, type RewindPlan } from "../../../shared/rewind.ts";
@@ -23,13 +24,16 @@ function truncate(run: Run, plan: RewindPlan, diff: string): Run {
       ? { ...run, origin: { ...run.origin, reply: null } }
       : run;
 
+  const workspaceVersion = crypto.randomUUID();
+  const entries = run.entries.slice(0, cut);
+
   return {
     ...resumeThread(base),
     pendingMerge: merged ? { ...merged, token: crypto.randomUUID() } : null,
     goal: null,
-    nativeSession: null,
+    nativeSession: branchSession(run, { ...run, workspaceVersion }, entries),
     rewindDraft: { prompt, attachments },
-    entries: run.entries.slice(0, cut),
+    entries,
     checkpoints: run.checkpoints?.filter((p) => p.index < cut) ?? [],
     questions: run.questions?.filter((q) => q.index < cut) ?? [],
     // Keep billed totals but detach removed requests from reused event positions.
@@ -42,7 +46,7 @@ function truncate(run: Run, plan: RewindPlan, diff: string): Run {
     status: "ready",
     diff,
     updated: Math.max(Date.now(), run.updated + 1),
-    workspaceVersion: crypto.randomUUID(),
+    workspaceVersion,
   };
 }
 

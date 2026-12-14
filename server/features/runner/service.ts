@@ -1,3 +1,15 @@
+import { branchPoint } from "../../../shared/forks.ts";
+import { workspaceStamp } from "../../../shared/relocation.ts";
+import { Slot } from "../../../shared/terminal.ts";
+import {
+  type ProjectRequest,
+  ProjectReply,
+} from "../../../shared/projectActions.ts";
+import {
+  WorkspaceResult,
+  type WorkspaceCommand,
+} from "../../../shared/runner.ts";
+import { Discovery } from "../../../shared/models.ts";
 import { Skills, type SkillTarget } from "../../../shared/skills.ts";
 import { goalCommand } from "../../../shared/goals.ts";
 import { checkObjective } from "../runs/goals.ts";
@@ -35,6 +47,7 @@ import { validQuestions } from "../../../shared/questions.ts";
 import {
   RunnerRequest,
   RunnerSnapshot,
+  Resource,
   RunnerPulse,
   type RunnerInput,
 } from "../../../shared/runner.ts";
@@ -52,7 +65,7 @@ type Check = Extract<Action, { _tag: "CheckRunner" }>;
 type Approval = { check: Check; plan: RemotePlan; expires: number };
 
 export function remoteRunner(
-  store: Pick<Store, "state" | "get" | "save" | "setEnvironments">,
+  store: Pick<Store, "state" | "get" | "save" | "rewind" | "setEnvironments">,
   scope: Scope.Scope,
   call: RunnerClient,
   inspect: Inspect,
@@ -70,7 +83,11 @@ export function remoteRunner(
   const sending = new Set<string>();
   const generations = new Map<string, number>();
 
-  const find = (id: string) => {
+  const find = (id: string, read = false) => {
+    const policy = store.state().daily?.access?.[id];
+
+    if (policy === "Blocked" || (!read && policy === "Read only"))
+      throw Error("Environment access is restricted in Connected workspaces.");
     const env = store.state().environments.find((item) => item.id === id);
 
     if (!env) throw Error("Choose a connected environment.");
@@ -106,6 +123,8 @@ export function remoteRunner(
 
     return {
       interactive: !!info.interactive,
+      ...(info.workspace ? { workspace: true } : undefined),
+      ...(info.terminal ? { terminal: true } : undefined),
       ...modeFields(info.permissionModes),
       agents: info.agents,
       modelAccess: info.modelAccess,
@@ -127,8 +146,8 @@ export function remoteRunner(
       );
   }
 
-  function target(check: Pick<Check, "environment" | "project">) {
-    const env = find(check.environment),
+  function target(check: Pick<Check, "environment" | "project">, read = false) {
+    const env = find(check.environment, read),
       p = project(check.project);
 
     const alias = env.projects[p.id];
@@ -175,7 +194,7 @@ export function remoteRunner(
       throw Error("Unexpected runner approval request.");
   }
 
-  function apply(id: string, data: S.Json) {
+  function apply(id: string, data: S.Json, rewind = false) {
     const {
       control,
       preview,
@@ -209,8 +228,10 @@ export function remoteRunner(
       fresh.questions?.some(
         (set) => !remote.interactive || !validQuestions(set.items),
       ) ||
-      fresh.entries.length < prev.entries.length ||
-      fresh.entries[0]?.text !== prev.entries[0]?.text
+      (!rewind &&
+        (fresh.entries.length < prev.entries.length ||
+          (prev.entries.length > 0 &&
+            fresh.entries[0]?.text !== prev.entries[0]?.text)))
     )
       throw Error("Unexpected remote run.");
 
@@ -224,6 +245,8 @@ export function remoteRunner(
     if (
       remote.version === fresh.updated &&
       !remote.notice &&
+      prev.paired?.workspace === fresh.paired?.workspace &&
+      prev.paired?.actions === fresh.paired?.actions &&
       prev.paired?.sessions === fresh.paired?.sessions &&
       prev.paired?.goals === fresh.paired?.goals &&
       JSON.stringify(remote.permissionModes) ===
@@ -259,7 +282,8 @@ export function remoteRunner(
       },
     };
 
-    store.save(run);
+    if (rewind) store.rewind(prev, run);
+    else store.save(run);
     relay();
   }
 
@@ -305,7 +329,12 @@ export function remoteRunner(
           );
 
     const generation = generations.get(id);
-    const result = await call(find(remote.environment), request, signal);
+
+    const result = await call(
+      find(remote.environment, !action),
+      request,
+      signal,
+    );
 
     if (!action && generation !== generations.get(id)) return;
 
@@ -856,7 +885,7 @@ export function remoteRunner(
     id: string,
     { environment, provider }: SkillTarget,
   ) {
-    const { env, alias } = target({ project, environment });
+    const { env, alias } = target({ project, environment }, true);
 
     if (id) {
       const run = store.get(id);
@@ -885,5 +914,213 @@ export function remoteRunner(
     }
   }
 
-  return { handle, watch, channels, transfers, skills };
+  async function models(
+    project: string,
+    environment: string,
+    refresh: boolean,
+  ) {
+    const { env, alias } = target({ project, environment }, true);
+
+    return S.decodeUnknownSync(Discovery)(
+      await call(
+        env,
+        RunnerRequest.cases.Models.make({ project: alias, refresh }),
+      ),
+    );
+  }
+
+  function workspaceTarget(run: Run, read = false) {
+    const remote = run.remote;
+
+    if (
+      !remote?.interactive ||
+      !remote.version ||
+      !run.paired?.workspace ||
+      run.archived
+    )
+      throw Error("Enable workspace access and refresh this thread first.");
+
+    const { env, alias } = target(
+      {
+        project: run.project,
+        environment: remote.environment,
+      },
+      read,
+    );
+
+    if (alias !== remote.project) throw Error("The paired checkout changed.");
+
+    return {
+      env,
+      remote,
+      request: { project: alias, id: run.id, version: remote.version },
+    };
+  }
+
+  async function script(action: Extract<ProjectRequest, { _tag: "Run" }>) {
+    const run = store.get(action.thread);
+    const { env, request } = workspaceTarget(run);
+    const settings = store.state().scripts?.[run.project];
+    const script = settings?.items.find((s) => s.id === action.script);
+
+    if (
+      !script ||
+      !run.paired?.actions ||
+      run.project !== action.project ||
+      settings?.revision !== action.revision ||
+      (run.workspaceVersion ?? "") !== action.workspace
+    )
+      throw Error("Review the remote action and checkout again.");
+
+    const slot = S.decodeUnknownSync(Slot)(
+      await call(env, RunnerRequest.cases.Script.make({ ...request, script })),
+    );
+
+    return ProjectReply.cases.Run.make({ slot, thread: run.id, preview: "" });
+  }
+
+  async function workspace(
+    action: WorkspaceCommand,
+    remove: (id: string) => void,
+  ) {
+    const parent = store.get(action.id),
+      { env, remote, request } = workspaceTarget(
+        parent,
+        Action.guards.Files(action) && !("revision" in action.request),
+      );
+
+    if (
+      ("version" in action && action.version !== parent.updated) ||
+      ("expected" in action &&
+        action.expected !==
+          (Action.guards.CheckFolder(action)
+            ? workspaceStamp(parent)
+            : branchPoint(parent, "reply" in action ? action.reply : null)))
+    )
+      throw Error("Refresh the remote workspace first.");
+
+    const result = S.decodeUnknownSync(WorkspaceResult)(
+      await call(
+        env,
+        RunnerRequest.cases.Workspace.make({ ...request, action }),
+      ),
+    );
+
+    const { id } = result;
+
+    if (Action.isAnyOf(["SideChat", "Delegate", "BranchThread"])(action)) {
+      if (
+        !/^remote-[a-f0-9-]{36}$/.test(id) ||
+        store.state().runs.some((r) => r.id === id)
+      )
+        throw Error("Unexpected remote child.");
+
+      const data = await call(
+        env,
+        RunnerRequest.cases.Status.make({ project: remote.project, id }),
+      );
+
+      const {
+        permissionModes,
+        approvals: jobs,
+        control,
+        preview,
+        ...snapshot
+      } = S.decodeUnknownSync(RunnerSnapshot)(data);
+
+      const child = restoreFiles(snapshot, remote.files);
+      validatePermissions(
+        child,
+        !!remote.permissionModes,
+        permissionModes,
+        jobs,
+      );
+
+      if (
+        child.id !== id ||
+        !child.paired?.workspace ||
+        child.remote ||
+        child.cloud ||
+        child.design ||
+        child.provider === "example" ||
+        child.entries.some((e) => e.proposal) ||
+        (Action.guards.SideChat(action)
+          ? child.sideChat?.parent
+          : child.origin?.thread) !== parent.id
+      )
+        throw Error("Unexpected child thread.");
+      store.save({
+        ...child,
+        cwd: "",
+        instructions: "",
+        project: parent.project,
+        remote: { ...remote, version: child.updated, notice: "" },
+      });
+      channels.permissions.relay(id, jobs ?? []);
+      channels.steering.relay(id, control);
+      channels.streams.relay(child, preview);
+      watch(id);
+
+      return { id };
+    }
+
+    if (id !== parent.id) throw Error("Unexpected workspace result.");
+
+    if (Action.guards.DeleteSide(action)) remove(id);
+
+    if (Action.guards.Rewind(action) || Action.guards.CheckFolder(action)) {
+      generations.set(id, (generations.get(id) ?? 0) + 1);
+      apply(
+        id,
+        await call(
+          env,
+          RunnerRequest.cases.Status.make({ project: remote.project, id }),
+        ),
+        Action.guards.Rewind(action),
+      );
+    }
+
+    if (result.rewindPlan)
+      return {
+        ...result,
+        rewindPlan: {
+          ...result.rewindPlan,
+          attachments:
+            parent.entries[result.rewindPlan.index]?.attachments ?? [],
+        },
+      };
+
+    return result;
+  }
+
+  async function preview(id: string, port: number, path: string) {
+    const { env, remote } = workspaceTarget(store.get(id));
+
+    return S.decodeUnknownSync(Resource)(
+      await call(
+        env,
+        RunnerRequest.cases.Preview.make({
+          id,
+          project: remote.project,
+          port,
+          path,
+        }),
+      ),
+    );
+  }
+
+  return {
+    document: (id: string) => workspaceTarget(store.get(id), true),
+    preview,
+    workspace,
+    script,
+    handle,
+    watch,
+    channels,
+    transfers,
+    skills,
+    models,
+    call,
+    target,
+  };
 }

@@ -14,6 +14,7 @@ import { Select } from "../../components/Select.ts";
 import { reasoning, discovery } from "./reasoning.ts";
 import {
   targets,
+  modelTarget,
   catalog,
   modelTitle,
   metadata,
@@ -298,7 +299,7 @@ export function picker(h: H, m: Model) {
         const selected = !!chosen;
         const info = metadata(m, row);
         const choice = { provider: row.provider, model: row.model };
-        const disabled = !m.data.providers.includes(row.provider);
+        const disabled = !modelTarget(m).providers.includes(row.provider);
         const pick = (multiple: boolean) => Msg.PickModel({ choice, multiple });
 
         return h.div

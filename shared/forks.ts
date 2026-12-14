@@ -11,6 +11,7 @@ export const Merge = S.Struct({
 
 export function mergePoint(r: Run) {
   if (
+    r.remote ||
     !r.origin ||
     r.origin.reply === null ||
     !canBranch(r) ||
@@ -39,7 +40,7 @@ export const branchRequest = {
 export function canBranch(run: Run) {
   return (
     !run.sideChat &&
-    !run.remote &&
+    (!run.remote || !!run.paired?.workspace) &&
     !run.cloud &&
     !run.archived &&
     !run.missing &&

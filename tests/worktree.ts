@@ -181,11 +181,21 @@ try {
   await click("Unified diff");
   const bare = join(home, "remote.git");
   git(home, "init", "--bare", bare);
-  git(cwd, "remote", "add", "origin", bare);
+  await click("Publish repository");
+  await click("Existing");
+  await page
+    .getByRole("textbox", { name: "Remote URL or absolute path" })
+    .fill(bare);
+  await click("Connect and push");
+  await page.getByText(/^Published /).waitFor();
+  await page.keyboard.press("Control+d");
   await click("Refresh Git status");
   await click("Push branch");
   await click("Cancel");
-  assert.equal(git(bare, "branch", "--list"), "");
+  assert.equal(
+    git(bare, "rev-parse", git(cwd, "branch", "--show-current").trim()),
+    git(cwd, "rev-parse", "HEAD"),
+  );
   await click("Push branch");
   await click("Push to origin");
   await page.getByText(/^Pushed /).waitFor();
@@ -196,6 +206,36 @@ try {
   await page.keyboard.press("Control+d");
   await click("Working tree");
   await button("Stage from shell.txt").waitFor({ state: "detached" });
+  const branch = git(cwd, "branch", "--show-current").trim();
+  const other = join(home, "other");
+  git(home, "clone", "--branch", branch, bare, other);
+  writeFileSync(join(other, "pulled.txt"), "remote change");
+  git(other, "add", "pulled.txt");
+  git(
+    other,
+    "-c",
+    "user.name=A",
+    "-c",
+    "user.email=a@example.org",
+    "commit",
+    "-m",
+    "Remote edit",
+  );
+  git(other, "push", "origin", branch);
+
+  if (git(cwd, "status", "--porcelain").trim()) {
+    git(cwd, "add", "-A");
+    git(cwd, "stash", "push");
+  }
+
+  await click("Refresh Git status");
+  await click("Pull changes");
+  await click("Pull from origin");
+  await page.getByText(/^Pulled origin/).waitFor();
+  assert.equal(readFileSync(join(cwd, "pulled.txt"), "utf8"), "remote change");
+
+  if (git(cwd, "stash", "list").trim()) git(cwd, "stash", "pop");
+  await page.keyboard.press("Control+d");
   await click("Recorded");
   await page
     .getByRole("button", { name: /^Collapse / })
@@ -234,6 +274,34 @@ try {
     draft: true,
   });
   await page.keyboard.press("Control+Alt+p");
+  await click("Create file");
+  const filePath = page.getByRole("textbox", { name: "Workspace path" });
+  await filePath.fill("created/test.txt");
+  await click("Create");
+  await page.getByRole("textbox", { name: "Edit created/test.txt" }).waitFor();
+  await click("Move file");
+  await filePath.fill("moved.txt");
+  await click("Move");
+  await page.getByRole("textbox", { name: "Edit moved.txt" }).waitFor();
+  assert.equal(readFileSync(join(cwd, "moved.txt"), "utf8"), "");
+  await click("Open external file");
+  await page.getByLabel("Choose external file").setInputFiles({
+    name: "outside.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("external read-only contents"),
+  });
+  await page.getByText("external read-only contents").waitFor();
+  await click("Close");
+  writeFileSync(
+    join(cwd, "pixel.png"),
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  );
+  await click("Refresh files");
+  await click("Open pixel.png");
+  await page.getByRole("img", { name: "pixel.png" }).waitFor();
   await click("Browse src/");
   await button("Open src/todos.mjs").waitFor();
   await click("Parent directory");

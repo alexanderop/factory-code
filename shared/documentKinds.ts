@@ -13,6 +13,13 @@ export function documentKind(path: string) {
 
   if (/\.tar$/i.test(path)) return "tar";
 
+  if (
+    /\.(png|jpe?g|gif|webp|avif|bmp|ico|mp3|wav|ogg|flac|m4a|mp4|webm|mov|ogv)$/i.test(
+      path,
+    )
+  )
+    return "media";
+
   return null;
 }
 
@@ -45,6 +52,8 @@ export function tarHeader(bytes: Uint8Array) {
 }
 
 export function headerMatches(kind: DocumentKind, bytes: Uint8Array) {
+  if (kind === "media") return bytes.length > 0;
+
   if (kind === "sqlite")
     return (
       String.fromCharCode(...bytes.subarray(0, 16)) === "SQLite format 3\0"

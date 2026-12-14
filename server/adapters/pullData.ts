@@ -1,5 +1,10 @@
 import { Schema as S } from "effect";
-import type { PullDetails, PullFile, PullSummary } from "../../shared/pulls.ts";
+import {
+  Conversation,
+  type PullDetails,
+  type PullFile,
+  type PullSummary,
+} from "../../shared/pulls.ts";
 import type { githubRequest } from "./github.ts";
 
 export type Api = typeof githubRequest;
@@ -111,6 +116,16 @@ const viewed = S.Struct({
   data: S.Struct({
     node: S.Struct({
       headRefOid: S.String,
+      autoMergeRequest: S.optionalKey(
+        S.NullOr(S.Struct({ enabledAt: S.String })),
+      ),
+      isInMergeQueue: S.optionalKey(S.Boolean),
+      reviewThreads: S.optionalKey(
+        S.Struct({
+          nodes: S.Array(Conversation),
+          pageInfo: S.Struct({ hasNextPage: S.Boolean }),
+        }),
+      ),
       files: S.Struct({
         nodes: S.Array(
           S.Struct({
@@ -130,10 +145,12 @@ const viewed = S.Struct({
 const readViewed = S.decodeUnknownSync(viewed);
 
 const query =
-  "query($id:ID!,$after:String){node(id:$id){... on PullRequest{headRefOid files(first:100,after:$after){nodes{path viewerViewedState} pageInfo{hasNextPage endCursor}}}}}";
+  "query($id:ID!,$after:String){node(id:$id){... on PullRequest{headRefOid autoMergeRequest{enabledAt} isInMergeQueue reviewThreads(first:100){nodes{id isResolved path line comments(last:20){nodes{body author{login}}}} pageInfo{hasNextPage}} files(first:100,after:$after){nodes{path viewerViewedState} pageInfo{hasNextPage endCursor}}}}}";
 
-async function viewedPaths(api: Api, p: Detail) {
+export async function viewedPaths(api: Api, p: Detail) {
   const paths = new Map<string, PullFile["viewed"]>();
+  let review: Pick<PullDetails, "threads" | "autoMerge" | "queued"> = {};
+  let limited = false;
   let after: string | null = null;
 
   for (let page = 0; page < 30; page++) {
@@ -145,13 +162,22 @@ async function viewedPaths(api: Api, p: Detail) {
 
     if (node.headRefOid !== p.head.sha) throw Error("Head changed.");
 
+    if (!page && node.reviewThreads) {
+      review = {
+        threads: node.reviewThreads.nodes,
+        autoMerge: !!node.autoMergeRequest,
+        queued: !!node.isInMergeQueue,
+      };
+      limited = node.reviewThreads.pageInfo.hasNextPage;
+    }
+
     for (const f of node.files.nodes) paths.set(f.path, f.viewerViewedState);
 
     if (!node.files.pageInfo.hasNextPage) break;
     after = node.files.pageInfo.endCursor;
   }
 
-  return paths;
+  return { paths, review, limited };
 }
 
 function safeLink(url: string | null) {
@@ -262,7 +288,10 @@ export async function inspectPull(
     body: p.body ?? "",
     mergeable: p.mergeable,
     reviewers: p.requested_reviewers.flatMap((r) => (r ? [r.login] : [])),
-    warnings,
+    ...marks?.review,
+    warnings: marks?.limited
+      ? [...warnings, "Review controls cover the first 100 conversations."]
+      : warnings,
     files: files.map((f) => ({
       path: f.filename,
       status: f.status,
@@ -270,7 +299,7 @@ export async function inspectPull(
       added: f.additions,
       removed: f.deletions,
       patch: f.patch ?? "",
-      viewed: marks?.get(f.filename) ?? "UNKNOWN",
+      viewed: marks?.paths.get(f.filename) ?? "UNKNOWN",
     })),
     commits: (commits ?? []).map((c) => ({
       sha: c.sha,

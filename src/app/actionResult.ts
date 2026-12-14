@@ -6,7 +6,7 @@ import { opened, deleted, sentSide } from "../features/sideChats/update.ts";
 import { SidebarChange } from "../../shared/sidebar.ts";
 import { ModelChange } from "../../shared/models.ts";
 import { modelTitle } from "../features/models/catalog.ts";
-import { GitRequest } from "../../shared/git.ts";
+import { GitRequest, Publication } from "../../shared/git.ts";
 import {
   Action,
   QueueChange,
@@ -156,6 +156,9 @@ export function actionResult(
         draftEpoch: current.draftEpoch + 1,
       };
     },
+    TransferSession: () =>
+      choose({ ...closed, projectFilter: "", filter: "Threads" }, id),
+    Delegate: () => ({ ...ready, delegateTask: "" }),
     SideChat: (action) => opened(ready, id, action),
     DeleteSide: () => deleted({ ...ready, modal: "" }, id),
     MergeBack: ({ id: source, target }) =>
@@ -262,15 +265,46 @@ export function actionResult(
 
       return ready;
     },
-    Publish: () =>
+    Publish: ({ publication }) =>
       id === current.thread
-        ? { ...ready, modal: "", section: "Activity", pullBody: "" }
+        ? {
+            ...ready,
+            modal: "",
+            section: "Activity",
+            pullBody: "",
+            git: git ?? current.git,
+            ...(Publication.isAnyOf(["Pull", "SyncPull"])(publication)
+              ? {
+                  openPath: "",
+                  paths: [],
+                  documents: current.documents.filter(
+                    (d) => d.id !== id || d.text !== d.draft,
+                  ),
+                }
+              : undefined),
+          }
         : idle,
     Files: ({ request }) => {
       if (!files || id !== current.thread) return idle;
       const { file } = files;
 
-      if (!file) return { ...ready, paths: files.paths };
+      const moved = FileRequest.guards.Move(request);
+      const changed = moved || FileRequest.guards.Create(request);
+
+      if (!file)
+        return {
+          ...ready,
+          paths: files.paths,
+          ...(moved
+            ? {
+                modal: "",
+                openPath: request.destination,
+                folder: "",
+                fileFilter: "",
+                git: null,
+              }
+            : undefined),
+        };
 
       const read = FileRequest.guards.Read(request);
       const old = current.openPath === file.path;
@@ -285,6 +319,15 @@ export function actionResult(
       return {
         ...ready,
         documents: [...documents, { ...file, id, draft: file.text }],
+        ...(changed
+          ? {
+              paths: files.paths,
+              modal: "",
+              folder: file.path.slice(0, file.path.lastIndexOf("/") + 1),
+              fileFilter: "",
+              git: null,
+            }
+          : undefined),
         openPath: file.path,
         fileReload: current.fileReload + 1,
         filePreview: current.fileJump ? "" : preview,
@@ -357,6 +400,9 @@ export function actionResult(
     }),
     Snooze: () => ({ ...ready, modal: "" }),
     AutoSettle: () => ready,
+    TaskCheck: () => ready,
+    Plan: () => closed,
+    Daily: () => ({ ...ready, dailyForm: {} }),
     ThreadSettings: () => ({ ...ready, modal: "Settings" }),
     Organize: () => ({ ...ready, modal: "" }),
     Rename: () => ({ ...ready, modal: "" }),
@@ -427,7 +473,16 @@ export function actionResult(
 
       return { ...thread, draft: pulls.prompt };
     },
-    Start: ({ design, provider, from, prompt, sideParent }) => {
+    Start: ({ design, provider, from, prompt, sideParent, draftShell }) => {
+      if (draftShell)
+        return {
+          ...choose({ ...closed, draft: "", attachments: [] }, id),
+          draft: current.draft,
+          attachments: current.attachments,
+          shell: true,
+          shellFocus: current.shellFocus + 1,
+        };
+
       if (sideParent && from) return sentSide(ready, from, prompt);
 
       if (

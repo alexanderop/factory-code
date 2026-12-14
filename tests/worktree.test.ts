@@ -65,6 +65,48 @@ it("excludes ignored files, Git internals, traversal, binary data and symlinks",
     expect(() => read(cwd, path)).toThrow();
 });
 
+it("creates and moves large documents without replacing paths or escaping the workspace", () => {
+  const cwd = project();
+
+  const create = (path: string) =>
+    worktreeFiles(
+      cwd,
+      FileRequest.cases.Create.make({ path, revision: "new" }),
+    );
+
+  const path = "nested/draft.txt";
+  const revision = create(path).file!.revision;
+  writeFileSync(join(cwd, ".gitignore"), "private/\n");
+  symlinkSync(tmpdir(), join(cwd, "outside"));
+
+  for (const bad of [
+    path,
+    "../escape",
+    ".git/config",
+    "private/notes",
+    "outside/escape",
+    "/absolute",
+  ])
+    expect(() => create(bad)).toThrow();
+  const text = "x".repeat(1024 * 1024);
+
+  const saved = worktreeFiles(
+    cwd,
+    FileRequest.cases.Save.make({ path, text, revision }),
+  ).file!;
+
+  const move = (revision: string, destination = "new/final.txt") =>
+    worktreeFiles(
+      cwd,
+      FileRequest.cases.Move.make({ path, destination, revision }),
+    );
+
+  expect(() => move(revision)).toThrow(/changed/);
+  expect(() => move(saved.revision, ".gitignore")).toThrow();
+  expect(move(saved.revision).file?.text).toBe(text);
+  expect(() => read(cwd, path)).toThrow();
+});
+
 it("preserves CRLF files and refuses stale versions or oversized saves", () => {
   const cwd = project();
   const path = "hello world.txt";
@@ -80,7 +122,7 @@ it("preserves CRLF files and refuses stale versions or oversized saves", () => {
     );
 
   expect(file.text).toBe("hello\n");
-  expect(() => save("a".repeat(262145))).toThrow(/256 KiB/);
+  expect(() => save("a".repeat(4 * 1024 * 1024 + 1))).toThrow(/4 MiB/);
   save("world\n");
   expect(() => save("stale")).toThrow(/changed on disk/);
   expect(readFileSync(join(cwd, path), "utf8")).toBe("world\r\n");

@@ -1,3 +1,18 @@
+.terminal-dock {
+  min-width: 0;
+  flex: 0 0 min(44%, 720px);
+  border-left: 1px solid var(--edge);
+}
+.terminal-dock .shell-panel {
+  height: 100%;
+}
+.terminal-dock .shell-panel > .line {
+  flex-wrap: wrap;
+}
+.terminal-dock .shell-tools {
+  overflow-x: auto;
+  max-width: 100%;
+}
 .shell-panel {
   position: relative;
   background: var(--terminal);

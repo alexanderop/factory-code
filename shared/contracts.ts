@@ -1,5 +1,11 @@
 import { RewindDraft, RewindPlan } from "./rewind.ts";
-import { Approval, PermissionChoice, PermissionMode } from "./permissions.ts";
+import { Daily, DailyChange } from "./daily.ts";
+import {
+  RequestPolicy,
+  Approval,
+  PermissionChoice,
+  PermissionMode,
+} from "./permissions.ts";
 import { Catalog } from "./projectActions.ts";
 import { Reading } from "./usage.ts";
 import { activityFields, sessionId } from "./activity.ts";
@@ -34,6 +40,9 @@ import { Schema as S } from "effect";
 
 export const Provider = S.Literals([
   "example",
+  "acp",
+  "opencode",
+  "gemini",
   "codex",
   "claude-code",
   "factory",
@@ -85,6 +94,8 @@ export const EnvironmentPolicy = S.Struct({
 });
 
 export const Capabilities = S.Struct({
+  workspace: S.optionalKey(S.Boolean),
+  terminal: S.optionalKey(S.Boolean),
   interactive: S.optionalKey(S.Boolean),
   permissionModes: S.optionalKey(S.Array(PermissionMode)),
   agents: S.Array(S.String),
@@ -104,6 +115,8 @@ export const Environment = S.Struct({
 export type Environment = typeof Environment.Type;
 
 export const RemoteInfo = S.Struct({
+  workspace: S.optionalKey(S.Boolean),
+  terminal: S.optionalKey(S.Boolean),
   nativeSessions: S.optionalKey(S.Boolean),
   goals: S.optionalKey(S.Boolean),
   interactive: S.optionalKey(S.Boolean),
@@ -123,7 +136,10 @@ export const RemoteInfo = S.Struct({
 export type RemoteInfo = typeof RemoteInfo.Type;
 
 export const PairedOptions = S.Struct({
+  workspace: S.optionalKey(S.Boolean),
+  actions: S.optionalKey(S.Boolean),
   restartable: S.optionalKey(S.Boolean),
+  transferable: S.optionalKey(S.Boolean),
   nativeSessions: S.optionalKey(S.Boolean),
   goals: S.optionalKey(S.Boolean),
   sessions: S.optionalKey(S.Boolean),
@@ -386,6 +402,13 @@ export const Run = S.Struct({
     S.NullOr(
       S.Struct({
         id: sessionId,
+        account: S.optionalKey(S.String),
+        imported: S.optionalKey(S.Boolean),
+        points: S.optionalKey(
+          S.Array(S.Struct({ request: S.Int, turn: S.String })),
+        ),
+        forkAt: S.optionalKey(S.String),
+        interrupted: S.optionalKey(S.Boolean),
         totals: S.optionalKey(Reading.fields.models),
         owner: S.String,
         provider: S.Literals(["codex", "claude-code"]),
@@ -403,10 +426,25 @@ export const Run = S.Struct({
   paired: S.optionalKey(PairedOptions),
   usage: S.optionalKey(S.Array(Reading)),
   sideChat: S.optionalKey(SideChat),
+  planText: S.optionalKey(S.String),
+  taskChecks: S.optionalKey(S.Record(S.String, S.Boolean)),
+  delegation: S.optionalKey(
+    S.Struct({ parent: S.String, isolated: S.Boolean }),
+  ),
   pendingMerge: S.optionalKey(S.NullOr(Merge)),
   origin: S.optionalKey(Origin),
   workspaceVersion: S.optionalKey(S.String),
   missing: S.optionalKey(S.Boolean),
+  requestPolicy: S.optionalKey(RequestPolicy),
+  toolRules: S.optionalKey(
+    S.Array(
+      S.Struct({
+        key: S.String,
+        description: S.String,
+        decision: S.Literals(["allow", "deny"]),
+      }),
+    ),
+  ),
   inPlace: S.optionalKey(S.Boolean),
   folder: S.optionalKey(S.Boolean),
   attention: S.optionalKey(Attention),
@@ -469,6 +507,7 @@ export const Run = S.Struct({
 export type Run = typeof Run.Type;
 
 export const State = S.Struct({
+  daily: S.optionalKey(Daily),
   approvals: S.optionalKey(S.Array(Approval)),
   scripts: S.optionalKey(Catalog),
   steering: S.optionalKey(S.Record(S.String, Control)),
@@ -481,6 +520,7 @@ export const State = S.Struct({
   projects: S.Array(Project),
   runs: S.Array(Run),
   providers: S.Array(S.String),
+  managedModes: S.optionalKey(S.Array(PermissionMode)),
   database: S.String,
 });
 
@@ -498,15 +538,43 @@ export const Action = S.TaggedUnion({
   Sidebar: { targets: S.Array(SidebarTarget), change: SidebarChange },
   UndoSidebar: { tokens: S.Array(S.String) },
   SetPermission: {
+    policy: S.optionalKey(RequestPolicy),
+    interruptTurn: S.optionalKey(S.Int),
+    editRule: S.optionalKey(
+      S.Struct({
+        key: S.String,
+        decision: S.Literals(["ask", "allow", "deny"]),
+      }),
+    ),
     id: S.String,
     expected: PermissionMode,
     mode: PermissionMode,
   },
-  DecidePermission: { id: S.String, key: S.String, choice: PermissionChoice },
+  DecidePermission: {
+    id: S.String,
+    key: S.String,
+    choice: PermissionChoice,
+    answer: S.optionalKey(S.String),
+    remember: S.optionalKey(S.Boolean),
+  },
+  Plan: {
+    id: S.String,
+    before: S.String,
+    text: S.String.check(S.isMaxLength(120000)),
+  },
+  TaskCheck: {
+    id: S.String,
+    index: S.Int,
+    time: S.Number,
+    item: S.Int,
+    checked: S.Boolean,
+  },
+  Daily: { revision: S.Int, change: DailyChange },
   ThreadSettings: { settings: ThreadSettings },
   AutoSettle: { id: S.String, never: S.Boolean },
   Snooze: { id: S.String, until: S.NullOr(S.Int), after: S.Int },
   PreparePull: {
+    original: S.optionalKey(S.Boolean),
     project: S.String,
     revision: S.String,
     pull: PullCheckout,
@@ -535,6 +603,7 @@ export const Action = S.TaggedUnion({
     revision: S.Int,
     input: SteeringInput,
   },
+  TransferSession: { id: S.String, version: S.Number, environment: S.String },
   RestartSession: { id: S.String, entries: S.Int },
   Goal: { id: S.String, turn: S.Int, token: S.String, prompt: S.String },
   Queue: { id: S.String, revision: S.Int, change: QueueChange },
@@ -581,6 +650,7 @@ export const Action = S.TaggedUnion({
     source: S.String,
     save: S.Boolean,
   },
+  Delegate: { id: S.String, expected: S.String, isolated: S.Boolean, ...turn },
   SideChat: { id: S.String, expected: S.String, ...turn },
   DeleteSide: { id: S.String, version: S.Number, unused: S.Boolean },
   DeleteScratch: { id: S.String, version: S.Number, archive: S.String },
@@ -596,6 +666,7 @@ export const Action = S.TaggedUnion({
   Refresh: { id: S.String },
   Remove: { id: S.String },
   Start: {
+    draftShell: S.optionalKey(S.Boolean),
     permission: S.optionalKey(PermissionMode),
     remoteVersion: S.optionalKey(S.Number),
     sideParent: S.optionalKey(S.String),
@@ -654,6 +725,9 @@ export const providerName = (s: string) =>
   ({
     example: "Local demo",
     codex: "Codex",
+    gemini: "Gemini CLI",
+    opencode: "OpenCode",
+    acp: "ACP agent",
     "claude-code": "Claude Code",
     factory: "Factory defaults",
   })[s] ?? s;

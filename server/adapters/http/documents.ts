@@ -1,3 +1,8 @@
+import { once } from "node:events";
+import type { Connection } from "../../ports.ts";
+import { RunnerRequest } from "../../../shared/runner.ts";
+import { documentLimit } from "../../../shared/documents.ts";
+import { runnerConnection } from "../runner-client.ts";
 import type { ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -56,4 +61,71 @@ export function workspaceDocument(
   res.once("close", () => stream.destroy());
   stream.once("error", () => res.destroy());
   stream.pipe(res);
+}
+
+export async function remoteDocument(
+  request: WorkspaceDocument,
+  env: Connection,
+  project: string,
+  tokens: ReadonlyMap<string, string>,
+  res: ServerResponse,
+) {
+  const { token, url } = runnerConnection(tokens, env);
+  const controller = new AbortController();
+  res.once("close", () => controller.abort());
+
+  const response = await fetch(new URL("/v1/run", url), {
+    redirect: "error",
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+    },
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
+    body: JSON.stringify(
+      RunnerRequest.cases.Document.make({ ...request, project }),
+    ),
+  });
+
+  const mime = response.headers.get("content-type");
+  const size = Number(response.headers.get("content-length"));
+
+  if (
+    !response.ok ||
+    !response.body ||
+    !Number.isSafeInteger(size) ||
+    size <= 0 ||
+    size > documentLimit ||
+    !["application/pdf", "application/octet-stream"].includes(mime ?? "")
+  ) {
+    controller.abort();
+    throw Error("Runner document unavailable. Check the file and workspace.");
+  }
+
+  res.writeHead(200, {
+    "Content-Type": mime!,
+    "Content-Disposition": "attachment",
+    "Content-Length": size,
+    "Cache-Control": "no-store",
+    "Content-Security-Policy":
+      "default-src 'none'; sandbox; frame-ancestors 'none'",
+  });
+
+  try {
+    let total = 0;
+
+    for await (const part of response.body) {
+      total += part.length;
+
+      if (total > size) throw Error("Document size changed.");
+
+      if (!res.write(part))
+        await once(res, "drain", { signal: controller.signal });
+    }
+
+    if (total !== size) throw Error("Document incomplete.");
+    res.end();
+  } catch {
+    res.destroy();
+  }
 }

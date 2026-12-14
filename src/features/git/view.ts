@@ -292,17 +292,45 @@ export function Changes(
           }),
           pulls.map((pull) => pullLink(h, m, pull)),
           r.checkoutPull &&
+            git?.repo === r.checkoutPull.repo &&
+            !!r.checkoutPull.sourceRepo &&
+            Button(h, {
+              label: "Pull PR updates",
+              disabled: locked || busy,
+              onClick: set("modal", "Pull PR updates"),
+            }),
+          r.checkoutPull &&
             git?.repo &&
             git.repo === r.checkoutPull.repo &&
-            r.checkoutPull.sourceRepo.toLowerCase() ===
-              git.repo.toLowerCase() &&
+            !!r.checkoutPull.sourceRepo &&
             Button(h, {
-              label: "Update PR branch",
+              label:
+                r.checkoutPull.sourceRepo.toLowerCase() ===
+                git.repo.toLowerCase()
+                  ? "Update PR branch"
+                  : "Update fork branch",
               icon: "GitPullRequest",
               variant: "plain",
               disabled:
                 locked || busy || git.history[0]?.sha === r.checkoutPull.head,
               onClick: set("modal", "Update PR branch"),
+            }),
+          git &&
+            !git.hasRemote &&
+            Button(h, {
+              label: "Publish repository",
+              icon: "ArrowUp",
+              variant: "plain",
+              disabled: locked || busy,
+              onClick: set("modal", "Publish repository"),
+            }),
+          git?.source &&
+            Button(h, {
+              label: "Pull changes",
+              icon: "ArrowDown",
+              variant: "icon",
+              disabled: locked || busy,
+              onClick: set("modal", "Pull changes"),
             }),
           git?.destination &&
             Button(h, {

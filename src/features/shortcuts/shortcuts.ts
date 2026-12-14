@@ -1,3 +1,4 @@
+import { canOpenTerminal } from "../terminal/layout.ts";
 import { canChooseMode } from "../permissions/state.ts";
 import { firstQueued } from "../threads/steering.ts";
 import { workspaces } from "../../../shared/contracts.ts";
@@ -113,8 +114,15 @@ export function availableCommands(m: Model) {
 
     if (id === "sendQueued") return !!firstQueued(m);
 
-    if (id === "browser" || id === "terminal" || id === "files")
-      return !!r && !r.remote && !r.cloud && (!r.missing || id === "browser");
+    if (id === "terminal") return canOpenTerminal(m);
+
+    if (id === "browser" || id === "files")
+      return (
+        !!r &&
+        (!r.remote || !!r.paired?.workspace) &&
+        !r.cloud &&
+        (!r.missing || id === "browser")
+      );
 
     if (["models", "reasoning", "effortUp", "effortDown"].includes(id)) {
       if (

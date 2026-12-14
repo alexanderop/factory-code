@@ -1,4 +1,7 @@
-import { expect, it, afterEach } from "vitest";
+import { readTool, recordTools } from "../server/adapters/toolRecords.ts";
+import { providerOutput } from "../server/adapters/agents/provider-output.ts";
+import { entry } from "../server/features/runs/events.ts";
+import { expect, it, afterEach, vi } from "vitest";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +18,8 @@ import { threadIds, referenceText, expandReviews } from "../shared/context.ts";
 const roots: string[] = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
+
   for (const root of roots.splice(0))
     rmSync(root, { recursive: true, force: true });
 });
@@ -73,6 +78,54 @@ function project() {
 
   return { call, write, commit, turn, run, home, snap };
 }
+
+it("retains each edit of the same path separately and keeps raw events out of history", () => {
+  vi.stubEnv("FACTORY_CODE_TOOL_PAYLOADS", "1");
+  vi.stubEnv("FACTORY_CODE_TOOL_DETAILS", "1");
+  const { home, run, write, snap } = project();
+  const started = capture(run, snap, "before");
+  const entries = [...run.entries];
+
+  const record = recordTools(
+    home,
+    started,
+    (line, _card, _proposal, _pull, detail) => {
+      if (detail?.tool?.inspection)
+        entries.push({ ...entry("chat", "log", line), tool: detail.tool });
+    },
+  );
+
+  const reader = providerOutput(
+    (line, detail) => record(line, undefined, undefined, undefined, detail),
+    run.cwd,
+  );
+
+  for (const id of ["first", "second"]) {
+    write("common", id);
+    write("unrelated", "unrelated data");
+    reader.write(
+      JSON.stringify({
+        type: "item.completed",
+        item: {
+          type: "file_change",
+          id,
+          custom: "private " + id,
+          changes: [{ path: "common", kind: "update" }],
+        },
+      }) + "\n",
+    );
+  }
+
+  expect(entries).toHaveLength(3);
+  expect(JSON.stringify(entries)).not.toContain("private");
+  const first = readTool(home, { ...started, entries }, entries[1].tool!.id);
+  const second = readTool(home, { ...started, entries }, entries[2].tool!.id);
+  expect(first).toContain("private first");
+  expect(first).toContain("-base\\n+first");
+  expect(second).toContain("-first\\n+second");
+  expect(second).not.toContain("unrelated data");
+  expect(() => readTool(home, run, entries[1].tool!.id)).toThrow(/No saved/);
+});
 
 it("preserves staged bytes and compares untracked and dirty work across snapshots", () => {
   const { call, write, run, home, snap } = project();

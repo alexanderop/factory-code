@@ -30,6 +30,13 @@ export const pullUpdates = {
       modal: modal ?? $.model.modal,
     }),
   ),
+  ReviewURL: Workspace.update("ReviewURL", ($, { value }) => {
+    const storage = { ...$.model.pullStorage, reviewURL: value };
+
+    return $.evolve({ modal: "", pullStorage: storage }).run(
+      SavePulls.make({ storage }),
+    );
+  }),
   PullView: Workspace.update("PullView", ($, { name, remove }) => {
     const { pulls, pullStorage } = $.model;
     const views = pullStorage.views.filter((v) => v.name !== name);
@@ -92,7 +99,11 @@ export const pullUpdates = {
           ? active
           : (matches[0]?.id ?? active));
 
-      if (m.pulls.loading) return m;
+      if (
+        m.pulls.loading ||
+        (m.pulls.offline && !PullAction.isAnyOf(["List", "Load"])(action))
+      )
+        return m;
       const prior = m.pulls.project === project ? m.pulls : initialPulls;
       const listing = PullAction.guards.List(action);
       const loading = PullAction.guards.Load(action);
@@ -155,6 +166,7 @@ export const pullUpdates = {
 
     if (!reply) return $.evolve({ pulls });
     const { repo } = reply;
+    const offline = !!error;
 
     if (PullReply.guards.Changed(reply))
       return $.evolve({ pulls: { ...pulls, repo, changed: true } });
@@ -168,6 +180,7 @@ export const pullUpdates = {
         pulls: {
           ...pulls,
           repo,
+          offline,
           items: Array.from(items.values()),
           more: reply.more,
           page: action.page,
@@ -184,6 +197,7 @@ export const pullUpdates = {
           repo,
           item,
           changed: false,
+          offline,
           items: pulls.items.map((p) => (p.number === item.number ? item : p)),
         },
       });
@@ -217,13 +231,25 @@ export const pullUpdates = {
       ? amended(m.pullStorage, draftKey(repo, action.number), null)
       : m.pullStorage;
 
+    const dailyForm = { ...m.dailyForm };
+
+    if (PullAction.guards.Conversation(action) && action.op === "reply") {
+      const key = "reply:" + repo + ":" + action.number + ":" + action.thread;
+
+      if (dailyForm[key] === action.body) delete dailyForm[key];
+    }
+
     const next = $.evolve({
+      dailyForm,
       pullStorage: storage,
       pulls: {
         ...pulls,
         loading: true,
         notice,
-        tab: submitted ? "Discussion" : "Overview",
+        tab:
+          submitted || PullAction.guards.Conversation(action)
+            ? "Discussion"
+            : "Overview",
         reviewers: "",
       },
     });

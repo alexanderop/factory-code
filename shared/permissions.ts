@@ -60,11 +60,13 @@ export function hostsPermissions(run: Run) {
   );
 }
 
+export const RequestPolicy = S.Literals(["rules", "ask", "deny"]);
 export const PermissionChoice = S.Literals(["allow", "session", "deny"]);
 
 export type PermissionChoice = typeof PermissionChoice.Type;
 
 export const PermissionDetail = S.Struct({
+  form: S.optionalKey(S.Boolean),
   title: S.String,
   details: S.String,
   reason: S.String,

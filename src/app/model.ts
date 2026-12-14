@@ -1,3 +1,4 @@
+import { Outbox, Report, Connected, Pending } from "../../shared/connected.ts";
 import { RewindPlan } from "../../shared/rewind.ts";
 import {
   PermissionDefaults,
@@ -96,7 +97,12 @@ import {
   PaneCommand,
   TerminalLayout,
 } from "../features/terminal/layout.ts";
-import { Slot, RunningShells } from "../../shared/terminal.ts";
+import {
+  Slot,
+  RunningShells,
+  ServersRequest,
+  ListeningServer,
+} from "../../shared/terminal.ts";
 import { UiSchema } from "@effect/ui";
 import { Schema as S } from "effect";
 import {
@@ -132,6 +138,11 @@ const fields = [
   "repoName",
   "repoUrl",
   "pullBase",
+  "publicationKind",
+  "delegateAgent",
+  "delegateMode",
+  "delegateTask",
+  "delegateModel",
   "pullBody",
   "folder",
   "fileFilter",
@@ -199,6 +210,11 @@ const values = {
   repoName: "",
   repoUrl: "",
   pullBase: "",
+  publicationKind: "Private",
+  delegateAgent: "",
+  delegateMode: "",
+  delegateTask: "",
+  delegateModel: "",
   pullBody: "",
   folder: "",
   fileFilter: "",
@@ -333,6 +349,10 @@ export const Model = S.Struct({
   marked: S.Array(S.String),
   anchor: S.String,
   heading: S.String,
+  outbox: Outbox,
+  report: Report,
+  reportBusy: S.Boolean,
+  dailyForm: S.Record(S.String, S.String),
   threadForm: ThreadForm,
   pulls: PullState,
   pullStorage: PullStorage,
@@ -350,6 +370,9 @@ export const Model = S.Struct({
     (typeof fields)[number],
     typeof S.String
   >),
+  removedFile: S.NullOr(
+    S.Struct({ owner: S.String, file: Attachment, index: S.Int }),
+  ),
   attachments: Attachments,
   queueAttachments: Attachments,
   uploads: S.Array(S.Struct(transfer)),
@@ -419,6 +442,16 @@ export const Model = S.Struct({
   diffIndex: S.Int,
   reviewSelection: ReviewSelection,
   shellLarge: S.Boolean,
+  shellRight: S.Boolean,
+  serversOpen: S.Boolean,
+  serverList: S.NullOr(
+    S.Struct({
+      id: S.String,
+      slot: Slot,
+      items: S.Array(ListeningServer),
+      error: S.String,
+    }),
+  ),
   terminals: S.Record(S.String, TerminalLayout),
   panes: S.Record(S.String, Pane),
   shellFocus: S.Int,
@@ -465,6 +498,10 @@ export const initial: Model = {
   marked: [],
   anchor: "",
   heading: "",
+  dailyForm: {},
+  outbox: [],
+  report: [],
+  reportBusy: false,
   threadForm: threadForm(defaultThreads),
   pulls: initialPulls,
   pullStorage: emptyStorage,
@@ -477,6 +514,7 @@ export const initial: Model = {
   discoveryError: "",
   comparisons: [],
   modelProvider: "codex",
+  removedFile: null,
   attachments: [],
   queueAttachments: [],
   uploads: [],
@@ -551,6 +589,9 @@ export const initial: Model = {
   diffIndex: 0,
   reviewSelection: null,
   shellLarge: false,
+  shellRight: false,
+  serversOpen: false,
+  serverList: null,
   terminals: {},
   panes: {},
   shellFocus: 0,
@@ -604,6 +645,7 @@ export const Msg = UiSchema.TaggedEnum({
   PullMenu: { url: S.String, watch: S.optionalKey(S.Boolean) },
   PullEdit: { patch: PullEdit, modal: S.optionalKey(S.String) },
   PullDraft: { draft: S.NullOr(Draft) },
+  ReviewURL: { value: S.String },
   PullView: { name: S.String, remove: S.Boolean },
   PullStored: { error: S.String },
   FindContext: { trigger: S.NullOr(Trigger) },
@@ -617,6 +659,12 @@ export const Msg = UiSchema.TaggedEnum({
   InspectContext: { ref: Reference },
   DropOnThread: { id: S.String },
   UploadFolder: { owner: S.String, path: S.String, error: S.String },
+  InsertPrompt: {
+    text: S.String,
+    owner: S.optionalKey(S.String),
+    replace: S.optionalKey(S.Boolean),
+  },
+  UndoAttachment: {},
   UploadProgress: transfer,
   UploadDone: { token: S.String, file: S.NullOr(Attachment), error: S.String },
   QuestionPage: { key: S.String, index: S.Int },
@@ -638,11 +686,18 @@ export const Msg = UiSchema.TaggedEnum({
   Usage: { usage: Usage },
   UsageKey: { key: S.String },
   Price: { remove: S.Boolean },
+  ImportPrices: {},
   PricesSaved: { prices: Prices, error: S.String },
   ActivitySettings: { settings: ActivitySettings },
   ActivitySaved: { settings: ActivitySettings, error: S.String },
   ActivityFind: { find: Find },
   RichTextChanged: { enabled: S.Boolean, error: S.String },
+  Connect: { request: Connected },
+  Reported: { rows: Report, error: S.String },
+  StageOffline: { item: Pending },
+  FlushItem: { index: S.Int, discard: S.Boolean },
+  OutboxSaved: { items: Outbox, error: S.String },
+  DailyForm: { values: S.Record(S.String, S.String) },
   Set: { key: S.Literals(fields), value: S.String },
   Discover: { refresh: S.Boolean },
   Discovered: { result: S.NullOr(Discovery), error: S.String },
@@ -674,11 +729,15 @@ export const Msg = UiSchema.TaggedEnum({
       "side",
       "panel",
       "shellLarge",
+      "shellRight",
+      "serversOpen",
       "followUp",
       "fileSplit",
       "fileIndex",
     ]),
   },
+  DesktopWindow: { kind: S.Literals(["tab", "float", "update"]) },
+  OpenInBrowser: { url: S.String },
   PreviewEdit: { patch: PreviewEdit },
   Preview: { action: BrowserAction },
   PreviewDone: {
@@ -710,6 +769,13 @@ export const Msg = UiSchema.TaggedEnum({
   EditFile: { path: S.String, text: S.String },
   Mention: { path: S.String },
   Shell: { id: S.String, slot: Slot, command: PaneCommand },
+  Servers: ServersRequest.fields,
+  Listeners: {
+    id: S.String,
+    slot: Slot,
+    items: S.Array(ListeningServer),
+    error: S.String,
+  },
   ShellList: { items: RunningShells },
   ShellSaved: { error: S.String },
   ShellSize: {
@@ -1012,6 +1078,9 @@ export function choose(
     commitMessage: pending?.commit ?? "",
     shell: false,
     shellLarge: false,
+    shellRight: false,
+    serversOpen: false,
+    serverList: null,
     panes: {},
     shellPreview: null,
     expanded: "",
@@ -1021,6 +1090,7 @@ export function choose(
     project: run?.project ?? m.project,
     modal: "",
     drafts,
+    removedFile: null,
     attachments: pending?.attachments ?? [],
     queueAttachments: [],
     viewing: null,
@@ -1143,7 +1213,9 @@ export function modeFor(
       ? "factory"
       : providers.includes("codex") || !providers.length
         ? "codex"
-        : "claude-code",
+        : providers.includes("claude-code")
+          ? "claude-code"
+          : (Provider.literals.find((id) => providers.includes(id)) ?? "codex"),
     model: "",
     effort: "",
   };

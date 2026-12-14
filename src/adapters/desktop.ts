@@ -1,6 +1,21 @@
 import { Effect } from "effect";
 import { Msg, set } from "../app/model.ts";
-import { Native } from "../app/ports.ts";
+import { Native, DesktopWindow } from "../app/ports.ts";
+
+export const windowLayer = DesktopWindow.toLayer(
+  Effect.succeed(({ kind, id }) =>
+    Effect.tryPromise({
+      try: async () => {
+        if (!window.factoryCodeDesktop) throw Error("Desktop required.");
+        await window.factoryCodeDesktop.window(kind, id);
+
+        return Msg.Close();
+      },
+      catch: (e) =>
+        Msg.Error({ message: e instanceof Error ? e.message : String(e) }),
+    }).pipe(Effect.catch((msg) => Effect.succeed(msg))),
+  ),
+);
 
 export const nativeLayer = Native.toLayer(
   Effect.succeed(({ id, terminal }) =>

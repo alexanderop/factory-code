@@ -82,7 +82,9 @@ export function start(
   const actions = TerminalAction.cases;
 
   const socket = new WebSocket(
-    "ws://" + location.host + "/api/terminal",
+    (location.protocol === "https:" ? "wss://" : "ws://") +
+      location.host +
+      "/api/terminal",
     terminalProtocol,
   );
 
@@ -174,6 +176,9 @@ export function start(
   };
 
   return {
+    directory(value: string) {
+      events.directory = value;
+    },
     focus() {
       terminal.focus();
       const nearest = { block: "nearest", inline: "nearest" } as const;

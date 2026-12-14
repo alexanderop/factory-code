@@ -38,6 +38,10 @@ for (const cli of ["codex", "claude"]) {
     `#!/bin/sh
 set -eu
 out="$FACTORY_CODE_HOME/${cli}"
+if [ "$1" = "-c" ] && [ "$3" = "login" ]; then
+  test "$4" = "--with-api-key" && test "$(cat)" = fixture-test-key && exit 0
+  exit 1
+fi
 if [ "$1" = "debug" ]; then
  printf '%s\\n' "$@" > "$out-query"
  echo '{"models":[{"slug":"fast-a","display_name":"Fast built-in","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}],"default_reasoning_level":"low","context_window":32768,"base_instructions":"PRIVATE"},{"slug":"deep","display_name":"Deep","visibility":"list","supported_reasoning_levels":[{"effort":"ultra"}]},{"slug":"hidden","visibility":"hide","supported_reasoning_levels":[]}]}'
@@ -117,6 +121,29 @@ try {
 
   await click("Settings");
   await click("Providers");
+  await click("Accounts and tools");
+  await field("Codex account name").fill("Development");
+  await click("Add Codex account");
+  await click("Use Development");
+  await see("Development · Active");
+  await page.getByText("Secrets · 0").click();
+  await field("Secret name").fill("OPENAI_API_KEY");
+  await page.getByLabel("Secret value").fill("fixture-test-key");
+  await click("Save secret");
+  await see("Secrets · 1");
+  await click("Sign in");
+  await see("Signed in");
+  await page.getByText("MCP servers · 0").click();
+  await field("MCP server name").fill("local_docs");
+  await field("Executable").fill("demo-docs");
+  await click("Save MCP server");
+  await see("MCP servers · 1");
+  await click("Disable local_docs");
+  await click("Enable local_docs");
+  await button("Disable local_docs").waitFor();
+  await page.keyboard.press("Escape");
+  await click("Settings");
+  await click("Providers");
   await click("Models");
 
   const save = async (model: string, name: string) => {
@@ -193,13 +220,21 @@ try {
   await search.focus();
   await page.keyboard.press("Control+1");
   await search.waitFor({ state: "hidden" });
+
+  const automatic = page.waitForResponse((r) =>
+    r.url().endsWith("/api/model-catalog"),
+  );
+
   await click("Choose models");
+  assert.doesNotMatch(await (await automatic).text(), /PRIVATE|hidden/);
+  await page.getByText(/found · Codex CLI refresh/).waitFor();
 
   const catalog = page.waitForResponse((r) =>
     r.url().endsWith("/api/model-catalog"),
   );
 
   await click("Load CLI models");
+  await page.getByText(/found · Bundled Codex catalog/).waitFor();
   assert.doesNotMatch(await (await catalog).text(), /PRIVATE|hidden/);
   await button("Codex · deep").waitFor();
   await button("Claude Code · sonnet").waitFor();
@@ -271,6 +306,9 @@ try {
   const read = (name: string) => readFileSync(join(home, name), "utf8").trim();
 
   assert.match(read("codex-args"), /-c\nmodel_reasoning_effort="high"/);
+  assert.match(read("codex-args"), /mcp_servers.local_docs.command/);
+  assert.doesNotMatch(read("codex-args"), /fixture-test-key/);
+  assert.doesNotMatch(read("claude-args"), /local_docs/);
   assert.match(read("claude-args"), /--effort\nmedium/);
   assert.equal(await combo("Reasoning effort").inputValue(), "high");
 
@@ -310,10 +348,10 @@ try {
   assert.equal(await field("Default model").inputValue(), "fast-a");
   assert.equal(await combo("Reasoning effort").inputValue(), "");
   await message.fill("Switch to Codex for review");
-  await combo("Reasoning effort").selectOption("xhigh");
+  await combo("Reasoning effort").selectOption("high");
   await page.reload();
   await button("Send request").waitFor();
-  assert.equal(await combo("Reasoning effort").inputValue(), "xhigh");
+  assert.equal(await combo("Reasoning effort").inputValue(), "high");
   assert.equal(await field("Default model").inputValue(), "fast-a");
   await combo("Reasoning effort").selectOption("");
   await click("Send request");

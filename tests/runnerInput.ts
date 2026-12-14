@@ -31,6 +31,10 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const home=process.env.FACTORY_CODE_RUNNER_HOME;
+if(process.argv[2]==="debug"){
+ console.log(JSON.stringify({models:[{slug:process.env.TEST_LOCATION+"-model",display_name:"Runner model",visibility:"list",supported_reasoning_levels:[]}]}))
+ process.exit(0)
+}
 assert.equal(process.argv[2],"app-server");
 assert.equal(process.env.TEST_LOCATION,"remote");
 assert.equal(process.env.FACTORY_CODE_RUNNER_TOKEN,undefined);
@@ -303,6 +307,9 @@ try {
   await click("Studio Mac");
 
   await page.getByRole("combobox", { name: "Workflow" }).selectOption("direct");
+  await click("Choose models");
+  await button("Codex · remote-model").waitFor();
+  await page.keyboard.press("Escape");
   await click("Permissions");
   assert.equal(await button("Full access").count(), 0);
   await click("Supervised");

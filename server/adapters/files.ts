@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   lstatSync,
+  linkSync,
+  unlinkSync,
+  mkdirSync,
   closeSync,
   openSync,
   fstatSync,
@@ -24,7 +27,7 @@ import { FileRequest, type FileResult } from "../../shared/files.ts";
 import { checkFolder } from "./projects/scratch.ts";
 import { git } from "./workspace.ts";
 
-const limit = 256 * 1024;
+const limit = 4 * 1024 * 1024;
 
 function checkedPath(root: string, path: string) {
   let target = root;
@@ -46,7 +49,7 @@ function openText(root: string, path: string) {
   const stat = lstatSync(target);
 
   if (!stat.isFile() || stat.size > limit)
-    throw Error("Open a regular text file up to 256 KiB.");
+    throw Error("Open a regular text file up to 4 MiB.");
   const bytes = readFileSync(target);
   const raw = bytes.toString("utf8");
 
@@ -183,6 +186,59 @@ export function openDocument(cwd: string, path: string, folder = false) {
   }
 }
 
+function newPath(root: string, path: string, folder: boolean) {
+  const parts = path.split("/");
+
+  if (
+    path.length > 4096 ||
+    parts.some(
+      (p) =>
+        !p ||
+        p === "." ||
+        p === ".." ||
+        p.toLowerCase() === ".git" ||
+        /[\p{Cc}\\]/u.test(p) ||
+        (folder && p === "node_modules"),
+    )
+  )
+    throw Error("Choose a relative path inside the workspace.");
+
+  if (!folder) {
+    try {
+      git(root, "check-ignore", "--no-index", "--", "./" + path);
+    } catch (error) {
+      if (!(error instanceof Error && "status" in error && error.status === 1))
+        throw error;
+
+      return preparePath(root, parts);
+    }
+
+    throw Error("Choose an unignored file path.");
+  }
+
+  return preparePath(root, parts);
+}
+
+function preparePath(root: string, parts: string[]) {
+  let parent = root;
+
+  for (const name of parts.slice(0, -1)) {
+    parent = join(parent, name);
+
+    if (!lstatSync(parent, { throwIfNoEntry: false })) mkdirSync(parent);
+
+    if (!lstatSync(parent).isDirectory())
+      throw Error("Choose a directory without links.");
+  }
+
+  const next = join(parent, parts.at(-1)!);
+
+  if (lstatSync(next, { throwIfNoEntry: false }))
+    throw Error("A file already exists at this path.");
+
+  return next;
+}
+
 export function worktreeFiles(
   cwd: string,
   request: FileRequest,
@@ -192,6 +248,50 @@ export function worktreeFiles(
 
   if (FileRequest.guards.List(request)) return { paths, file: null };
   const { path } = request;
+
+  if (FileRequest.guards.Create(request) || FileRequest.guards.Move(request)) {
+    const move = FileRequest.guards.Move(request);
+    const next = move ? request.destination : path;
+
+    if (paths.includes(next)) throw Error("Choose an unused path.");
+
+    if (move) {
+      if (!paths.includes(path))
+        throw Error("Choose a file in this workspace.");
+      const source = checkedPath(root, path);
+      const info = lstatSync(source);
+
+      if (!info.isFile() || info.nlink !== 1)
+        throw Error("Choose a regular file without links.");
+
+      if (
+        !documentKind(path) &&
+        openText(root, path).file.revision !== request.revision
+      )
+        throw Error("File changed before move. Reload it first.");
+
+      if (documentKind(path) !== documentKind(next))
+        throw Error("Keep the file format when moving this file.");
+      const target = newPath(root, next, folder);
+      linkSync(source, target);
+
+      try {
+        unlinkSync(source);
+      } catch (error) {
+        unlinkSync(target);
+        throw error;
+      }
+    } else {
+      if (documentKind(path))
+        throw Error("Create a text file or move an existing binary file.");
+      writeFileSync(newPath(root, path, folder), "", { flag: "wx" });
+    }
+
+    return {
+      paths: worktreeIndex(cwd, folder).paths,
+      file: documentKind(next) ? null : openText(root, next).file,
+    };
+  }
 
   if (!paths.includes(path)) throw Error("Choose a file in this workspace.");
   const current = openText(root, path);
@@ -207,7 +307,7 @@ export function worktreeFiles(
     : request.text;
 
   if (Buffer.byteLength(source) > limit || /[\0\r]/.test(request.text))
-    throw Error("Use plain text up to 256 KiB.");
+    throw Error("Use plain text up to 4 MiB.");
   const temp = current.target + "." + randomUUID() + ".tmp";
   writeFileSync(temp, source, { flag: "wx", mode: current.mode });
 

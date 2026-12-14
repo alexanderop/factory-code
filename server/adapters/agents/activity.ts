@@ -125,6 +125,9 @@ function fields(data: typeof inputSchema.Type) {
     .join("\n");
 }
 
+// Keep raw data out of the serializable activity and all agent handoffs.
+export const toolPackets = new WeakMap<ToolActivity, unknown>();
+
 // Only project selected text fields. Do not copy raw CLI packets, file reads,
 // browser snapshots, agent context, binary responses or arbitrary MCP payloads.
 export function toolStream(
@@ -193,6 +196,7 @@ export function toolStream(
     status: ToolActivity["status"],
     text = "",
     exit: number | null = null,
+    packet?: typeof item.Type | typeof part.Type,
   ) {
     const live = status === "running";
     const now = Date.now();
@@ -228,6 +232,9 @@ export function toolStream(
     else finalBudget -= retained.length;
     calls.set(id, next);
     lastUpdate.set(id, now);
+
+    if (details && process.env.FACTORY_CODE_TOOL_PAYLOADS === "1")
+      toolPackets.set(next, packet);
     report(call.name, { tool: next });
   }
 
@@ -277,6 +284,7 @@ export function toolStream(
       status,
       data.aggregated_output ?? data.error?.message ?? "",
       data.exit_code ?? null,
+      data,
     );
   }
 
@@ -293,7 +301,7 @@ export function toolStream(
         file && editing.has(name) ? [file] : [],
       );
 
-      if (call) record(id, call, "running");
+      if (call) record(id, call, "running", "", null, block);
     } else if (block.type === "tool_result" && block.tool_use_id) {
       const id = block.tool_use_id;
       const call = calls.get(id);
@@ -316,6 +324,7 @@ export function toolStream(
         block.is_error ? "failed" : "completed",
         text,
         code ? Number(code) : null,
+        block,
       );
     }
   }

@@ -146,6 +146,9 @@ export function openLink(m: Model, link: string): Model {
     if (run && !incoming.prompt)
       return {
         ...choose(m, run.id),
+        ...(m.desktop && link.endsWith("?float=1")
+          ? { preview: { ...m.preview, open: true, large: true } }
+          : undefined),
         incoming: "",
         filter: run.archived ? "Archived" : "Threads",
         projectFilter: "",

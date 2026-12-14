@@ -7,7 +7,12 @@ import { pullNumber } from "../src/features/pulls/state.ts";
 import { checkPullPush, preparePull } from "../server/adapters/pullCheckout.ts";
 import { pullRequest } from "../server/adapters/pulls.ts";
 import type { Api } from "../server/adapters/pullData.ts";
-import { git, initExample, inspect } from "../server/adapters/workspace.ts";
+import {
+  git,
+  initExample,
+  inspect,
+  checkoutOriginal,
+} from "../server/adapters/workspace.ts";
 
 const dirs: string[] = [];
 
@@ -296,4 +301,126 @@ it("checks target and base before fetch and enforces a same-repo fast-forward on
     /Commit your changes/,
   );
   await expect(checkPullPush(cwd, p, sha, api)).resolves.toBeUndefined();
+  const fork = "fork/reader";
+
+  const forkAPI = async () => ({
+    ...(await api()),
+    head: { ...pull.head, sha: head, repo: { full_name: fork } },
+  });
+
+  await expect(
+    checkPullPush(cwd, { ...p, sourceRepo: fork }, sha, forkAPI, fork),
+  ).resolves.toBeUndefined();
+  await expect(
+    checkPullPush(
+      cwd,
+      { ...p, sourceRepo: fork },
+      sha,
+      forkAPI,
+      "attacker/reader",
+    ),
+  ).rejects.toThrow();
+  const project = inspect("p", cwd);
+  const original = checkoutOriginal(project, crypto.randomUUID(), head);
+  expect(original.inPlace).toBe(true);
+  expect(git(cwd, "rev-parse", "HEAD").trim()).toBe(head);
+  expect(git(cwd, "branch", "--show-current").trim()).toBe(original.branch);
+  expect(() => checkoutOriginal(project, crypto.randomUUID(), head)).toThrow(
+    /changed/,
+  );
+});
+
+it("checks conversation ownership, sends reviewed merge revisions and stacks onto the PR branch", async () => {
+  const mutations: string[] = [];
+
+  const run = fixture(async (path, body) => {
+    if (path.endsWith("/pulls/1"))
+      return { ...pull, head: { ...pull.head, repo: { full_name: repo } } };
+
+    if (path.endsWith("/pulls")) {
+      expect(body).toMatchObject({
+        base: "topic",
+        head: "follow-up",
+        title: "Next",
+      });
+
+      return { number: 2 };
+    }
+
+    expect(path).toBe("graphql");
+    const data = JSON.parse(JSON.stringify(body));
+
+    if (data.query.startsWith("query"))
+      return {
+        data: {
+          node: {
+            headRefOid: target.head,
+            reviewThreads: {
+              nodes: [
+                {
+                  id: "thread",
+                  isResolved: false,
+                  line: 7,
+                  path: "lib.ts",
+                  comments: { nodes: [] },
+                },
+              ],
+              pageInfo: { hasNextPage: false },
+            },
+            files: {
+              nodes: [],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        },
+      };
+    const name = data.query.split("{")[1].split("(")[0];
+    mutations.push(name);
+    const input = data.variables.input;
+
+    if (["enablePullRequestAutoMerge", "enqueuePullRequest"].includes(name))
+      expect(input.expectedHeadOid).toBe(target.head);
+
+    return { data: { [name]: { clientMutationId: input.clientMutationId } } };
+  });
+
+  const conversation = (
+    thread: string,
+    op: "resolve" | "unresolve" | "reply",
+  ) =>
+    run(
+      PullAction.cases.Conversation.make({
+        ...target,
+        thread,
+        body: "Done",
+        op,
+      }),
+    );
+
+  await expect(conversation("wrong", "resolve")).rejects.toThrow(/unavailable/);
+
+  for (const op of ["resolve", "unresolve", "reply"] as const)
+    await conversation("thread", op);
+
+  for (const mode of ["auto", "disable", "enqueue", "dequeue"] as const)
+    await run(
+      PullAction.cases.MergePolicy.make({ ...target, mode, method: "squash" }),
+    );
+  expect(mutations).toEqual([
+    "resolveReviewThread",
+    "unresolveReviewThread",
+    "addPullRequestReviewThreadReply",
+    "enablePullRequestAutoMerge",
+    "disablePullRequestAutoMerge",
+    "enqueuePullRequest",
+    "dequeuePullRequest",
+  ]);
+  await run(
+    PullAction.cases.Stack.make({
+      ...target,
+      title: "Next",
+      branch: "follow-up",
+      body: "",
+    }),
+  );
 });

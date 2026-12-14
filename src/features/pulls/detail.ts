@@ -14,7 +14,14 @@ import { Select } from "../../components/Select.ts";
 import { Patch } from "../../components/Patch.ts";
 import { patchSearch } from "../git/search.ts";
 import { hideWhitespace } from "../threads/diff.ts";
-import { rangeLabel, draftFor, carryOver, tab, type Draft } from "./state.ts";
+import {
+  reviewLink,
+  rangeLabel,
+  draftFor,
+  carryOver,
+  tab,
+  type Draft,
+} from "./state.ts";
 import { verdict, canSubmit, revision, ready } from "./dialog.ts";
 
 function link(h: H, label: string, href: string) {
@@ -49,6 +56,50 @@ function review(h: H, m: Model, p: PullDetails, d: Draft, busy: boolean) {
   const disabled = busy || !ready(p, d);
 
   return h.div.class("pr-review").children(
+    h.details.class("pr-card").children(
+      h.summary("Review guide"),
+      h.p(
+        "Start with the largest unviewed changes. Verify assumptions in callers, then check error handling and tests.",
+      ),
+      h.ol(
+        [...p.files]
+          .filter((f) => f.viewed !== "VIEWED")
+          .sort((a, b) => b.added + b.removed - a.added - a.removed)
+          .slice(0, 10)
+          .map((f) =>
+            h.li(
+              f.path +
+                " · +" +
+                f.added +
+                " −" +
+                f.removed +
+                " · " +
+                (/test|spec/i.test(f.path)
+                  ? "Check edge cases"
+                  : /schema|migration|contract/i.test(f.path)
+                    ? "Check backwards compatibility"
+                    : f.status === "removed"
+                      ? "Find remaining references"
+                      : "Check callers and failure paths"),
+            ),
+          ),
+      ),
+      h.p(
+        p.files.some((f) => /test|spec/i.test(f.path))
+          ? "Run the changed tests."
+          : "No obvious test changes. Check regression coverage.",
+      ),
+      h.p(
+        p.checks.filter((c) => c.status !== "success").length +
+          " checks need attention · " +
+          (p.threads ?? []).filter((t) => !t.isResolved).length +
+          " unresolved conversations",
+      ),
+      Button(h, {
+        label: "Review code",
+        onClick: Msg.PullEdit({ patch: { tab: "Code" } }),
+      }),
+    ),
     h.h3("Your review"),
     h.small(
       "Only saved on this device until you publish. Add draft comments from line numbers in Code.",
@@ -283,7 +334,16 @@ export function detail(h: H, m: Model, p: PullDetails) {
   const old =
     draft.head !== p.head || draft.base !== p.base || draft.target !== p.target;
 
-  const busy = s.changed || s.loading || !m.online;
+  const busy = !!s.offline || s.changed || s.loading || !m.online;
+
+  const custom = reviewLink(m.pullStorage.reviewURL ?? "", s.repo, p);
+
+  const stack = s.items.filter(
+    (other) =>
+      other.number !== p.number &&
+      ((other.branch === p.target && other.sourceRepo === s.repo) ||
+        (p.sourceRepo === s.repo && other.target === p.branch)),
+  );
 
   const counts = new Map([
     ["Code", p.files.length],
@@ -312,21 +372,95 @@ export function detail(h: H, m: Model, p: PullDetails) {
         );
       case "Discussion":
         return h.div(
-          !p.comments.length && h.p("No comments yet."),
-          p.comments.map((c) =>
-            h.article
+          p.threads?.map((t) => {
+            const key = "reply:" + s.repo + ":" + p.number + ":" + t.id;
+            const body = m.dailyForm[key] ?? "";
+
+            function act(op: "reply" | "resolve" | "unresolve") {
+              return Msg.Pulls({
+                repo: s.repo,
+                action: PullAction.cases.Conversation.make({
+                  ...revision(p),
+                  thread: t.id,
+                  op,
+                  body,
+                }),
+              });
+            }
+
+            const disabled = busy || p.state !== "open";
+
+            return h.article
+              .key(t.id)
               .class("pr-card")
               .children(
-                h.div
-                  .class("line")
-                  .children(
-                    h.strong(c.author),
-                    h.small(c.kind + " · " + c.date.slice(0, 10)),
+                h.strong(
+                  t.path +
+                    ":" +
+                    (t.line ?? "outdated") +
+                    " · " +
+                    (t.isResolved ? "Resolved" : "Open"),
+                ),
+                t.comments.nodes.map((c) =>
+                  h.div(
+                    h.small(c.author?.login ?? "Deleted user"),
+                    h.p(c.body),
                   ),
-                c.location && h.code(c.location),
-                h.p(c.body),
-              ),
-          ),
+                ),
+                h.textarea
+                  .class(inputStyle)
+                  .attrs({
+                    "aria-label": "Reply on " + t.path,
+                    placeholder: "Reply on GitHub…",
+                  })
+                  .value(body)
+                  .on("input", (e) =>
+                    Msg.DailyForm({
+                      values: { ...m.dailyForm, [key]: e.value },
+                    }),
+                  ),
+                h.div.class("line").children(
+                  Button(h, {
+                    label: "Publish reply",
+                    disabled: disabled || !body.trim(),
+                    onClick: act("reply"),
+                  }),
+                  Button(h, {
+                    label: t.isResolved
+                      ? "Reopen conversation"
+                      : "Resolve conversation",
+                    disabled,
+                    onClick: act(t.isResolved ? "unresolve" : "resolve"),
+                  }),
+                ),
+              );
+          }),
+          !p.threads?.length && !p.comments.length && h.p("No comments yet."),
+          p.comments
+            .filter(
+              (c) =>
+                !c.location ||
+                !p.threads?.some(
+                  (t) =>
+                    t.comments.nodes.some(
+                      (n) => n.body === c.body && n.author?.login === c.author,
+                    ) && c.location.startsWith(t.path + ":"),
+                ),
+            )
+            .map((c) =>
+              h.article
+                .class("pr-card")
+                .children(
+                  h.div
+                    .class("line")
+                    .children(
+                      h.strong(c.author),
+                      h.small(c.kind + " · " + c.date.slice(0, 10)),
+                    ),
+                  c.location && h.code(c.location),
+                  h.p(c.body),
+                ),
+            ),
         );
       case "Code":
         return code(h, m, p, draft, busy);
@@ -337,6 +471,48 @@ export function detail(h: H, m: Model, p: PullDetails) {
           h.article
             .class("pr-card")
             .children(h.h4("Description"), h.p(p.body || "No description.")),
+          h.div.class("line pr-actions").children(
+            custom && link(h, "Open review", custom),
+            Button(h, {
+              label: "Review URL",
+              variant: "plain",
+              onClick: set("modal", "Review URL"),
+            }),
+            ...stack.map((item) =>
+              Button(h, {
+                label:
+                  (item.branch === p.target ? "Parent" : "Child") +
+                  " #" +
+                  item.number,
+                disabled: busy,
+                onClick: Msg.Pulls({
+                  repo: s.repo,
+                  action: PullAction.cases.Load.make({ number: item.number }),
+                }),
+              }),
+            ),
+            p.sourceRepo === s.repo &&
+              p.state === "open" &&
+              Button(h, {
+                label: "Stack pull request",
+                disabled: busy,
+                onClick: set("modal", "Stack pull request"),
+              }),
+            p.state === "open" &&
+              [
+                p.autoMerge ? "Disable auto-merge" : "Enable auto-merge",
+                p.queued ? "Leave merge queue" : "Join merge queue",
+              ].map((label) =>
+                Button(h, {
+                  label,
+                  disabled:
+                    busy ||
+                    (p.draft &&
+                      (label.startsWith("Enable") || label.startsWith("Join"))),
+                  onClick: set("modal", label),
+                }),
+              ),
+          ),
           h.div.class("apart pr-stat").children(
             h.div(
               h.strong("Reviewers"),

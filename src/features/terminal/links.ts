@@ -87,7 +87,11 @@ function resolve(
   return { path: segments.filter((s) => s !== ".").join("/"), location };
 }
 
-export function terminalLinks(line: string, cwd: string): Candidate[] {
+export function terminalLinks(
+  line: string,
+  cwd: string,
+  directory?: string,
+): Candidate[] {
   const links: Candidate[] = localLinks(line);
 
   if (!cwd) return links;
@@ -132,7 +136,27 @@ export function terminalLinks(line: string, cwd: string): Candidate[] {
       text = text.slice(0, -1);
 
     const after = line.slice(quoted ? end + 1 : start + text.length, end + 32);
-    const file = resolve(text, root, quoted, after);
+    const absolute = /^(?:file:\/\/|\/|[a-z]:[\\/])/i.test(text);
+
+    const contextual =
+      directory &&
+      !absolute &&
+      directory !== cwd &&
+      /^(?:\.\.?\/|[^:]+\.\w+)/.test(text);
+
+    let file = resolve(text, root, quoted, after);
+
+    if (directory && (absolute || contextual)) {
+      const full = absolute ? text : directory + "/" + text;
+      const resolved = resolve(full, root, true, after);
+
+      if (resolved) file = resolved;
+      else if (full.startsWith("/") && !full.startsWith(root + "/")) {
+        const target = resolve(full, "", true, after);
+
+        if (target) file = { ...target, path: "/" + target.path };
+      }
+    }
 
     if (
       file &&

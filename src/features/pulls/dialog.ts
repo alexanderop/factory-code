@@ -14,7 +14,7 @@ import {
   Property,
   Switch,
 } from "../../components/controls.ts";
-import { rangeLabel, draftFor, type Draft } from "./state.ts";
+import { reviewLink, rangeLabel, draftFor, type Draft } from "./state.ts";
 
 export function revision(p: PullDetails) {
   return { number: p.number, head: p.head, base: p.base, target: p.target };
@@ -69,6 +69,94 @@ export function pullDialog(h: H, m: Model) {
     s.repo + " #" + p.number + " · " + p.head.slice(0, 8),
   );
 
+  const form = m.dailyForm;
+
+  function field(key: string, label: string, fallback = "") {
+    return h.input
+      .class(inputStyle)
+      .attrs({ "aria-label": label, placeholder: label })
+      .value(form[key] ?? fallback)
+      .on("input", (e) =>
+        Msg.DailyForm({ values: { ...form, [key]: e.value } }),
+      );
+  }
+
+  if (m.modal === "Review URL") {
+    const value = (form.url ?? m.pullStorage.reviewURL ?? "").trim();
+
+    return h.div(
+      h.p(
+        "HTTPS template for all repositories on this device. Use {repo}, {number} and {head}. Clear to remove.",
+      ),
+      field("url", "Review URL template", m.pullStorage.reviewURL),
+      confirm(
+        "Save link",
+        Msg.ReviewURL({ value }),
+        !!value && !reviewLink(value, s.repo, p),
+      ),
+    );
+  }
+
+  if (m.modal === "Stack pull request") {
+    const branch = form.branch?.trim() ?? "",
+      title = form.title?.trim() ?? "";
+
+    return h.div(
+      target,
+      h.p(
+        "Create another GitHub PR targeting " +
+          p.branch +
+          " from a branch already pushed to " +
+          s.repo +
+          ".",
+      ),
+      field("branch", "Stack branch"),
+      field("title", "Stack title"),
+      field("body", "Stack description"),
+      confirm(
+        "Create stacked PR",
+        send(
+          PullAction.cases.Stack.make({
+            ...revision(p),
+            branch,
+            title,
+            body: form.body ?? "",
+          }),
+        ),
+        busy || !branch || !title || branch === p.branch || branch === p.target,
+      ),
+    );
+  }
+
+  const modes = new Map([
+    ["Enable auto-merge", "auto"],
+    ["Disable auto-merge", "disable"],
+    ["Join merge queue", "enqueue"],
+    ["Leave merge queue", "dequeue"],
+  ] as const);
+
+  for (const [label, mode] of modes)
+    if (m.modal === label)
+      return h.div(
+        target,
+        Property(h, "Into", p.target),
+        h.p(
+          "GitHub enforces branch rules. Enabling automatic merging or joining the queue may merge and deploy this PR as soon as requirements pass.",
+        ),
+        mode === "auto" && Property(h, "Method", s.method),
+        confirm(
+          "Confirm change",
+          send(
+            PullAction.cases.MergePolicy.make({
+              ...revision(p),
+              mode,
+              method: s.method,
+            }),
+          ),
+          busy,
+        ),
+      );
+
   if (m.modal === "Work on PR") {
     const project = m.data.projects.find((project) => project.id === s.project);
 
@@ -119,7 +207,7 @@ export function pullDialog(h: H, m: Model) {
         h.p
           .class("error")
           .children(
-            "This PR comes from a fork or a missing repository. Push to its source branch is unavailable.",
+            "This PR comes from a fork or a missing repository. Updating a fork requires a separate confirmation and write access.",
           ),
       available &&
         h.div.class("apart").children(
@@ -150,6 +238,23 @@ export function pullDialog(h: H, m: Model) {
         "Create PR worktree",
         dispatch(Action.cases.PreparePull.make(prepare)),
         busy || m.busy,
+      ),
+      h.details(
+        h.summary("Use the original folder"),
+        h.p(
+          "Switch " +
+            project.path +
+            " from " +
+            project.branch +
+            " to a new local PR branch. Requires a clean, unused checkout. Automatic actions are disabled.",
+        ),
+        Button(h, {
+          label: "Check out in original folder",
+          disabled: busy || m.busy,
+          onClick: dispatch(
+            Action.cases.PreparePull.make({ ...prepare, original: true }),
+          ),
+        }),
       ),
       settings &&
         automatic.length > 0 &&

@@ -12,7 +12,12 @@ import { defaultPreview, besideFiles } from "../features/viewer/state.ts";
 import { CopyText } from "./ports.ts";
 import { appearanceUpdates } from "../features/appearance/update.ts";
 import { Predicate } from "effect";
-import { changePrices, periods, tabs } from "../features/usage/state.ts";
+import {
+  importPrices,
+  changePrices,
+  periods,
+  tabs,
+} from "../features/usage/state.ts";
 import { announcement, closedFind } from "../features/activity/state.ts";
 import { sideUpdates, deleted } from "../features/sideChats/update.ts";
 import { draftUpdates } from "../features/drafts/update.ts";
@@ -24,7 +29,8 @@ import { groupUpdates } from "../features/threads/groupUpdate.ts";
 import { presetTime } from "../../shared/triage.ts";
 import { pullUpdates } from "../features/pulls/update.ts";
 import { resetReview } from "../features/git/state.ts";
-import { DiscoverModels } from "./ports.ts";
+import { modelTarget } from "../features/models/catalog.ts";
+import { DiscoverModels, ConnectCommand, SaveOutbox } from "./ports.ts";
 import { pick, setEffort } from "../features/models/catalog.ts";
 import { referenceText } from "../../shared/context.ts";
 import { contextUpdates } from "../features/context/update.ts";
@@ -37,6 +43,7 @@ import { composerUpdates } from "../features/threads/composerUpdate.ts";
 import { browserUpdates } from "../features/browser/update.ts";
 import { Workspace } from "./definition.ts";
 import {
+  DesktopWindow,
   Request,
   SteerRequest,
   CancelTransfer,
@@ -270,7 +277,11 @@ export const update = Workspace.update({
     $.model.discovering
       ? $.model
       : $.evolve({ discovering: true, discoveryError: "" }).run(
-          DiscoverModels.make({ refresh }),
+          DiscoverModels.make({
+            refresh,
+            environment: modelTarget($.model).environment,
+            project: modelTarget($.model).project,
+          }),
         ),
   Discovered: ($, { result, error }) =>
     $.evolve({
@@ -297,6 +308,43 @@ export const update = Workspace.update({
     $.evolve({ richText: enabled, error }),
   Native: ($, { id, terminal }) => $.run(Native.make({ id, terminal })),
   Lost: ($) => $.evolve({ online: false, streaming: {}, runnerTransfers: [] }),
+  Connect: ($, { request }) =>
+    $.evolve({ reportBusy: true, report: [], error: "" }).run(
+      ConnectCommand.make({ request }),
+    ),
+  Reported: ($, { rows, error }) =>
+    $.evolve({ reportBusy: false, report: rows, error }),
+  StageOffline: ($, { item }) =>
+    $.model.reportBusy
+      ? $.model
+      : $.evolve({ reportBusy: true, error: "" }).run(
+          SaveOutbox.make({ items: [...$.model.outbox, item], send: -1 }),
+        ),
+  FlushItem: ($, { index, discard }) =>
+    $.model.reportBusy
+      ? $.model
+      : $.evolve({ reportBusy: true, error: "" }).run(
+          SaveOutbox.make({
+            items: discard
+              ? $.model.outbox.filter((_, i) => i !== index)
+              : $.model.outbox,
+            send: discard ? -1 : index,
+          }),
+        ),
+  OutboxSaved: ($, { items, error }) =>
+    $.evolve({
+      reportBusy: false,
+      outbox: items,
+      error,
+      dailyForm: error
+        ? $.model.dailyForm
+        : { ...$.model.dailyForm, message: "" },
+    }),
+  DesktopWindow: ($, { kind }) =>
+    $.evolve({ error: "" }).run(
+      DesktopWindow.make({ kind, id: $.model.thread }),
+    ),
+  DailyForm: ($, { values }) => $.evolve({ dailyForm: values }),
   Set: ($, { key, value }) => {
     const next = { ...$.model, [key]: value };
 
@@ -338,8 +386,45 @@ export const update = Workspace.update({
           group: selected($.model)?.organization?.group ?? "",
           title: value === "Add HTML" ? "" : (selected($.model)?.title ?? ""),
           recording: "",
-          path: "",
+          dailyForm:
+            value === "Prompt tools"
+              ? { plan: selected($.model)?.planText ?? "" }
+              : {},
+          publicationKind: "Private",
+          delegateTask: "",
+          delegateModel: "",
+          delegateAgent: $.model.data.providers.includes($.model.provider)
+            ? $.model.provider
+            : ($.model.data.providers.find(
+                (p) => p === "codex" || p === "claude-code",
+              ) ?? ""),
+          delegateMode: selected($.model)?.folder ? "shared" : "isolated",
+          path:
+            new Map([
+              ["Move file", $.model.openPath],
+              ["Create file", $.model.folder],
+              [
+                "Pull changes",
+                $.model.git?.upstream || $.model.git?.branch || "",
+              ],
+            ]).get(value) ?? "",
         };
+
+        if (
+          (value === "Choose models" || value === "Models") &&
+          $.model.online
+        ) {
+          const { environment, project } = modelTarget($.model);
+
+          if (environment !== "github")
+            return $.evolve({
+              ...modal,
+              discovering: true,
+              discoveryError: "",
+            }).run(
+              DiscoverModels.make({ environment, project, refresh: true }),
+            );
+        }
 
         return value === "Global defaults"
           ? { ...modal, ...defaultsForm($.model.data.defaults) }
@@ -392,7 +477,8 @@ export const update = Workspace.update({
   ...terminalUpdates,
   ...projectUpdates,
   ShellVisit: ($, { id, url }) => {
-    if (!$.model.shell || $.model.thread !== id) return $.model;
+    if (!$.model.shell || $.model.thread !== id || selected($.model)?.remote)
+      return $.model;
 
     const open = actionPreview($.model, url);
 
@@ -459,6 +545,22 @@ export const update = Workspace.update({
           usage: { ...usage, edit: "" },
         }).run(SavePrices.make({ prices: next }));
   },
+  ImportPrices: ($) => {
+    try {
+      const prices = importPrices($.model.prices, $.model.usage.catalog);
+
+      return $.evolve({
+        prices,
+        usage: { ...$.model.usage, edit: "", catalog: "" },
+        error: "",
+      }).run(SavePrices.make({ prices }));
+    } catch {
+      return $.evolve({
+        error:
+          "Enter a JSON list of models and all four non-negative token prices.",
+      });
+    }
+  },
   PricesSaved: ($, { prices, error }) => $.evolve({ prices, error }),
   ActivitySettings: ($, { settings }) =>
     $.evolve({ activity: settings, error: "" }).run(
@@ -491,6 +593,9 @@ export const update = Workspace.update({
         selected(m)?.cwd !== terminal.root)
     )
       return m;
+
+    if (terminal && path.startsWith("/"))
+      return $.evolve({ modal: "External file", path });
     const shellLarge = terminal ? false : m.shellLarge;
 
     const dirty = m.documents.some(

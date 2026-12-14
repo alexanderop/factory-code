@@ -108,6 +108,83 @@ function describeChange(value: S.Json) {
   );
 }
 
+const formRequest = S.is(
+  S.Struct({
+    mode: S.optionalKey(S.Literal("form")),
+    message: S.String,
+    requestedSchema: S.Struct({
+      type: S.Literal("object"),
+      required: S.optionalKey(S.Array(S.String)),
+      properties: S.Record(
+        S.String,
+        S.Struct({
+          type: S.Literals(["string", "number", "boolean", "integer"]),
+          enum: S.optionalKey(S.Array(S.Json)),
+        }),
+      ),
+    }),
+  }),
+);
+
+function elicit(
+  request: RequestPermission,
+  value: S.Json | undefined,
+  server: string,
+  reply: (value: S.JsonObject) => void,
+) {
+  if (!formRequest(value)) return;
+  const schema = value.requestedSchema;
+
+  return request(
+    {
+      title: "MCP input · " + server,
+      scope: "Form response",
+      session: false,
+      form: true,
+      details: JSON.stringify(schema, null, 2),
+      reason: value.message,
+    },
+    (choice, answer) => {
+      if (choice !== "allow") return reply({ action: "decline" });
+
+      const content = S.decodeUnknownSync(S.fromJsonString(object))(
+        answer ?? "{}",
+      );
+
+      const types = {
+        number: S.Number,
+        integer: S.Int,
+        boolean: S.Boolean,
+        string: S.String,
+      };
+
+      if (
+        schema.required?.some((key) => !Object.hasOwn(content, key)) ||
+        Object.entries(content).some(([key, v]) => {
+          const field = schema.properties[key];
+
+          return (
+            !Object.hasOwn(schema.properties, key) ||
+            !field ||
+            !S.is(types[field.type])(v) ||
+            (field.enum && !field.enum.includes(v))
+          );
+        })
+      )
+        throw Error("Check required MCP fields, types and allowed values.");
+      reply({ action: "accept", content });
+    },
+  );
+}
+
+const codexForm = S.is(
+  S.Struct({ threadId: S.String, turnId: opt, serverName: S.String }),
+);
+
+const claudeForm = S.is(
+  S.Struct({ subtype: S.Literal("elicitation"), mcp_server_name: S.String }),
+);
+
 const choices: Record<PermissionChoice, string> = {
   allow: "accept",
   session: "acceptForSession",
@@ -150,6 +227,27 @@ export function codexApprovals(
       thread: string,
       turn: string,
     ) {
+      if (
+        method === "mcpServer/elicitation/request" &&
+        request &&
+        thread &&
+        codexForm(params) &&
+        params.threadId === thread &&
+        (!params.turnId || params.turnId === turn)
+      ) {
+        if (pending.has(id)) return true;
+
+        const close = elicit(request, params, params.serverName, (result) => {
+          if (!pending.delete(id)) throw Error("MCP request expired.");
+          send({ id, result });
+        });
+
+        if (close) pending.set(id, close);
+        else send({ id, result: { action: "decline" } });
+
+        return true;
+      }
+
       if (
         !request ||
         !thread ||
@@ -258,6 +356,9 @@ export function claudeApproval(
   request: S.Json | undefined,
   reply: (result: S.JsonObject) => void,
 ) {
+  if (permission && claudeForm(request))
+    return elicit(permission, request, request.mcp_server_name, reply);
+
   if (
     !permission ||
     !tool(request) ||

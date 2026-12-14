@@ -10,7 +10,13 @@ import { formatKey } from "../shortcuts/shortcuts.ts";
 import { focus, type H } from "../../app/ui.ts";
 import { Button } from "../../components/controls.ts";
 import { Select } from "../../components/Select.ts";
-import { metadata, optionsFor, targets, modelTitle } from "./catalog.ts";
+import {
+  modelTarget,
+  metadata,
+  optionsFor,
+  targets,
+  modelTitle,
+} from "./catalog.ts";
 
 export function reasoning(
   h: H,
@@ -88,14 +94,15 @@ export function composerReasoning(h: H, m: Model) {
 }
 
 export function discovery(h: H, m: Model) {
-  const result = m.discovery;
+  const { discovery: result, providers, environment } = modelTarget(m);
   const disabled = !m.online || m.discovering || m.busy;
-  const codex = m.data.providers.includes("codex");
-  const claude = m.data.providers.includes("claude-code");
+  const codex = providers.includes("codex");
+  const claude = providers.includes("claude-code");
 
   if (!codex && !claude) return false;
 
   return h.div.class("model-discovery").children(
+    environment !== "local" && h.small("Catalog from the paired runner"),
     h.div.class("line").children(
       Button(h, {
         label: "Load CLI models",
@@ -125,7 +132,10 @@ export function discovery(h: H, m: Model) {
                   (result.refresh
                     ? "Codex CLI refresh"
                     : "Bundled Codex catalog"),
-                claude && "Claude CLI aliases",
+                claude &&
+                  (result.accountClaude
+                    ? "Claude account"
+                    : "Claude CLI aliases"),
               ]
                 .filter(Boolean)
                 .join(" · ")

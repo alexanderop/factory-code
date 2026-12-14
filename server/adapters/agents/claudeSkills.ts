@@ -1,3 +1,5 @@
+import { accountCommands } from "./discovery.ts";
+import { agentEnvironment } from "../accounts.ts";
 import { constants } from "node:fs";
 import { open, readdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -92,8 +94,14 @@ function metadata(text: string) {
 
 export async function claudeSkills(
   cwd: string,
-  config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
+  config = agentEnvironment().CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
 ) {
+  const managed =
+    process.env.FACTORY_CODE_CLAUDE_MANAGED_DIR ??
+    (process.platform === "darwin"
+      ? "/Library/Application Support/ClaudeCode"
+      : "/etc/claude-code");
+
   const personal = await realpath(config).catch(() => resolve(config));
   const root = await realpath(cwd);
   const project = join(root, ".claude");
@@ -104,6 +112,7 @@ export async function claudeSkills(
     join(personal, "settings.json"),
     join(project, "settings.json"),
     join(project, "settings.local.json"),
+    join(managed, "managed-settings.json"),
   ]) {
     const data = await json(path);
 
@@ -175,32 +184,53 @@ export async function claudeSkills(
     }
   }
 
+  await scan(join(managed, "skills"), "system");
+  await scan(join(managed, "commands"), "system", "", true);
   await scan(join(personal, "skills"), "personal");
   await scan(join(project, "skills"), "project");
   await scan(join(personal, "commands"), "personal", "", true);
   await scan(join(project, "commands"), "project", "", true);
 
-  const registry = await json(
+  for (const path of [
+    join(managed, "plugins", "installed_plugins.json"),
     join(personal, "plugins", "installed_plugins.json"),
-  );
+    join(personal, "plugins", "synced_plugins.json"),
+  ]) {
+    const registry = await json(path);
 
-  if (S.is(installs)(registry)) {
-    for (const [key, locations] of Object.entries(registry.plugins).slice(
-      0,
-      200,
-    )) {
-      if (!plugins.get(key)) continue;
+    if (S.is(installs)(registry)) {
+      for (const [key, locations] of Object.entries(registry.plugins).slice(
+        0,
+        200,
+      )) {
+        if (!plugins.get(key)) continue;
 
-      const plugin = locations.find(
-        (item) => item.scope === "user" || item.projectPath === root,
-      );
+        const plugin = locations.find(
+          (item) =>
+            ["user", "managed", "synced"].includes(item.scope) ||
+            item.projectPath === root,
+        );
 
-      if (!plugin) continue;
-      const prefix = key.split("@")[0] + ":";
-      await scan(join(plugin.installPath, "skills"), "plugin", prefix);
-      await scan(join(plugin.installPath, "commands"), "plugin", prefix, true);
+        if (!plugin) continue;
+        const prefix = key.split("@")[0] + ":";
+        await scan(join(plugin.installPath, "skills"), "plugin", prefix);
+        await scan(
+          join(plugin.installPath, "commands"),
+          "plugin",
+          prefix,
+          true,
+        );
+      }
     }
   }
+
+  for (const skill of accountCommands())
+    if (
+      !catalog.has(skill.name) &&
+      overrides.get(skill.name) !== "off" &&
+      catalog.size < 400
+    )
+      catalog.set(skill.name, skill);
 
   return [...catalog.values()];
 }

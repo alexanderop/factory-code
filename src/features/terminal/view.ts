@@ -17,6 +17,7 @@ import type { H } from "../../app/ui.ts";
 const args = Schema.Struct({
   id: Schema.String,
   root: Schema.String,
+  directory: Schema.String,
   slot: Slot,
   kill: Schema.Boolean,
   workspace: Schema.String,
@@ -89,6 +90,8 @@ const mount = Mount.makeStream(
         function update(next: typeof initial) {
           if (!client) return;
 
+          client.directory(next.directory);
+
           if (next.kill) client.kill();
 
           if (next.focus >= 0 && last !== next.focus) client.focus();
@@ -105,7 +108,7 @@ const mount = Mount.makeStream(
     ),
 );
 
-export function terminalPanel(h: H, m: Model, branch: string) {
+export function terminalPanel(h: H, m: Model, branch: string, dock = false) {
   const id = m.thread;
   const layout = m.shellPreview ?? layoutOf(m);
   const { active, groups, height } = layout;
@@ -113,14 +116,23 @@ export function terminalPanel(h: H, m: Model, branch: string) {
   const { slots, vertical, dividers } = group;
   const current = m.panes[active] ?? idle;
 
-  const job = m.runningShells.find(
+  const shellInfo = m.runningShells.find(
     (s) => s.id === id && s.slot === active,
-  )?.action;
+  );
+
+  const job = shellInfo?.action;
 
   const split = slots.length > 1;
   const free = nextSlot(layout);
   const blocked = !free || slots.length >= maxPanes;
   const run = selected(m);
+
+  const servers =
+    m.serverList?.id === id && m.serverList.slot === active
+      ? m.serverList
+      : null;
+
+  const refresh = Msg.Servers({ id, slot: active, stop: null });
 
   const act = (command: PaneCommand, slot = active) =>
     Msg.Shell({ id, slot, command });
@@ -186,6 +198,11 @@ export function terminalPanel(h: H, m: Model, branch: string) {
               id,
               slot,
               root: run?.cwd ?? "",
+              directory:
+                m.runningShells.find((s) => s.id === id && s.slot === slot)
+                  ?.directory ??
+                run?.cwd ??
+                "",
               workspace: layout.version,
               epoch: info.epoch,
               kill: !!info.pending,
@@ -239,13 +256,24 @@ export function terminalPanel(h: H, m: Model, branch: string) {
           : "min(36vh,380px)",
     })
     .children(
-      !m.shellLarge && separator(-1),
+      !m.shellLarge && !dock && separator(-1),
       h.div.class("line").children(
         h.div
           .class("shell-tabs")
           .attr("aria-label", "Terminal groups")
           .children(
             Icon(h, "Terminal", 15),
+            shellInfo?.shell &&
+              h.small
+                .class("truncate")
+                .attr("title", shellInfo.directory ?? "")
+                .children(
+                  shellInfo.shell +
+                    (shellInfo.directory
+                      ? " · " + shellInfo.directory.split("/").at(-1)
+                      : "") +
+                    (shellInfo.idle ? " · Idle" : ""),
+                ),
             groups.map((g) =>
               h.div
                 .key("group-" + g.slots[0])
@@ -332,6 +360,26 @@ export function terminalPanel(h: H, m: Model, branch: string) {
               onClick: act(job ? "Close" : "Kill"),
               disabled: !!current.pending,
             }),
+          !run?.remote &&
+            Button(h, {
+              label: "Running servers",
+              icon: "Globe",
+              variant: "icon",
+              selected: m.serversOpen,
+              onClick: m.serversOpen
+                ? Msg.Toggle({ key: "serversOpen" })
+                : refresh,
+            }),
+          !m.compact &&
+            !m.shellLarge &&
+            Button(h, {
+              label: m.shellRight
+                ? "Move terminal to bottom"
+                : "Move terminal to right",
+              icon: m.shellRight ? "ArrowDown" : "PanelRight",
+              variant: "icon",
+              onClick: Msg.Toggle({ key: "shellRight" }),
+            }),
           Button(h, {
             label: m.shellLarge ? "Restore terminal" : "Expand terminal",
             icon: m.shellLarge ? "ArrowDown" : "ArrowUp",
@@ -346,6 +394,35 @@ export function terminalPanel(h: H, m: Model, branch: string) {
           }),
         ),
       ),
+      m.serversOpen &&
+        !run?.remote &&
+        h.div.class("line").children(
+          Button(h, {
+            label: "Refresh servers",
+            icon: "RefreshCw",
+            variant: "icon",
+            onClick: refresh,
+          }),
+          !servers && h.small("Refresh to list servers for this shell."),
+          servers &&
+            !servers.items.length &&
+            h.small(servers.error || "No listening servers"),
+          servers?.items.map((s) =>
+            h.div.class("line").children(
+              Button(h, {
+                label: s.name + " · " + s.port,
+                variant: "plain",
+                onClick: Msg.ShellVisit({ id, url: s.url }),
+              }),
+              Button(h, {
+                label: "Stop server on port " + s.port,
+                icon: "X",
+                variant: "icon",
+                onClick: Msg.Servers({ id, slot: active, stop: s }),
+              }),
+            ),
+          ),
+        ),
       h.div
         .key("panes")
         .class("shell-panes", vertical && "stacked", split && "split")

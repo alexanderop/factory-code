@@ -22,7 +22,11 @@ export function workspaceStamp(run: Run) {
 }
 
 export function movable(run: Run) {
-  return !run.sideChat && canCheckFolder(run);
+  return (
+    (!run.remote || !!run.paired?.workspace) &&
+    !run.sideChat &&
+    canCheckFolder(run)
+  );
 }
 
 export function canCheckFolder(run: Run) {

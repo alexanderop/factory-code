@@ -27,7 +27,7 @@ export function openPull(repo: string, number: number) {
 
 function list(h: H, m: Model) {
   const s = m.pulls;
-  const busy = s.loading || !m.online;
+  const busy = s.loading;
   const query = s.query.trim().toLowerCase();
 
   const found = s.items.filter((p) =>
@@ -205,7 +205,7 @@ function list(h: H, m: Model) {
 
 export function pullPanel(h: H, m: Model) {
   const s = m.pulls;
-  const busy = s.loading || !m.online;
+  const busy = s.loading;
 
   return h.div
     .class("scroll pulls", m.diffs.accessible && "accessible-diff")

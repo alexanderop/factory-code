@@ -107,6 +107,26 @@ function prices(h: H, m: Model, data: Data) {
     h.p(
       "Prices in USD per million tokens apply to all environments on this device. A custom price overrides the reported cost. Mapping combines model totals and uses the target’s price.",
     ),
+    h.details.children(
+      h.summary("Import price catalog"),
+      h.p(
+        "Paste a JSON array. Rates replace matching model rules. Premium is a percentage.",
+      ),
+      h.textarea
+        .class(inputStyle)
+        .attrs({
+          "aria-label": "Price catalog JSON",
+          placeholder:
+            '[{"provider":"codex","model":"my-model","input":1,"read":0.1,"write":0,"output":4,"premium":0}]',
+        })
+        .value(u.catalog)
+        .on("input", (e) => change(u, { catalog: e.value })),
+      Button(h, {
+        label: "Import prices",
+        onClick: Msg.ImportPrices(),
+        disabled: !u.catalog.trim(),
+      }),
+    ),
     !labels.size && h.p("Models appear here after an agent reports usage."),
     [...labels].map(([key, title]) => {
       const rule = rules.get(key);
@@ -142,6 +162,14 @@ function prices(h: H, m: Model, data: Data) {
               ),
               !u.target &&
                 h.div.class("usage-units").children(
+                  h.label.children(
+                    "Premium %",
+                    h.input
+                      .class(inputStyle)
+                      .attr("aria-label", "Premium percent")
+                      .value(u.premium)
+                      .on("input", (e) => change(u, { premium: e.value })),
+                  ),
                   units.map((k) =>
                     h.label.children(
                       captions[k],

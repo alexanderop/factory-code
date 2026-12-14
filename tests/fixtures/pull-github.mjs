@@ -105,6 +105,24 @@ function handle() {
 
     if (query.includes("mutation")) {
       const { input } = variables;
+
+      for (const name of [
+        "addPullRequestReviewThreadReply",
+        "resolveReviewThread",
+        "unresolveReviewThread",
+        "enablePullRequestAutoMerge",
+        "disablePullRequestAutoMerge",
+        "enqueuePullRequest",
+        "dequeuePullRequest",
+      ]) {
+        if (!query.includes("{" + name + "(")) continue;
+        save(name + ".json", input);
+
+        return {
+          data: { [name]: { clientMutationId: input.clientMutationId } },
+        };
+      }
+
       assert.equal(input.pullRequestId, "PR_id");
       assert.equal(input.path, file);
       const unmark = query.includes("unmarkFileAsViewed");
@@ -128,6 +146,26 @@ function handle() {
       data: {
         node: {
           headRefOid: sha,
+          reviewThreads: {
+            nodes: [
+              {
+                id: "thread1",
+                isResolved: has("resolveReviewThread.json"),
+                path: file,
+                line: 1,
+                comments: {
+                  nodes: [
+                    { body: "Is this stable?", author: { login: "alex" } },
+                  ],
+                },
+              },
+            ],
+            pageInfo: { hasNextPage: false },
+          },
+          autoMergeRequest: has("enablePullRequestAutoMerge.json")
+            ? { enabledAt: date }
+            : null,
+          isInMergeQueue: has("enqueuePullRequest.json"),
           files: {
             nodes: [
               {

@@ -19,6 +19,23 @@ export const tab = S.Literals([
   "Review",
 ]);
 
+export function reviewLink(template: string, repo: string, p: PullDetails) {
+  try {
+    const url = new URL(
+      template
+        .replaceAll("{repo}", repo)
+        .replaceAll("{number}", String(p.number))
+        .replaceAll("{head}", p.head),
+    );
+
+    return url.protocol === "https:" && !url.username && !url.password
+      ? url.href
+      : "";
+  } catch {
+    return "";
+  }
+}
+
 export const View = S.Struct({
   name: S.String,
   query: S.String,
@@ -38,6 +55,7 @@ export const Draft = S.Struct({
 export type Draft = typeof Draft.Type;
 
 export const PullStorage = S.Struct({
+  reviewURL: S.optionalKey(S.String),
   drafts: S.Record(S.String, Draft),
   views: S.Array(View),
 });
@@ -57,6 +75,7 @@ export const PullState = S.Struct({
   loading: S.Boolean,
   error: S.String,
   notice: S.String,
+  offline: S.optionalKey(S.Boolean),
   changed: S.Boolean,
   number: S.Int,
   tab,

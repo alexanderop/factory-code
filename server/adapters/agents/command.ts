@@ -4,6 +4,7 @@ import { claudeGoal } from "./providerGoals.ts";
 import type { Agent, AgentControl } from "../../ports.ts";
 import { claudeFiles } from "./steerFiles.ts";
 import { claudeInput } from "./claudeInput.ts";
+import { agentEnvironment } from "../accounts.ts";
 import { spawn } from "node:child_process";
 import { providerOutput } from "./provider-output.ts";
 
@@ -25,6 +26,7 @@ export function command(
   return new Promise<string>((ok, fail) => {
     const child = spawn(program, args, {
       cwd,
+      env: agentEnvironment(),
       signal,
       timeout: goal ? 0 : 600000,
       stdio: "pipe",
@@ -96,6 +98,8 @@ export function command(
               .slice(-1800),
           ),
         );
+
+      if (input === "/compact" && session) return ok("Session compacted.");
       const text = result?.text ?? out;
 
       if (!text.trim())

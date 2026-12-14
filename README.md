@@ -2,7 +2,7 @@
 
 A local coding workspace built with Electron, Effect 4, Effect UI, TypeScript, SQLite and Git. A project can supply an [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) blueprint. The server follows the blueprint, the UI shows progress, and a human can review the patch before allowing a gated stage to continue.
 
-Factory Code runs independently of T3 Code. It uses Git and SQLite locally and invokes Codex or Claude Code directly for live agent runs. The offline example works without either agent CLI.
+Factory Code runs independently of T3 Code. It uses Git and SQLite locally and runs Codex, Claude Code and ACP-compatible agents for live work. The offline example works without either agent CLI.
 
 See the [T3 Code feature inventory](docs/t3-parity.md) for implemented workflows and remaining gaps.
 
@@ -99,7 +99,7 @@ In a local thread, choose **Side chats** or enter `/side How does the parser han
 
 Open **Conversation context** beside the prompt stash or send `/context` on its own. The panel shows the most recent model input, including cached input, and its share of the context window when the CLI reports both. Codex app-server and Claude streams can update it while a turn is running. Total usage across a turn can include many model calls and is tracked separately. Opening the panel makes no model request.
 
-Send `/compact` on its own, review the provider and choose **Compact now** or **Queue compaction**. This makes one billable summary request when there is new history. For a factory the foreman summarizes without running the blueprint. The provider receives a bounded selection of the current session’s messages and activity, using the same tool detail preference as ordinary turns. Compaction runs in a temporary directory without Factory Code’s workspace or browser tools. The real conversation and files stay in place.
+Send `/compact` on its own, review the provider and choose **Compact now** or **Queue compaction**. By default this makes one billable summary request when there is new history. Native compaction is available in [Maintenance](#daily-development). For a factory the foreman summarizes without running the blueprint. The provider receives a bounded selection of the current session’s messages and activity, using the same tool detail preference as ordinary turns. Compaction runs in a temporary directory without Factory Code’s workspace or browser tools. The real conversation and files stay in place.
 
 - Expand **Context compacted** to read the summary, compare formatted history sizes in bytes, and see how many items were omitted or shortened. Check important constraints before relying on a generated summary.
 - Later messages, including those sent to a different provider, use the summary and subsequent exchanges. Automatic history lookup starts there too. Existing forks retain their own history. Explicitly linking a different thread can still share older messages.
@@ -145,9 +145,17 @@ Enable **Settings → Providers → Models → Keep native sessions** to let dir
 
 - Expand **Provider session** below a reply to see whether the CLI started a session, resumed one, or recovered from a missing session. A resumed conversation receives the latest request without a second copy of the earlier messages.
 - To reload skills or tools without discarding history, select **Restart agent session** in the command palette or **Conversation context** while the thread is idle. Your draft stays in place. The next request starts a new provider session with portable history. The restart itself makes no model request.
-- Changing provider, permission mode or workspace, forking, reverting, `/compact` and `/clear` start separate histories. A stopped or failed ordinary request uses a portable handoff next time. Goal resumes can reuse the interrupted session.
+- After **Stop** or a server interruption, check the workspace and send a follow-up to reopen a compatible session. This continues the conversation without replaying the interrupted request.
+- **Fork** at an earlier reply or use **Edit from here** to roll back. On the next compatible request, Factory Code asks the CLI to branch at the last retained reply. The original provider session stays intact. If the reply has no saved provider boundary, the new request uses portable history.
+- Changing account, provider, permission mode or workspace, creating a portable summary or clearing the conversation starts a separate history.
 - If the provider explicitly reports the saved session is missing before work begins, Factory Code starts a new session with portable history. It does this once. After an ambiguous error, inspect the workspace before retrying.
 - Provider files stay on the agent machine and may include prompts, attachments, tool results and content retrieved from linked conversations. Permission to call Factory Code tools is scoped to the current invocation. Turning off the setting or clearing the conversation leaves prior provider files in place. The runner keeps its own session IDs.
+
+### Hand off a native session
+
+In an idle Git thread, open **Conversation context → Hand off native session** and choose a trusted destination. Local and paired environments must have the project and matching CLI available. Enable **Keep native sessions** locally to continue an imported session here. A pending fork or freshly imported session needs a compatible follow-up before you can transfer it again.
+
+The destination gets a new thread with Factory default permissions in a fresh worktree at the destination project’s HEAD. The app copies the conversation and the provider transcript up to 16 MiB. It leaves the source thread, working files and CLI login files in place. The transcript can contain private code, tool results and secrets, even if the chat hides them. Transfer only to a host you trust with that data.
 
 ### Continue a conversation across providers
 
@@ -213,13 +221,34 @@ While the server runs, it checks eligible local threads’ linked PRs via the si
 
 For a new turn on an idle local agent thread, select a provider and optionally enter a model ID in the composer. Review the provider in the confirmation dialog. Switching providers sends recent conversation context and the same worktree to the next CLI invocation. Factory threads can return to worker-specific settings with **Factory defaults**.
 
+## Daily development
+
+**Settings → Automations** schedules local Git work. Choose a project, Codex, Claude Code or its factory, a prompt and a first run in local time. Set the interval to zero for a single run. Pause, resume, edit, remove or run it immediately. Each invocation gets a fresh worktree, the active provider account and Factory default permissions. Project setup actions may run and model calls may cost money. The local server must be running. It checks every 15 seconds, catches up once after missed intervals, skips overlaps and keeps the 30 most recent outcomes. Review and save the automation again after the project configuration changes.
+
+**Settings → Worktrees** controls the starting local branch, comma-separated sparse folders, submodule initialization, flat, project or date folders, setup on workspace moves and how long to wait for local previews. Sparse checkout retains root files. Submodules can contact other repositories. Setup on move runs saved project scripts in the destination folder. Under project actions, enter a custom shortcut such as `mod+alt+shift+k` using Cmd or Ctrl for `mod`. Existing global bindings take precedence.
+
+**Open draft terminal** prepares a direct local thread with its draft intact. No agent starts until you send. Terminal links follow the shell directory through OSC 7 and process metadata on macOS and Linux. For paths outside the workspace, choose the external file in the picker. Terminal idleness measures time since input or output. A quiet process may still be running.
+
+**Settings → Maintenance** lets you show context beside the composer, label idle terminals, compact eligible idle conversations, remove archived scratch history after a chosen age and remove individual archived worktrees. Zero disables automatic cleanup or compaction. Scratch files remain on disk. Worktree removal requires an unused, clean checkout including ignored files and retains its Git branch. Idle compaction may use paid model calls. Enable **Prefer native compaction** together with **Keep native sessions** to compact compatible local Codex and Claude sessions in place. Otherwise eligible conversations use portable summaries.
+
+**Prompt tools** offers starter prompts, a code language picker, voice input, references and a Markdown plan. Use Tab to complete a matching draft from prior requests or suggestions. Speech recognition depends on browser support and microphone permission and may use a browser vendor’s online service. Save a plan in a local thread, check off steps and insert the remaining work with **Implement plan**. Task boxes also work in rich drafts and local replies. Reply checkmarks leave the original transcript intact.
+
+- Insert references to a linked environment, a file in the attachment shelf or selected terminal text. Environment labels grant no remote access. Removing a file offers one-step undo.
+- Choose **Select region** in a browser preview and drag to attach a cropped PNG to the draft.
+
+### Additional agents
+
+For direct threads, install and sign in to OpenCode or Gemini CLI on the agent machine. Factory Code launches `opencode acp` or `gemini --acp`. For another ACP v1 stdio agent set `FACTORY_CODE_ACP` to an absolute executable path or a command on PATH. Set `FACTORY_CODE_ACP_ARGS` to an optional JSON array of strings and restart the server. Select the provider and leave the model blank unless the agent supports `session/set_model`.
+
+ACP agents receive portable context and file paths. They enforce their own sandbox and run with the host user’s privileges. Factory default declines permission prompts and Supervised lets you review requests the agent sends. Use trusted agents and projects. Native session transfer, goals and compaction are specific to Codex and Claude.
+
 ## Choose and compare models
 
 Under **Settings → Providers → Models**, enter the model ID your Codex or Claude Code CLI accepts and an optional display name. Choose a default for the current project or select **Remember last direct chat**. Factory Code saves the catalog and project settings in the server's SQLite database. Project defaults apply to new local direct chats. Existing drafts retain their choices and factory runs retain their worker routing unless you change it.
 
 The **Choose models** arrow next to the model field lists provider defaults, custom IDs, past local models and configured workers. You can also type a model ID in the field. The picker checks for an installed CLI. Each provider decides which IDs your account can run.
 
-- **Load CLI models** reads the installed Codex CLI’s bundled catalog and aliases listed in Claude Code’s help. **Refresh Codex catalog** allows Codex to refresh its list and may contact its provider. Neither action submits a prompt. Discovered options last until reload. Saved names take precedence if an ID appears in both lists.
+- Opening **Choose models** or **Models** refreshes the selected machine’s CLI catalog. This may contact your provider without submitting a prompt. **Load CLI models** uses bundled Codex metadata. **Refresh Codex catalog** requests current data. Claude Code uses the active profile’s initialization response for available models, reasoning levels and commands, falling back to CLI help on older versions. Saved names take precedence.
 - Use **All**, **Codex** or **Claude Code** to filter. Cmd/Ctrl + Shift + Up or Down switches provider filters. From search, use Up and Down to move through models, Enter to choose one and Right on a selected row to adjust reasoning. Left from an empty search moves to the provider filters. Cmd/Ctrl + 1 through 9 picks the corresponding result in the picker or command palette.
 - Choose **Reasoning effort** beside the model field, or set it individually on each selected model in **Choose models**. **CLI default** sends no effort override. Higher levels may increase time and cost. The picker uses discovered Codex levels when available. Manually entered models and Claude aliases can have narrower limits than the CLI advertises. Changing providers or typing a new ID resets effort.
 - In **Settings → Providers → Models**, select a project model to set its reasoning default. Unsent drafts and queued turns keep their own model and reasoning choices. A fork from a recorded reply inherits those choices when available. The controls apply to local CLI choices. Remote runners and factory worker defaults keep their own routing.
@@ -252,7 +281,7 @@ Usage comes from new Codex and Claude Code invocations that return valid measure
 
 ## Choose agent permissions
 
-In a local thread or a new thread on an updated paired runner, open the shield beside the model picker or press **Cmd/Ctrl + Shift + A**. Choose a mode before sending the first request. You can change it later when the thread is idle and the queue is empty. **Settings → Threads → New local threads** sets a local default and an optional override for the selected project. Switching to a runner starts at **Factory default**. Check the mode in **Review remote run** before starting.
+In a local thread or a new thread on an updated paired runner, open the shield beside the model picker or press **Cmd/Ctrl + Shift + A**. Choose a mode before sending the first request. You can change it later with an empty queue. Switching the sandbox mode during a local turn stops that turn. Send another message to continue. For a live change without stopping, choose **Apply rules**, **Always ask** or **Deny requests** for incoming tool requests. **Settings → Threads → New local threads** sets a local default and an optional override for the selected project. Switching to a runner starts at **Factory default**. Check the mode in **Review remote run** before starting.
 
 | Mode | What happens |
 | --- | --- |
@@ -266,9 +295,13 @@ Choosing one of the four explicit modes starts an interactive [Codex app-server]
 
 The local permission choice stays with a saved draft and then with the local thread, including queued turns and PR watch follow-ups. A side chat or fork inherits its parent's mode at creation. Separate comparison runs receive the chosen mode. Existing threads keep their previous setting when defaults change. Design runs retain their read-only rules. Paired threads remember the mode on the runner. GitHub Actions and offline examples use their own execution paths. Project actions, interactive terminals and factory gates are independent of agent permissions.
 
+To restrict the modes offered and enforced on a host, set `FACTORY_CODE_ALLOWED_PERMISSIONS` to a comma-separated subset of `standard,supervised,edits,auto,full`. A paired runner’s Full access opt-in still applies. These limits govern agent modes. Terminal sessions and scripts have their own permissions.
+
 ### Review a tool request
 
 A waiting agent shows **Approval** in the sidebar. Open the thread to inspect the command, file changes or requested access. **Deny** refuses the operation. **Allow request** answers the displayed request. A Codex request for extra network or filesystem access lasts for the turn. **Allow for session**, when available, applies to the current Codex process. Each worker invocation starts a new process.
+
+For a local tool request with concrete input, **Remember an exact match** saves a thread rule. Review, change or remove these rules in **Permissions**. They apply to the same worker, provider, input and scope in this workspace. Changing mode clears them. Supported MCP forms show the server and requested fields. Enter a JSON object with the requested scalar values or decline. Never supply secrets. Unsupported forms and URL prompts do not receive automatic approval.
 
 The machine running the worker keeps pending decisions in memory. A page reload or restarting a paired desktop can recover requests while that worker is still waiting. Stop, provider cancellation, process exit or restarting the worker host closes them. Only the first answer to a live request is accepted. Activity records the decision and worker. Tool output and agent messages can also contain sensitive information.
 
@@ -306,9 +339,13 @@ Under **Settings → Chat**, choose what appears on this device.
 
 Approvals, failures that stop the turn and factory decisions stay visible. **Screen reader announcements** can include just turn status, intermediate messages too, or tool starts as well. The final reply stays in the conversation for manual reading. **Screen reader window title** adds the thread title and project to the window title, with a status prefix during work and approvals. Shared screens and time trackers may show this information.
 
-**Storage and privacy**. Hiding calls only changes the display. Local tool activity is saved in plaintext with the thread. The adapter selects fields from Codex and Claude Code events, skips reasoning blocks and raw tool payloads, and masks some common credential patterns. Commands, paths and output may still contain private information. Start the server with `FACTORY_CODE_TOOL_DETAILS=0` to omit tool inputs, paths and output on future calls. This preserves names, status, exit codes and agent messages. A paired runner omits tool input, output and file lists from saved tool activity sent to the desktop. Pending approvals can include raw commands, file paths and proposed edits even if saved tool details are disabled.
+**Inspect edit snapshot** shows Git tree IDs and a patch for each reported edit in a local worktree. Snapshots reflect the filesystem when the provider emits events. For completion-only events the baseline is the previous observed edit or turn start. Concurrent changes to the same path can appear together.
 
-Each CLI invocation records up to 80 calls. Tool inputs are limited to 1,600 characters. For supported commands and searches, live output retains up to 4,096 trailing characters per update, and finished output up to 12,000 per call, subject to shared limits per invocation. File reads, browser snapshots and arbitrary MCP responses are omitted. Follow-ups include outcomes and exit codes. [Conversation history settings](#continue-a-conversation-across-providers) control whether command details are shared as well. References to other threads exclude tool logs.
+Start with `FACTORY_CODE_TOOL_PAYLOADS=1` to enable **Inspect tool payload** for future local calls. This stores full unredacted tool events, including potentially sensitive inputs and results, in private files under the thread checkpoint directory. They load on demand and stay out of chat history, handoffs and runner snapshots. Keep this off for sensitive work. `FACTORY_CODE_TOOL_DETAILS=0` disables both recordings.
+
+**Storage and privacy**. Hiding calls only changes the display. Local tool activity is saved in plaintext with the thread. The compact timeline selects fields from Codex and Claude Code events, omits reasoning blocks and raw tool payloads, and masks some common credential patterns. Opt-in payload files preserve the original tool data separately. Commands, paths and output may still contain private information. Start the server with `FACTORY_CODE_TOOL_DETAILS=0` to omit tool inputs, paths and output on future calls. This preserves names, status, exit codes and agent messages. A paired runner omits tool input, output and file lists from saved tool activity sent to the desktop. Pending approvals can include raw commands, file paths and proposed edits even if saved tool details are disabled.
+
+Each CLI invocation records up to 80 calls. The JSON line reader skips packets over 2,000,000 characters. In the compact timeline, tool inputs are limited to 1,600 characters. For supported commands and searches, live output retains up to 4,096 trailing characters per update, and finished output up to 12,000 per call, subject to shared limits per invocation. File reads, browser snapshots and arbitrary MCP responses are omitted. Follow-ups include outcomes and exit codes. [Conversation history settings](#continue-a-conversation-across-providers) control whether command details are shared as well. References to other threads exclude tool logs.
 
 ## Compose and queue messages
 
@@ -339,7 +376,7 @@ In a direct Codex or Claude Code conversation, type `$` followed by part of a na
 - Discovery runs on the chosen machine. The paired runner returns names, scope, descriptions and manual invocation flags. It doesn't send skill files or installation paths to the menu. A new Git draft uses committed definitions from HEAD. Existing threads use the current worktree. Reopen the menu to discover changes.
 - Codex uses the installed app server’s enabled skill list. The agent receives the native `$name` mention. Codex may expand a mention even inside code examples in a new prompt. Factory Code escapes dollar prefixes in replayed plain-text history and compaction input to prevent accidental repeat invocations.
 - Claude Code reads `skills/<name>/SKILL.md` and Markdown commands under the Claude configuration folder and the project’s `.claude` directory. Personal skills win name collisions. Enabled installed plugins with standard skill folders use `$plugin:name`. Factory Code sends the last recognized skill as a native Claude command with the text after it as arguments. Send manual-only skills one per message, as the last skill.
-- Use only skills you trust. New Git draft discovery stages up to 400 regular files of up to 256 KiB each and 8 MB total. Symlinked project definitions, custom plugin layouts and managed or synced Claude catalogs may be missing. The menu shows up to 400 provider skills.
+- Use only skills you trust. New Git draft discovery stages up to 400 regular files of up to 256 KiB each and 8 MB total. Managed Claude definitions use the platform configuration directory or `FACTORY_CODE_CLAUDE_MANAGED_DIR`. Enabled plugins in `plugins/installed_plugins.json` and `plugins/synced_plugins.json` use the standard install-path registry layout. Symlinked project definitions and custom layouts may be missing. Claude background task starts, updates and completions appear in activity. The menu shows up to 400 provider skills.
 
 ### Reference local context
 
@@ -405,11 +442,22 @@ These links use the local Factory Code server address. Anyone who receives one c
 
 In a thread with linked PRs, use **Copy PR prompt link** to share a draft with its PR number. For links with a matching GitHub project, choose an existing linked thread or **Review PR for checkout**. The second option loads the PR and shows the draft. Choose **Work on PR → Create PR worktree** to confirm checkout. You can also add the prompt and PR URL to a regular project draft.
 
+## Provider accounts
+
+Under **Settings → Providers → Accounts and tools**, create a named local CLI profile. Choose Sign in and follow the CLI’s browser flow. Codex also accepts a saved `OPENAI_API_KEY` through stdin during sign-in. Claude accepts `ANTHROPIC_API_KEY` for direct API use. **Use** selects the account for future invocations. Switching accounts keeps the portable conversation and separates native history. **Use CLI default** restores the original environment.
+
+Signing out of the CLI leaves saved API keys available. Remove those separately to stop using them. Secrets are write-only in the UI. The local service encrypts profiles using AES-GCM with a separate user-readable key under the same accounts directory. Protect that directory and its backups. Anyone with access to both can decrypt it. Profile CLI homes also contain provider-managed login files. Trusted MCP executables use stdio and receive configured environment variables. Enter arguments as a JSON string array and keep secret values out of them. Saving the same server name updates its settings.
+
 ## Work in a local thread
 
-- **Browse files** lists tracked and non-ignored files in the worktree. Navigate folders or search by path. Open a regular UTF-8 file up to 256 KiB or read a PDF, archive or SQLite database up to 64 MiB. **Mention in chat** appends the relative path to a follow-up. **Save file** checks the original revision before writing. Copy your edits before discarding a conflicting draft. Unsaved file edits stay in memory until reload.
+Choose **Thread options → Subagents** to delegate a task to Codex or Claude. Separate worktrees start at the parent’s committed HEAD. Sharing the folder also shares uncommitted changes. Open a child for follow-ups or approvals, stop it, or return findings to the parent’s next request. This shares a summary and leaves code in the child’s workspace.
+
+- **Browse files** lists tracked and non-ignored files in the worktree. Navigate folders or search by path. Create and move files with workspace-relative paths. Edit UTF-8 files up to 4 MiB or open media, PDF, archive and SQLite files up to 64 MiB. **Open external file** uses a read-only system picker without sharing the file with the agent. **Mention in chat** appends the relative path to a follow-up. **Save file** checks the original revision before writing. Copy your edits before discarding a conflicting draft. Unsaved file edits stay in memory until reload.
 - Use **Hide file list** to expand a file. On wide screens, close the thread browser and choose **Show chat beside files** to keep the conversation and composer open while reviewing a file. Send a comment or follow-up without losing your unsaved edits. The editor becomes read-only while the agent runs.
-- **Toggle terminal** opens an interactive shell with the server user's permissions. Only use trusted checkouts. Shell commands can modify files outside the worktree and run independently of factory approvals. Shells run locally and start in the thread folder. The workspace server keeps up to 24 shells alive across all threads. Server shutdown ends them.
+- In **Settings → Threads**, choose **Use T3 Full access default** and save to opt in for new local threads. This permits actions outside the workspace without routine approval. Existing threads and project overrides retain their permissions.
+- **Move terminal to right** docks terminal tabs on wide screens. **Running servers** uses `ps` and `lsof` to list loopback and wildcard TCP listeners belonging to the active local shell. Select a port to preview it or stop the owning process with SIGTERM.
+- Set `FACTORY_CODE_RUNNER_TERMINAL=1` on a trusted runner before pairing to enable remote shells. Anyone with the runner token can then run arbitrary commands as the runner user on that host. Keep it private. Terminals use the same authenticated runner connection and need WebSocket upgrades through any proxy.
+- **Toggle terminal** opens an interactive shell with the server user's permissions. Only use trusted checkouts. Shell commands can modify files outside the worktree and run independently of factory approvals. Shells start in the thread folder on the selected host. The workspace server keeps up to 24 shells alive across all threads. Server shutdown ends them.
 - Use **Split terminal horizontally** or **Split terminal vertically** to add a shell beside or below the focused one. A group can show four shells. Select a number to focus a pane. **New terminal** starts a separate group. **Rotate terminal split** changes the direction of the whole group. **Move shell to separate group** keeps the process running.
 - Drag the top edge of the drawer or a divider between shells. With a divider focused, use the arrow keys to resize. Press Enter or double-click to reset. Layouts are saved per thread on this device. A new browser profile can discover running shells but starts with its own layout.
 - Hiding the drawer, switching groups or reloading keeps up to 5,000 lines and 8 MiB of recent output per shell. **Kill terminal** ends that process in every tab while leaving its output visible in the pane. **Reconnect** reattaches to a running shell or starts a replacement. Cmd/Ctrl + W closes the focused shell and removes the pane. A browser may reserve some shortcuts for its own controls.
@@ -418,13 +466,14 @@ In a thread with linked PRs, use **Copy PR prompt link** to share a draft with i
 - In Changes, press **Cmd/Ctrl + F** to search the loaded patch. Matching files expand while you search. **Enter** and **Shift + Enter** move between matches. **Escape** closes search. **Settings → Diffs & pull requests** saves layout, color palette, whitespace filtering, default file expansion and automatic opening on completion in this browser.
 - In an idle local agent thread, click a line number or select lines within a diff or the file editor and choose **Comment on selection**. Each comment adds a chip to the draft. Click a chip to check the excerpt. Send several comments together when ready. The CLI receives the path, line numbers, source and feedback.
 - **Changes → Source control** shows the current working tree, staged files, committed changes since the branch started and up to 100 recent commits. Switch between unified and split views. Refresh after terminal or external edits. Use the plus and minus controls to stage and unstage individual paths. Review **Staged**, enter a message and choose **Commit staged changes**. The built-in Git adapter disables hooks and commit signing. Use the terminal if your repository requires them.
+- **Publish repository** creates a GitHub repository through the signed-in GitHub CLI (private by default) or connects an existing remote. The new origin applies to the whole repository. **Pull changes** requires a clean checkout and only fast-forwards.
 - **Push branch** asks you to review the commit and destination before pushing to a single supported origin without force. **Open pull request** works with GitHub.com and the authenticated GitHub CLI. Check the target branch, title and description, then create a draft or an open PR. The app verifies the remote branch tip and records the PR link in Activity. Pushing and creating a PR can trigger workflows and notifications.
 
-The file editor and Git controls allow writes on finished, unarchived local threads. Read-only inspection remains available during a run. Local shell, file and Git actions are unavailable for remote runner and GitHub Actions threads.
+The file editor and Git controls allow writes on finished, unarchived local threads. Read-only inspection remains available during a run. Paired file and shell access require [runner opt-ins](#connected-workspaces). Local Git actions stay on the desktop. GitHub Actions runs have no interactive checkout.
 
 Click a file reference such as `src/app.ts:42:8` or `./README.md#L3-L6` in terminal output to jump to a column or select a range in **Files**. The editor keeps unsaved changes. Paths can wrap across terminal rows. Quote names containing spaces. Relative paths start at the thread’s workspace root, even after a shell `cd`. Absolute paths and local `file://` links must stay inside that workspace.
 
-Click a printed loopback HTTP or HTTPS link with a port to open it in the thread browser. In a local agent thread, select terminal text and choose **Add selection to message** to quote it in your unsent draft. Review the selection for secrets before sending.
+In a local shell, click a printed loopback HTTP or HTTPS link with a port to open it in the thread browser. In a local agent thread, select terminal text and choose **Add selection to message** to quote it in your unsent draft. Review the selection for secrets before sending.
 
 | Terminal action | macOS | Windows and Linux |
 | --- | --- | --- |
@@ -450,7 +499,7 @@ In an unsettled local agent thread, open **Thread options → Linked items**. Ch
 - New failures, passing required checks, completion of remaining checks, merge conflicts, removal from the merge queue and other people’s new or edited comments and reviews can trigger follow-ups. A merge or close ends the watch and can trigger a final follow-up.
 - The default sidebar lists watched threads under **Working** unless they are pinned, grouped, snoozed or waiting for approval. Pending changes wait for active work, approval gates, the message queue and publication. After a failed or interrupted turn, complete a new turn to release pending updates or stop the watch.
 - **Manage watches → Stop watching** drops pending updates for that PR. It leaves an already running turn alone. Stopping the run, rejecting an approval, settling or archiving the thread stops all its watches. Unlinking stops the associated watch. A running agent can use `unwatch_pull_request` for a watch that was active when its invocation began.
-- A watch stops after eight consecutive failed reads or ten consecutive comment-only follow-ups. A new commit resets the comment counter. Each read examines up to 5,000 reported checks, the latest 100 conversation comments and 100 reviews, and the last ten replies in each of the latest 50 review threads. Older edits and changes that occur entirely between reads can be missed. The automatic message includes the PR URL, revision and change categories. It omits comment bodies.
+- A watch stops after eight consecutive failed reads or ten consecutive comment-only follow-ups. A new commit resets the comment counter. A read covers up to 5,000 checks. Larger discussions trigger additional requests for older comments, reviews and inline replies, up to 5,000 records per category. The last 100 matching timeline events can reveal intervening closes, reopens, force pushes or queue removals. Polls can still miss short-lived changes without a timeline record. The automatic message includes the PR URL, revision and change categories. It omits comment bodies.
 
 ### Project actions
 
@@ -494,7 +543,10 @@ Open **Pull requests** from the top bar of a local workspace. The project picker
 - In **Review**, edit or remove comments, write a summary and choose whether to comment, approve or request changes. The browser stores drafts locally by repository and PR number. **Publish review** sends the review to GitHub. Reviewer requests and merges have separate confirmation dialogs. Merging can start remote workflows.
 - The server rereads the PR before writing. If the head commit, base commit or target branch changed, choose **Load new commits**. Use **Keep as summary** to carry forward previous feedback without reusing stale line positions or an earlier approval. Check the new code and choose the review decision again.
 - On an open PR, choose **Work on PR** and review the source repository, target and commit. **Create PR worktree** fetches that revision into a new local branch and thread. Your existing checkout stays in place. The thread starts idle. Inspect the files before running commands or sending the first request. If the project has a local factory, you can select it during setup.
-- After committing in a same-repository PR thread, open **Changes → Source control → Update PR branch**. Check the destination and choose **Push to PR** to publish a fast-forward update. This can trigger GitHub workflows. **Push branch** publishes the separate thread branch. For forks, Factory Code supports checkout but leaves publication to the fork owner.
+- After committing in a same-repository PR thread, open **Changes → Source control → Update PR branch**. Check the destination and choose **Push to PR** to publish a fast-forward update. This can trigger GitHub workflows. **Push branch** publishes the separate thread branch. For a fork, **Update fork branch** requires write access and confirmation of the source repository and branch. **Pull PR updates** fetches GitHub’s current PR head into a clean checkout and permits only a fast-forward.
+- **Work on PR → Use the original folder** switches a clean, unused project checkout to a new local branch at the verified PR revision. Inspect the code before running scripts. Automatic setup stays off.
+- **Review guide** highlights large unviewed changes, tests and checks. Use **Discussion** to publish replies, resolve or reopen conversations. Controls cover the first 100 conversations with up to 20 recent comments per thread. **Review URL** saves a custom HTTPS template on this device with `{repo}`, `{number}` and `{head}`.
+- **Overview** supports auto-merge and merge queue changes where GitHub repository rules allow them. These operations can trigger merges and deployments. **Stack pull request** opens another PR from a published branch against the current PR branch. Parent and child navigation uses the currently loaded PR list.
 - PR links created by Factory Code open in the app by default. Hold **Cmd/Ctrl** while clicking to open externally, or change **Settings → Diffs & pull requests**. PR mentions also offer a review shortcut.
 
 The panel requires a connection. It uses GitHub's available patch data and shows up to 100 check runs and 100 commit statuses. Check GitHub directly if a write fails after a network interruption before trying again.
@@ -573,6 +625,53 @@ In a Git project, use **New thread** for a fresh worktree from committed HEAD. A
 The first live request and follow-ups require confirmation. Real agents can read files, edit the worktree and use their configured tools. A worktree separates Git changes but offers no OS sandbox. Only open trusted repositories. Model calls can transmit content and incur charges. Check the [permission mode](#choose-agent-permissions) shown at confirmation. Factory default uses workspace-write for Codex and acceptEdits for Claude. A process has a ten-minute timeout. A blocked tool or authentication error may require a new request.
 
 Review the run's workspace menu to locate its branch, worktree and base. Use Source control or the terminal there to commit or integrate changes. Factory Code does not push, merge, or remove worktrees automatically. Removing a project deletes its local history while keeping the files. To remove an unused worktree, inspect it for changes first and use Git's normal worktree removal procedure.
+
+## Connected workspaces
+
+Open **Settings → Connected workspaces**.
+
+- **Workspaces** saves named sets of repositories on the workspace server. Select a set to start threads in its projects or group threads across machines. Each thread keeps its own checkout. Forgetting a set leaves files and projects intact. Agents can offer a group change with `group_thread` or request an isolated task with `request_worktree`. Review the task text in Activity before approving a new agent run.
+- **Outbox** stores text follow-ups and group changes on this device. While the app is open, you can stage them even when the server is unreachable. Reconnect and review each item before choosing **Send now**. A stale target requires a new entry. If delivery is uncertain, check the thread before retrying. Browser storage holds these messages in plaintext.
+- **Access** controls new runner requests. Read only allows inspection and blocks writes, launches and new terminal connections. Blocked also denies reads. Finish running tasks and close existing terminals first. These preferences complement the runner’s own access controls.
+- **Services** lists local and linked CLI models, shows diagnostics and searches the selected Git origin. GitHub uses the authenticated `gh` CLI and supports opening PRs for review. GitLab.com search covers public issues and merge requests. Recently viewed GitHub lists and details are cached on this device within a size budget. A connection failure can reopen the cached copy. Refresh before publishing, and clear site data to remove local copies.
+
+### Paired files, actions and previews
+
+Set `FACTORY_CODE_RUNNER_WORKSPACE=1` on a trusted runner, restart it and refresh or reconnect the desktop. Anyone with the runner token can then inspect and modify registered paired worktrees. Use the thread’s file browser, fork and side chat controls, **Check again** after restoring a missing folder or **Edit and rewind** on an idle turn. A new remote side chat starts with text. Attach files in follow-ups. Thread references and merge-back stay local.
+
+Add `FACTORY_CODE_RUNNER_TERMINAL=1` for remote shells and manual project actions. Review the destination and command before running one. The desktop stores the action definition. Worktree setup and automatic triggers remain local.
+
+For HTTP previews, set an explicit runner port list such as `FACTORY_CODE_PREVIEW_PORTS=3000,5173`. In a paired thread use **Services → Open tunnel**, then open the thread browser and choose the forwarded URL. Only allow ports serving content you intend to share. Tunnels forward GET requests to the runner’s loopback interface, reject redirects, cap individual assets at 6 MB and close after one hour. WebSocket hot reload and submitted forms require a separate tunnel.
+
+### Pair a device or share a snapshot
+
+Set `FACTORY_CODE_RELAY_URL` to a dedicated HTTPS origin without a trailing slash. Reverse-proxy that origin to the workspace host at `127.0.0.1:4550` or the port in `FACTORY_CODE_RELAY_PORT`. Preserve the original Host and Origin headers, support WebSocket upgrades and disable response buffering for events. Keep the primary workspace port private. The relay is off by default.
+
+Under **Access**, create a one-use pairing link and open it on a trusted device within five minutes. Confirm on that device. A paired device has full control of the workspace for 24 hours, including shell access and paid agent operations. Copy a thread link from the paired origin to open it on another paired device. Guest links expose a read-only snapshot of requests and results or the selected PR description and patches for one hour. Anyone with the link can read it. Review content for secrets first. Revoking all access or restarting the server expires the links and sessions.
+
+### Browser profiles and recordings
+
+Open **Browser settings** in a thread. Set the Markdown link destination, search engine, agent access policy, recording rate and cursor overlay for the repository and environment. Zoom applies to the current page. **Select region** accepts an optional label before dragging. On desktop choose **Float browser** or **Connected workspaces → New desktop tab**. Native tabs use macOS window tabbing. Other platforms open a window.
+
+Save a named profile to keep a Playwright storage snapshot across restarts. To import, place a trusted storage-state JSON file in `<Factory Code home>/browser-profiles/<name>.json` and enter the name without the extension. Load and import close the thread’s tabs and revoke its agent grant. Snapshots can contain authentication cookies and are stored locally with restricted file permissions. Reset clears the current session. Remove saved files under `browser-profiles` separately.
+
+### Automations, limits and clients
+
+In **Settings → Automations**, choose a fresh worktree or continue an idle native session with standard permissions, the same provider and no queued turns or active goal. Keep native sessions enabled. A missed session can fall back to portable history. Installed OpenCode, Gemini CLI and custom ACP providers can run fresh tasks.
+
+**Usage → Model prices → Import price catalog** accepts JSON arrays. Each entry has a provider, model and USD rates per million tokens for `input`, `read`, `write` and `output`. An optional `premium` of 25 adds 25 percent. The estimate changes only on this device.
+
+**Services → Live Codex limits** reads subscription windows and credits from installed Codex profiles. Matching provider account IDs are shown once. A reset requires a detailed, available credit on the active account and explicit confirmation. Redeeming spends a real credit. Refresh limits before retrying an uncertain response.
+
+Use the [local TypeScript client](shared/client.ts) from trusted code on the workspace host. Its default origin is `http://127.0.0.1:4547`. It validates replies for state, actions, project scripts, reviews and connected services. For example, from the repository root with the app running, run the following command.
+
+```sh
+node --input-type=module -e 'import { factoryClient } from "./shared/client.ts"; console.log((await factoryClient().state()).projects.map(p => p.name))'
+```
+
+### macOS distribution
+
+After installing dependencies, run `pnpm package:mac` on a Mac. The build reuses the pnpm store, bundles Node and Electron, checks the signature and verifies a disk image under `release/`. Open the image and drag Factory Code into Applications. The default ad hoc signature is for local testing. Distribution requires a signing identity, notarization and a compatible HTTPS update service. Configure `FACTORY_CODE_SIGN_IDENTITY` at build time and `FACTORY_CODE_UPDATE_URL` on the installed host. Use **Connected workspaces → Check for updates** to check manually. No release is published by the build.
 
 ## Choose where a task runs
 
@@ -685,7 +784,7 @@ New installs use `~/.factory-code/factory-code.sqlite`. Existing installs keep `
 - Flat stages, inline or file-based prompts, one foreman, per-worker Codex and Claude Code harnesses, worker-scoped skill overrides, and report handoffs are supported. Skills are included as text. Providers receive recent handoff context rather than a persistent native session. Follow-ups reuse the worktree and start the blueprint again.
 - Stage transitions can target sibling stages or `end`. Start must target a stage. The graph must contain a path from Start to End. Disconnected stages and loops are allowed. The foreman evaluates natural-language conditions and reports matching rule numbers. Factory Code chooses the earliest match in YAML order and stops on an invalid reply or no match. The local execution limit is 32 transitions per uninterrupted pass.
 - A single approve/reject gate per stage is supported. The literal condition “Manual review requested” always requests a review in this interactive client. Reject stops execution. Other conditional gates, nested scopes and factories without a blueprint cannot execute. Previously completed steps before a pending gate are not repeated. In-flight local runs left by server shutdown become interrupted and need review.
-- Unsupported runners, setup commands in factory manifests, network policies, declared secrets, MCP setup and external repositories block local execution. Automations, benchmarks, scorers, webhooks, hosted T3 services and native mobile clients remain outside the current implementation.
+- Unsupported runners, setup commands in factory manifests, network policies, declared secrets, MCP setup and external repositories block local execution. Benchmarks, scorers, webhooks, T3-operated hosting and native mobile clients remain outside the current implementation.
 
 ## Verification
 

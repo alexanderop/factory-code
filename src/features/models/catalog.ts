@@ -10,8 +10,26 @@ import {
   type ModelChoice,
   type NamedModel,
 } from "../../../shared/models.ts";
+import { projectOf, selected } from "../../app/model.ts";
 import { providerName } from "../../../shared/contracts.ts";
 import type { Model } from "../../app/model.ts";
+
+export function modelTarget(m: Model) {
+  const environment = selected(m)?.remote?.environment ?? m.runner;
+  const project = projectOf(m)?.id ?? "";
+
+  const providers =
+    environment === "local"
+      ? m.data.providers
+      : (m.data.environments.find((e) => e.id === environment)?.capabilities[
+          project
+        ]?.agents ?? []);
+
+  const discovery =
+    (m.discovery?.environment ?? "local") === environment ? m.discovery : null;
+
+  return { environment, project, providers, discovery };
+}
 
 const local = Schema.is(LocalProvider);
 
@@ -54,7 +72,7 @@ export function catalog(m: Model) {
   for (const row of m.data.models.custom)
     add(row.provider, row.model, row.name);
 
-  for (const row of m.discovery?.models ?? [])
+  for (const row of modelTarget(m).discovery?.models ?? [])
     add(row.provider, row.model, row.name);
 
   for (const row of targets(m)) add(row.provider, row.model);
@@ -75,8 +93,8 @@ export function pick(m: Model, choice: ModelChoice, multiple: boolean) {
   const found = current.some((c) => sameChoice(c, choice));
 
   if (
-    m.runner !== "local" ||
-    (!m.data.providers.includes(choice.provider) &&
+    (modelTarget(m).environment !== "local" && multiple) ||
+    (!modelTarget(m).providers.includes(choice.provider) &&
       !(multiple && found && !m.thread))
   )
     return m;
@@ -112,7 +130,7 @@ export function pick(m: Model, choice: ModelChoice, multiple: boolean) {
 }
 
 export function metadata(m: Model, choice: ModelChoice) {
-  return m.discovery?.models.find((c) => sameChoice(c, choice));
+  return modelTarget(m).discovery?.models.find((c) => sameChoice(c, choice));
 }
 
 export function optionsFor(m: Model, choice: ModelChoice): readonly Effort[] {

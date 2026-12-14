@@ -4,6 +4,37 @@ import { Predicate, type Schema as S } from "effect";
 import type { Connection, RunnerClient } from "../ports.ts";
 import { RunnerRequest } from "../../shared/runner.ts";
 
+export function runnerConnection(
+  tokens: ReadonlyMap<string, string>,
+  env: Connection,
+) {
+  const token = tokens.get(env.tokenKey);
+
+  if (!/^FACTORY_CODE_TOKEN_[A-Z0-9_]+$/.test(env.tokenKey))
+    throw Error(
+      "Enter a variable name like FACTORY_CODE_TOKEN_TEAM. Keep the token itself out of this form.",
+    );
+
+  if (!token)
+    throw Error("Set " + env.tokenKey + " before starting Factory Code.");
+  const url = new URL(env.url);
+
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname !== "/" ||
+    !(
+      url.protocol === "https:" ||
+      (url.protocol === "http:" && url.hostname === "127.0.0.1")
+    )
+  )
+    throw Error("Use an HTTPS origin or an HTTP tunnel at 127.0.0.1.");
+
+  return { token, url };
+}
+
 export function runnerClient(
   tokens: ReadonlyMap<string, string>,
   storage?: Uploads,
@@ -14,29 +45,7 @@ export function runnerClient(
     signal?: AbortSignal,
     progress?: (bytes: number) => void,
   ): Promise<S.Json> => {
-    const token = tokens.get(env.tokenKey);
-
-    if (!/^FACTORY_CODE_TOKEN_[A-Z0-9_]+$/.test(env.tokenKey))
-      throw Error(
-        "Enter a variable name like FACTORY_CODE_TOKEN_TEAM. Keep the token itself out of this form.",
-      );
-
-    if (!token)
-      throw Error("Set " + env.tokenKey + " before starting Factory Code.");
-    const url = new URL(env.url);
-
-    if (
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash ||
-      url.pathname !== "/" ||
-      !(
-        url.protocol === "https:" ||
-        (url.protocol === "http:" && url.hostname === "127.0.0.1")
-      )
-    )
-      throw Error("Use an HTTPS origin or an HTTP tunnel at 127.0.0.1.");
+    const { token, url } = runnerConnection(tokens, env);
     const upload = RunnerRequest.guards.Upload(body);
     const timeout = AbortSignal.timeout(upload ? 30 * 60 * 1000 : 30000);
     const headers = new Headers({ Authorization: "Bearer " + token });

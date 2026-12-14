@@ -33,6 +33,18 @@ export const PullAction = S.TaggedUnion({
   },
   Request: { ...target, reviewers: S.Array(S.String) },
   Merge: { ...target, method: MergeMethod },
+  Conversation: {
+    ...target,
+    thread: S.String,
+    op: S.Literals(["reply", "resolve", "unresolve"]),
+    body: S.String,
+  },
+  MergePolicy: {
+    ...target,
+    mode: S.Literals(["auto", "disable", "enqueue", "dequeue"]),
+    method: MergeMethod,
+  },
+  Stack: { ...target, branch: S.String, title: S.String, body: S.String },
   Viewed: { ...target, path: S.String, viewed: S.Boolean },
 });
 
@@ -110,6 +122,21 @@ export const PullCheckout = S.Struct({
 
 export type PullCheckout = typeof PullCheckout.Type;
 
+export const Conversation = S.Struct({
+  id: S.String,
+  isResolved: S.Boolean,
+  path: S.String,
+  line: S.NullOr(S.Int),
+  comments: S.Struct({
+    nodes: S.Array(
+      S.Struct({
+        body: S.String,
+        author: S.NullOr(S.Struct({ login: S.String })),
+      }),
+    ),
+  }),
+});
+
 export const PullDetails = S.Struct({
   ...summary,
   head: S.String,
@@ -133,6 +160,9 @@ export const PullDetails = S.Struct({
   checks: S.Array(
     S.Struct({ name: S.String, status: S.String, url: S.String }),
   ),
+  threads: S.optionalKey(S.Array(Conversation)),
+  autoMerge: S.optionalKey(S.Boolean),
+  queued: S.optionalKey(S.Boolean),
   warnings: S.Array(S.String),
 });
 

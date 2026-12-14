@@ -15,13 +15,23 @@ export function canChooseMode(m: Model) {
 }
 
 export function runnerModes(m: Model) {
-  if (m.thread)
-    return m.data.runs.find((r) => r.id === m.thread)?.remote?.permissionModes;
+  const remote = m.data.runs.find((r) => r.id === m.thread)?.remote;
   const project = m.project || m.data.projects[0]?.id || "";
 
-  return m.data.environments.find((e) => e.id === m.runner)?.capabilities[
-    project
-  ]?.permissionModes;
+  const modes = remote
+    ? remote.permissionModes
+    : !m.thread && m.runner !== "local"
+      ? m.data.environments.find((e) => e.id === m.runner)?.capabilities[
+          project
+        ]?.permissionModes
+      : m.data.managedModes;
+
+  if (["gemini", "opencode", "acp"].includes(m.provider))
+    return (modes ?? ["standard", "supervised"]).filter(
+      (mode) => mode === "standard" || mode === "supervised",
+    );
+
+  return modes;
 }
 
 export function threadMode(m: Model) {

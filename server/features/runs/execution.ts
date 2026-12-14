@@ -142,6 +142,7 @@ export function execution(
 
     // A worker can report before forkIn returns. Limit progress to this
     // invocation so late callbacks cannot write into the next stage.
+    let compacted = false;
     let history: Pick<Run["entries"][number], "handoff" | "session"> = {};
 
     async function invokeWorker(
@@ -150,6 +151,16 @@ export function execution(
       signal: AbortSignal,
       show = false,
     ) {
+      const allowed = store.state().managedModes;
+
+      if (
+        allowed &&
+        !allowed.includes(
+          run.design ? "standard" : (run.permission ?? "standard"),
+        )
+      )
+        throw Error("This permission mode is disabled by managed policy.");
+
       const pending = show
         ? streams.open(id, run.entries.length - 1)
         : undefined;
@@ -192,6 +203,30 @@ export function execution(
           (line, card, proposal, pull, detail) => {
             if (!reporting || signal.aborted) return;
 
+            if (detail?.nativeTurn) {
+              const current = store.get(id);
+              const saved = current.nativeSession;
+
+              if (
+                !saved ||
+                saved.request !==
+                  current.entries.findLastIndex((e) => e.kind === "request")
+              )
+                return;
+
+              const points = [
+                ...(saved.points ?? []).filter(
+                  (p) => p.request !== saved.request,
+                ),
+                { request: saved.request, turn: detail.nativeTurn },
+              ];
+
+              run = { ...current, nativeSession: { ...saved, points } };
+              store.save(run);
+
+              return;
+            }
+
             if (detail?.nativeId && detail.session) {
               if (
                 !show ||
@@ -214,6 +249,11 @@ export function execution(
                 ...current,
                 nativeSession: {
                   id: detail.nativeId,
+                  account: detail.account ?? "",
+                  points:
+                    detail.session === "resumed" || detail.session === "forked"
+                      ? (current.nativeSession?.points ?? [])
+                      : [],
                   totals:
                     detail.session === "resumed"
                       ? (current.nativeSession?.totals ?? [])
@@ -323,6 +363,15 @@ export function execution(
           transcripts(store.state().runs, run),
           {
             summarizing,
+            ...(summarizing &&
+            models.nativeSessions &&
+            store.state().daily?.nativeCompact
+              ? {
+                  onCompacted: () => {
+                    compacted = true;
+                  },
+                }
+              : undefined),
             permission: approvals?.request,
             handoffDetails: !!store.state().threadSettings.handoffDetails,
             nativeSessions: show && !!models.nativeSessions,
@@ -398,6 +447,35 @@ export function execution(
       const output = yield* call((signal) =>
         invokeWorker(worker, plan.prompt, signal),
       );
+
+      if (compacted) {
+        const current = store.get(id);
+        const saved = current.nativeSession;
+
+        if (!saved) throw Error("Session changed during compaction.");
+        run = append(
+          current,
+          {
+            ...entry(
+              "",
+              "result",
+              "Provider compacted the saved session.",
+              Date.now() - started,
+            ),
+            session: "resumed",
+          },
+          {
+            nativeSession: {
+              ...saved,
+              request: current.entries.findLastIndex(
+                (e) => e.kind === "request",
+              ),
+            },
+          },
+        );
+
+        return finishTurn();
+      }
 
       const result = yield* Effect.try({
         try: () => plan.finish(output),

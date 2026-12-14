@@ -88,6 +88,14 @@ export function observe(
 
   if (last.queued && !fresh.queued) changes.add("Removed from the merge queue");
 
+  if (
+    last.events &&
+    fresh.events?.some((event) => !last.events?.includes(event))
+  )
+    changes.add(
+      "PR history changed (reopen, close, force push or queue removal)",
+    );
+
   if (fresh.remarks.some((id) => !last.remarks.includes(id)))
     changes.add(remarks);
 

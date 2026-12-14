@@ -28,6 +28,35 @@ export function canClear(run: Run | undefined) {
   );
 }
 
+export function canTransferSession(run: Run) {
+  if (
+    !canClear(run) ||
+    run.status === "running" ||
+    run.status === "waiting" ||
+    run.design ||
+    run.folder
+  )
+    return false;
+
+  if (run.remote) return !!run.paired?.transferable && !run.remote.notice;
+  const saved = run.nativeSession;
+
+  return (
+    !!saved &&
+    saved.owner === run.id &&
+    !saved.forkAt &&
+    !saved.imported &&
+    !saved.goalToken &&
+    saved.provider === run.provider &&
+    saved.project === run.project &&
+    saved.workspace === (run.workspaceVersion ?? "") &&
+    saved.request === run.entries.findLastIndex((e) => e.kind === "request") &&
+    !run.entries
+      .slice(saved.request + 1)
+      .some((e) => e.newSession || e.compaction)
+  );
+}
+
 export function canRestartSession(run: Run) {
   if (
     !canClear(run) ||

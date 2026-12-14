@@ -14,7 +14,9 @@ import {
 } from "../activity/view.ts";
 import { canAsk } from "../../../shared/sideChats.ts";
 import { parentLink } from "../sideChats/view.ts";
-import { canBranch } from "../../../shared/forks.ts";
+import { WorkspaceOffer } from "../../../shared/activity.ts";
+import { target, SidebarChange } from "../../../shared/sidebar.ts";
+import { canBranch, branchPoint } from "../../../shared/forks.ts";
 import { related } from "./forks.ts";
 import { recovery } from "./relocation.ts";
 import { canWatch, watching } from "../../../shared/watches.ts";
@@ -344,6 +346,42 @@ export function Transcript(
       .children(
         Icon(h, eventIcons[e.kind], 14),
         h.span(e.text),
+        e.offer &&
+          !r.archived &&
+          (!r.remote || r.paired?.workspace) &&
+          Button(
+            h,
+            WorkspaceOffer.guards.Group(e.offer)
+              ? {
+                  label: "Join " + e.offer.name,
+                  onClick: send(
+                    Action.cases.Sidebar.make({
+                      targets: [target(r)],
+                      change: SidebarChange.cases.Move.make({
+                        name: e.offer.name,
+                      }),
+                    }),
+                  ),
+                  disabled:
+                    !m.online ||
+                    m.busy ||
+                    r.organization?.group === e.offer.name,
+                }
+              : {
+                  label: "Approve isolated task",
+                  disabled: m.busy || !m.online || r.folder || !canAsk(r),
+                  onClick: send(
+                    Action.cases.Delegate.make({
+                      id: r.id,
+                      expected: branchPoint(r, null),
+                      provider: r.provider,
+                      model: r.model,
+                      prompt: e.offer.task,
+                      isolated: true,
+                    }),
+                  ),
+                },
+          ),
         e.pull && pullLink(h, m, e.pull),
         offer &&
           canWatch(r) &&

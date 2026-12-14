@@ -21,6 +21,7 @@ export const ToolActivity = S.Struct({
   output: S.String,
   clipped: S.Boolean,
   started: S.Number,
+  inspection: S.optionalKey(S.Boolean),
 });
 
 export type ToolActivity = typeof ToolActivity.Type;
@@ -43,11 +44,22 @@ export const sessionId = S.String.check(
   S.isPattern(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i),
 );
 
-export const SessionState = S.Literals(["started", "resumed", "recovered"]);
+export const SessionState = S.Literals([
+  "started",
+  "resumed",
+  "recovered",
+  "forked",
+]);
 
 export type SessionState = typeof SessionState.Type;
 
+export const WorkspaceOffer = S.TaggedUnion({
+  Group: { name: S.String.check(S.isMaxLength(64)) },
+  Worktree: { task: S.String.check(S.isMaxLength(4000)) },
+});
+
 export const activityFields = {
+  offer: S.optionalKey(WorkspaceOffer),
   session: S.optionalKey(SessionState),
   handoff: S.optionalKey(Handoff),
   tool: S.optionalKey(ToolActivity),
@@ -60,6 +72,8 @@ import { GoalProgress } from "./goals.ts";
 const Detail = S.Struct({
   goal: S.optionalKey(GoalProgress),
   nativeId: S.optionalKey(sessionId),
+  account: S.optionalKey(S.String),
+  nativeTurn: S.optionalKey(S.String),
   ...activityFields,
   preview: S.optionalKey(Preview),
   context: S.optionalKey(InputContext),

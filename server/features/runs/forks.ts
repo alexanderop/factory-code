@@ -1,3 +1,4 @@
+import { branchSession } from "./sessionBranch.ts";
 import { effortFields } from "../../../shared/models.ts";
 import { forkFindings } from "../../domain/handoff.ts";
 import { branchPoint, canBranch, mergePoint } from "../../../shared/forks.ts";
@@ -50,6 +51,7 @@ export function branchThread(store: Store, workers: Execution, action: Branch) {
   const { reply, expected } = action;
 
   if (
+    source.remote ||
     !canBranch(source) ||
     branchPoint(source, reply) !== expected ||
     (reply !== null && source.entries[reply]?.kind !== "result")
@@ -62,7 +64,7 @@ export function branchThread(store: Store, workers: Execution, action: Branch) {
 
   if (!title || title.length > 100 || /[\r\n]/.test(title))
     throw Error("Enter a thread title of up to 100 characters.");
-  const id = crypto.randomUUID();
+  const id = (source.paired ? "remote-" : "") + crypto.randomUUID();
   const now = Date.now();
 
   const agent = reply === null ? undefined : source.entries[reply].agent;
@@ -84,6 +86,7 @@ export function branchThread(store: Store, workers: Execution, action: Branch) {
     status: "ready",
     stage: "",
     diff: "",
+    ...(source.paired ? { paired: source.paired } : undefined),
     permission: source.permission ?? "standard",
     project: source.project,
     cwd: source.cwd,
@@ -133,6 +136,7 @@ export function branchThread(store: Store, workers: Execution, action: Branch) {
 
   const fork: Run = {
     ...fresh,
+    nativeSession: branchSession(source, fresh, entries),
     entries,
     checkpoints,
     pullLinks: source.pullLinks ?? {

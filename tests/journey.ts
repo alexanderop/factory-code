@@ -387,6 +387,8 @@ try {
   await click("Start run");
   await see("Recorded by codex");
   await see("Running a command");
+  await button("Join Widget tasks").waitFor();
+  await button("Approve isolated task").waitFor();
   const widget = page.frameLocator('iframe[title="Codex widget"]');
   await widget.getByRole("button", { name: "Compute" }).click();
   await widget.getByText("42").waitFor();

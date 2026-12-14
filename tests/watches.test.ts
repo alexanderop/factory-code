@@ -348,6 +348,7 @@ it("paginates checks and rejects a different head halfway through", async () => 
   const read = (sha: string) =>
     readWatch(pull, async (_, body) => {
       if (!body || !("variables" in body)) throw Error("missing GraphQL query");
+      expect(body.query).toContain("REMOVED_FROM_MERGE_QUEUE_EVENT");
 
       return body.variables.cursor
         ? response({ sha, checks: [check("lint", "ERROR")] })
@@ -356,4 +357,32 @@ it("paginates checks and rejects a different head halfway through", async () => 
 
   expect((await read(head)).failures).toHaveLength(1);
   await expect(read("c".repeat(40))).rejects.toThrow(/Incomplete/);
+});
+
+it("tracks older review comments and intermediate PR timeline events", async () => {
+  const base = response();
+  const details = base.data.repository.pullRequest;
+
+  const result = await readWatch(pull, async (path) =>
+    path === "graphql"
+      ? {
+          data: {
+            ...base.data,
+            repository: {
+              ...base.data.repository,
+              pullRequest: {
+                ...details,
+                comments: { nodes: [], pageInfo: { hasPreviousPage: true } },
+                timelineItems: {
+                  nodes: [{ __typename: "ReopenedEvent", id: "event" }],
+                },
+              },
+            },
+          },
+        }
+      : [{ node_id: "old", user: { login: "reviewer" }, updated_at: "edited" }],
+  );
+
+  expect(result.remarks).toContain("old/edited");
+  expect(result.events).toContain("ReopenedEvent/event");
 });

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Action } from "../../../shared/contracts.ts";
 import {
   hostsPermissions,
@@ -8,13 +9,35 @@ import {
 import type { Store, RequestPermission } from "../../ports.ts";
 import { append, entry } from "./events.ts";
 
+function ruleKey(
+  run: import("../../../shared/contracts.ts").Run,
+  job: Approval,
+) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        run.id,
+        run.cwd,
+        run.workspaceVersion,
+        run.permission,
+        job.provider,
+        job.worker,
+        job.title,
+        job.details,
+        job.reason,
+        job.scope,
+      ]),
+    )
+    .digest("hex");
+}
+
 // Pending tool inputs and reply callbacks only exist for the life of one provider process.
 export function permissionService(store: Pick<Store, "save" | "get">) {
   const pending = new Map<
     string,
     {
       request: Approval;
-      reply: (choice: PermissionChoice) => void;
+      reply: (choice: PermissionChoice, answer?: string) => void;
       signal: AbortSignal;
     }
   >();
@@ -65,13 +88,61 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
       if (!hostsPermissions(run) || run.status !== "running" || run.archived)
         throw Error("Agent is no longer running.");
       const key = crypto.randomUUID();
+      const job = { ...detail, id, key, worker, provider, created: Date.now() };
+
+      const rule =
+        !job.form &&
+        !run.paired &&
+        run.requestPolicy !== "ask" &&
+        job.details &&
+        run.toolRules?.find((r) => r.key === ruleKey(run, job));
+
+      if (rule || run.requestPolicy === "deny") {
+        let cancelled = false;
+        queueMicrotask(() => {
+          if (cancelled || closed || signal.aborted) return;
+          const current = store.get(id);
+
+          const stillAllowed =
+            !!rule &&
+            (current.requestPolicy ?? "rules") === "rules" &&
+            current.status === "running" &&
+            current.toolRules?.some(
+              (r) => r.key === rule.key && r.decision === "allow",
+            );
+
+          try {
+            reply(stillAllowed ? "allow" : "deny");
+            store.save(
+              append(
+                store.get(id),
+                entry(
+                  current.stage,
+                  "log",
+                  (stillAllowed
+                    ? "Approved by policy · "
+                    : "Denied by policy · ") + job.title,
+                ),
+              ),
+            );
+          } catch {
+            return;
+          }
+        });
+
+        return () => {
+          cancelled = true;
+        };
+      }
+
       owned.add(key);
       pending.set(key, {
-        request: { ...detail, id, key, worker, provider, created: Date.now() },
+        request: job,
         signal,
-        reply: (choice) => {
+        reply: (choice, answer) => {
+          if (answer === undefined) reply(choice);
+          else reply(choice, answer);
           owned.delete(key);
-          reply(choice);
         },
       });
       publish();
@@ -90,6 +161,8 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
     id,
     key,
     choice,
+    answer,
+    remember,
   }: Extract<Action, { _tag: "DecidePermission" }>) {
     const job = pending.get(key);
 
@@ -104,10 +177,39 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
 
     if (run.status !== "running" || run.archived || !hostsPermissions(run))
       throw Error("This thread is no longer running.");
-    pending.delete(key);
+
+    if (
+      remember &&
+      (run.paired ||
+        job.request.form ||
+        !job.request.details ||
+        choice === "session" ||
+        (run.toolRules?.length ?? 0) >= 50)
+    )
+      throw Error("This request requires an individual decision.");
+
+    const rules =
+      remember && choice !== "session"
+        ? [
+            ...(run.toolRules ?? []),
+            {
+              key: ruleKey(run, job.request),
+              description: [
+                job.request.provider,
+                job.request.title,
+                job.request.scope,
+                job.request.details,
+              ]
+                .join(" · ")
+                .slice(0, 2000),
+              decision: choice,
+            },
+          ]
+        : undefined;
 
     try {
-      job.reply(choice);
+      job.reply(choice, answer);
+      pending.delete(key);
 
       const label = {
         deny: "Denied",
@@ -121,8 +223,13 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
           entry(
             run.stage,
             "log",
-            label + " · " + job.request.title + " · " + job.request.worker,
+            (rules ? label + " by new thread rule" : label) +
+              " · " +
+              job.request.title +
+              " · " +
+              job.request.worker,
           ),
+          rules ? { toolRules: rules } : undefined,
         ),
       );
     } finally {
@@ -136,8 +243,63 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
     id,
     mode,
     expected,
+    editRule,
+    policy,
   }: Extract<Action, { _tag: "SetPermission" }>) {
     const run = store.get(id);
+
+    if (policy) {
+      if (
+        !hostsPermissions(run) ||
+        run.paired ||
+        run.archived ||
+        mode !== expected ||
+        (run.permission ?? "standard") !== expected ||
+        editRule
+      )
+        throw Error("Policy changed. Review permissions.");
+      store.save(
+        append(
+          run,
+          entry(run.stage, "log", "Tool request policy · " + policy),
+          { requestPolicy: policy },
+        ),
+      );
+
+      return id;
+    }
+
+    if (editRule) {
+      const { key, decision } = editRule;
+
+      if (
+        !hostsPermissions(run) ||
+        run.paired ||
+        run.archived ||
+        mode !== expected ||
+        (run.permission ?? "standard") !== expected ||
+        !run.toolRules?.some((rule) => rule.key === key)
+      )
+        throw Error("Rule changed. Reopen permissions.");
+
+      const toolRules = run.toolRules.flatMap((rule) =>
+        rule.key !== key
+          ? [rule]
+          : decision === "ask"
+            ? []
+            : [{ ...rule, decision }],
+      );
+
+      store.save(
+        append(
+          run,
+          entry(run.stage, "log", "Updated thread rule · " + decision),
+          { toolRules },
+        ),
+      );
+
+      return id;
+    }
 
     if (
       !hostsPermissions(run) ||
@@ -156,7 +318,7 @@ export function permissionService(store: Pick<Store, "save" | "get">) {
       append(
         run,
         entry(run.stage, "log", "Permissions · " + permissionNames[mode]),
-        { permission: mode },
+        { permission: mode, toolRules: [], requestPolicy: "rules" },
       ),
     );
 

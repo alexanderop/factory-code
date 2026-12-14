@@ -6,6 +6,19 @@ import { Msg } from "../app/model.ts";
 import { emptyStorage, PullStorage } from "../features/pulls/state.ts";
 
 const key = "factory-code.pull-reviews.v1";
+
+function cacheKey(request: Parameters<typeof PullCommand.make>[0]) {
+  return (
+    key +
+    ".cache." +
+    JSON.stringify([
+      request.project,
+      PullAction.guards.List(request.action) ? "" : request.repo,
+      request.action,
+    ])
+  );
+}
+
 const decode = S.decodeSync(S.fromJsonString(PullStorage));
 
 export function pullStorage() {
@@ -36,6 +49,10 @@ export const pullLayer = PullCommand.toLayer(
   Effect.succeed((request) =>
     Effect.tryPromise({
       try: async (signal) => {
+        const cacheable = PullAction.isAnyOf(["List", "Load"])(request.action);
+
+        const cache = cacheKey(request);
+
         const response = await fetch("/api/pulls", {
           method: "POST",
           headers: {
@@ -51,14 +68,59 @@ export const pullLayer = PullCommand.toLayer(
         if (!response.ok) throw Error(S.decodeUnknownSync(S.String)(payload));
         const reply = S.decodeUnknownSync(PullReply)(payload);
 
+        if (cacheable)
+          try {
+            const data = JSON.stringify(reply);
+
+            if (data.length < 1200000) {
+              localStorage.removeItem(cache);
+
+              const keys = Object.keys(localStorage).filter((k) =>
+                k.startsWith(key + ".cache."),
+              );
+
+              let budget = 1800000 - data.length;
+
+              for (const k of keys.reverse()) {
+                budget -= localStorage.getItem(k)?.length ?? 0;
+
+                if (budget < 0) localStorage.removeItem(k);
+              }
+
+              localStorage.setItem(cache, data);
+            }
+          } catch {
+            /* Storage is optional. */
+          }
+
         return Msg.PullDone({ request, reply, error: "" });
       },
-      catch: (cause) =>
-        Msg.PullDone({
+      catch: (cause) => {
+        if (
+          cause instanceof TypeError &&
+          PullAction.isAnyOf(["List", "Load"])(request.action)
+        ) {
+          try {
+            const reply = S.decodeSync(S.fromJsonString(PullReply))(
+              localStorage.getItem(cacheKey(request)) ?? "",
+            );
+
+            return Msg.PullDone({
+              request,
+              reply,
+              error: "Offline copy. Refresh before publishing.",
+            });
+          } catch {
+            /* No matching review saved. */
+          }
+        }
+
+        return Msg.PullDone({
           request,
           reply: null,
           error: cause instanceof Error ? cause.message : "GitHub unavailable.",
-        }),
+        });
+      },
     }).pipe(Effect.catch((msg) => Effect.succeed(msg))),
   ),
 );

@@ -154,6 +154,12 @@ try {
 
   await click("Settings");
   await click("Threads");
+  await click("Use T3 Full access default");
+  await click("Save thread settings");
+  await click("Threads");
+  assert.equal(await select("Default permissions").inputValue(), "full");
+  await click("Use Factory default");
+  assert.equal(await select("Default permissions").inputValue(), "standard");
   await select("Default permissions").selectOption("supervised");
   await select("Project permissions").selectOption("auto");
   await click("Save thread settings");
@@ -224,7 +230,11 @@ try {
   await click("Supervised");
   await send("Stop pending", "Supervised");
   await approvals.getByText("pnpm test").waitFor();
-  await click("Stop");
+  await click("Permissions");
+  await click("Always ask");
+  await see("Tool request policy · ask");
+  await click("Permissions");
+  await click("Auto-accept edits");
   await see("Stopped by you.");
   await approvals.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);

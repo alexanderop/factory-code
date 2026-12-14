@@ -24,8 +24,6 @@ for (const [key, value] of Object.entries(process.env)) {
 
 process.env.FACTORY_CODE_PORT ??= process.env.FOUNDRY_PORT || "4547";
 
-const browsers = browserHost();
-
 const serve = Effect.gen(function* () {
   const port = yield* Config.Int("FACTORY_CODE_PORT").pipe(
     Config.withDefault(4547),
@@ -34,8 +32,21 @@ const serve = Effect.gen(function* () {
   const engine = yield* Engine;
   const shells = terminals(engine.store);
   const triage = engine.triage(shells.hasShell);
-  const server = listener(engine, browsers, uploads(home), shells);
-  const disconnect = terminalSockets(server, shells);
+
+  const server = listener(
+    engine,
+    browsers,
+    uploads(home),
+    shells,
+    home,
+    tokens,
+  );
+
+  const disconnect = terminalSockets(server, shells, {
+    store: engine.store,
+    tokens,
+  });
+
   yield* Effect.acquireRelease(
     Effect.tryPromise(
       () =>
@@ -57,6 +68,13 @@ const serve = Effect.gen(function* () {
   if (address && !Predicate.isString(address))
     browsers.start("http://127.0.0.1:" + address.port);
   engine.initialize();
+  yield* Effect.forkIn(
+    Effect.try(() => engine.daily.tick((id) => shells.hasShell(id, true))).pipe(
+      Effect.catch(() => Effect.void),
+      Effect.repeat({ schedule: Schedule.spaced("15 seconds") }),
+    ),
+    yield* Effect.scope,
+  );
   yield* Effect.forkIn(
     Effect.sync(triage.tick).pipe(
       Effect.repeat({ schedule: Schedule.spaced("5 seconds") }),
@@ -115,6 +133,8 @@ const home = resolve(
     process.env.FOUNDRY_HOME ||
     defaultHome(homedir()),
 );
+
+const browsers = browserHost(home);
 
 await Effect.runPromise(
   Effect.scoped(

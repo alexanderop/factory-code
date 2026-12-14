@@ -1,3 +1,12 @@
+import { browserPolicy } from "../../../shared/daily.ts";
+import { tunnels } from "./tunnels.ts";
+import { relay } from "./relay.ts";
+import { Connected, type Report, Pending } from "../../../shared/connected.ts";
+import { report } from "../connected.ts";
+import { waitForPreview } from "../browser/readiness.ts";
+import { accounts, stopLogins } from "../accounts.ts";
+import { AccountChange, type AccountView } from "../../../shared/accounts.ts";
+import { readTool } from "../toolRecords.ts";
 import { listSkills } from "../agents/skills.ts";
 import { readScripts } from "../projects/actions.ts";
 import {
@@ -9,7 +18,7 @@ import type { RunnerTransfers } from "../../../shared/uploads.ts";
 import { discover } from "../agents/discovery.ts";
 import { DiscoveryRequest, type Discovery } from "../../../shared/models.ts";
 import { WorkspaceDocument } from "../../../shared/documents.ts";
-import { pdfResource, workspaceDocument } from "./documents.ts";
+import { pdfResource, workspaceDocument, remoteDocument } from "./documents.ts";
 import { reconcilePulls } from "../../features/runs/linkedPulls.ts";
 import { pullRequest } from "../pulls.ts";
 import { PullRequest, type PullReply } from "../../../shared/pulls.ts";
@@ -30,6 +39,8 @@ import { uploadRequest } from "./uploads.ts";
 import { terminals } from "../terminal.ts";
 import {
   TerminalAction,
+  ServersRequest,
+  type ListeningServer,
   type RunningShells,
 } from "../../../shared/terminal.ts";
 import { Action, type Reply } from "../../../shared/contracts.ts";
@@ -57,6 +68,10 @@ export function listener(
     | "streams"
     | "steering"
     | "runnerSkills"
+    | "runnerModels"
+    | "runnerScript"
+    | "runnerPreview"
+    | "runnerDocument"
     | "transfers"
     | "actions"
     | "permissions"
@@ -64,8 +79,11 @@ export function listener(
   browsers: BrowserHost,
   uploads: Uploads,
   shells = terminals(engine.store),
+  home?: string,
+  tokens: ReadonlyMap<string, string> = new Map(),
 ) {
   const { store } = engine;
+  const previews = tunnels(engine.runnerPreview);
 
   const disconnectActions = engine.actions.connect({
     readScripts,
@@ -85,19 +103,27 @@ export function listener(
   const cleanupTimer = setInterval(prune, 3600000);
   cleanupTimer.unref();
 
-  const cleanup = store.subscribe(() =>
-    browsers.forgetMissing(new Set(store.state().runs.map((r) => r.id))),
-  );
+  const cleanup = store.subscribe(() => {
+    const state = store.state();
+
+    for (const run of state.runs)
+      if (!browserPolicy(state.daily, run).agent) browsers.deny(run.id);
+    browsers.forgetMissing(new Set(state.runs.map((r) => r.id)));
+  });
 
   const send = (
     res: ServerResponse,
     data:
       | string
+      | ReturnType<typeof store.state>
       | typeof Reply.Type
       | BrowserReply
       | ContextResult
       | PullReply
       | Discovery
+      | readonly ListeningServer[]
+      | AccountView
+      | typeof Report.Type
       | ProjectReply,
     status = 200,
   ) => {
@@ -108,303 +134,447 @@ export function listener(
     res.end(JSON.stringify(data));
   };
 
-  return createServer(async (req, res) => {
-    const host = "127.0.0.1:" + req.socket.localPort;
-    const origin = "http://" + host;
-
-    if (
-      req.headers.host !== host ||
-      req.headers["user-agent"]?.includes("FactoryCodePreview") ||
-      (req.headers.origin && req.headers.origin !== origin) ||
-      req.headers["sec-fetch-site"] === "cross-site"
-    )
-      return send(res, "Forbidden", 403);
-    res.setHeader(
-      "Content-Security-Policy",
-      "default-src 'self'; connect-src 'self' ws://" +
-        host +
-        "; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'",
-    );
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-    const url = req.url ?? "/";
-
-    try {
-      if (req.method === "GET" && pdfResource(url, res)) return;
-
-      if (url === "/api/uploads" || url.startsWith("/api/uploads/"))
-        return await uploadRequest(req, res, origin, uploads);
-
-      const preview = /^\/api\/html\/((?:remote-)?[a-f0-9-]+)\/(\d+)$/.exec(
-        url,
-      );
-
-      if (preview && req.method === "GET") {
-        const card = store.get(preview[1]).entries[Number(preview[2])]?.card;
-
-        if (!card) return send(res, "Missing preview", 404);
-        res.writeHead(200, {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-store",
-          "Referrer-Policy": "no-referrer",
-          "Content-Security-Policy": policy,
-        });
-
-        return res.end(documentFor(card.html));
-      }
-
-      if (url === "/api/events" && req.method === "GET") {
-        res.writeHead(200, {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache",
-        });
-
-        const push = () =>
-          res.write(
-            "data: " +
-              JSON.stringify({
-                ...store.state(),
-                steering: engine.steering.snapshot(),
-                approvals: engine.permissions.snapshot(),
-              }) +
-              "\n\n",
-          );
-
-        const unsubscribe = store.subscribe(push);
-        const stopSteering = engine.steering.subscribe(push);
-        const stopApprovals = engine.permissions.subscribe(push);
-        push();
-
-        const emit = (
-          event: "transfers" | "reply" | "shells",
-          value: ReplyPreview | RunnerTransfers | RunningShells,
-        ) => {
-          if (res.writableLength > 2 * 1024 * 1024) {
-            res.destroy();
-
-            return;
-          }
-
-          res.write(
-            "event: " + event + "\ndata: " + JSON.stringify(value) + "\n\n",
-          );
-        };
-
-        const stopShells = shells.subscribe((items) => emit("shells", items));
-
-        const stopReplies = engine.streams.subscribe((frame) =>
-          emit("reply", frame),
-        );
-
-        const stopTransfers = engine.transfers.subscribe((items) =>
-          emit("transfers", items),
-        );
-
-        const keep = setInterval(() => res.write(": keepalive\n\n"), 15000);
-        res.on("close", () => {
-          clearInterval(keep);
-          stopApprovals();
-          stopSteering();
-          stopShells();
-          stopReplies();
-          stopTransfers();
-          unsubscribe();
-        });
-
-        return;
-      }
+  const server: ReturnType<typeof createServer> = createServer(
+    async (req, res) => {
+      const host = "127.0.0.1:" + req.socket.localPort;
+      const origin = "http://" + host;
 
       if (
-        [
-          "/api/cancel-transfer",
-          "/api/model-catalog",
-          "/api/project-actions",
-          "/api/document",
-          "/api/pulls",
-          "/api/context",
-          "/api/action",
-          "/api/terminal",
-          "/api/browser",
-          "/api/agent-browser",
-        ].includes(url) &&
-        req.method === "POST"
-      ) {
-        if (
-          req.headers.origin !==
-            (url === "/api/agent-browser" ? undefined : origin) ||
-          req.headers["content-type"] !== "application/json" ||
-          req.headers["x-factory-code"] !== "1"
-        )
-          return send(res, "Forbidden", 403);
-        let size = 0;
-        const buffers: Buffer[] = [];
+        req.headers.host !== host ||
+        req.headers["user-agent"]?.includes("FactoryCodePreview") ||
+        (req.headers.origin && req.headers.origin !== origin) ||
+        req.headers["sec-fetch-site"] === "cross-site"
+      )
+        return send(res, "Forbidden", 403);
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; connect-src 'self' ws://" +
+          host +
+          "; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'",
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      const url = req.url ?? "/";
 
-        for await (const buf of req) {
-          size += buf.length;
+      try {
+        if (req.method === "GET" && pdfResource(url, res)) return;
 
-          if (size > 1600000) return send(res, "Request too large", 413);
-          buffers.push(buf);
-        }
+        if (url === "/api/uploads" || url.startsWith("/api/uploads/"))
+          return await uploadRequest(req, res, origin, uploads);
 
-        const data: unknown = JSON.parse(Buffer.concat(buffers).toString());
+        const preview = /^\/api\/html\/((?:remote-)?[a-f0-9-]+)\/(\d+)$/.exec(
+          url,
+        );
 
-        if (url === "/api/cancel-transfer") {
-          const token = Schema.decodeUnknownSync(Schema.String)(data);
+        if (preview && req.method === "GET") {
+          const card = store.get(preview[1]).entries[Number(preview[2])]?.card;
 
-          return engine.transfers.cancel(token)
-            ? send(res, "OK")
-            : send(
-                res,
-                "Transfer already ended. Check delivery before retrying.",
-                409,
-              );
-        }
-
-        if (url === "/api/project-actions")
-          return send(
-            res,
-            engine.actions.handle(
-              Schema.decodeUnknownSync(ProjectRequest)(data),
-            ),
-          );
-
-        if (url === "/api/model-catalog") {
-          const { refresh } = Schema.decodeUnknownSync(DiscoveryRequest)(data);
-
-          return send(res, await discover(store.state().providers, refresh));
-        }
-
-        if (url === "/api/document") {
-          const request = Schema.decodeUnknownSync(WorkspaceDocument)(data);
-
-          return workspaceDocument(store.get(request.id), request, res);
-        }
-
-        if (url === "/api/pulls") {
-          const request = Schema.decodeUnknownSync(PullRequest)(data);
-
-          const reply = await pullRequest(store.state(), request);
-          reconcilePulls(store, reply);
-
-          return send(res, reply);
-        }
-
-        if (url === "/api/context") {
-          const query = Schema.decodeUnknownSync(ContextRequest)(data);
-
-          if (query.source === "skills") {
-            const { target, project, thread } = query;
-
-            if (!target) throw Error("Choose a provider.");
-
-            const skills =
-              target.environment === "local"
-                ? await listSkills(
-                    store.state(),
-                    project,
-                    thread,
-                    target.provider,
-                  )
-                : await engine.runnerSkills(project, thread, target);
-
-            return send(res, { paths: [], pulls: [], text: "", skills });
-          }
-
-          return send(res, await lookupContext(store.state(), query));
-        }
-
-        if (url === "/api/agent-browser" || url === "/api/browser") {
-          const token =
-            url === "/api/agent-browser"
-              ? (/^Bearer ([a-f0-9-]+)$/.exec(
-                  req.headers.authorization ?? "",
-                )?.[1] ?? "")
-              : undefined;
-
-          const request =
-            token === undefined
-              ? Schema.decodeUnknownSync(BrowserRequest)(data)
-              : {
-                  id: browsers.identify(token),
-                  action: Schema.decodeUnknownSync(BrowserAction)(data),
-                };
-
-          const { id, action } = request;
-
-          if (!id) return send(res, "Browser access expired.", 403);
-          const run = store.state().runs.find((item) => item.id === id);
-
-          if (!run?.cwd || run.remote || run.cloud)
-            return send(res, "Choose a local worktree.", 403);
-
-          return send(
-            res,
-            await browsers.handle(id, action, shells.urls(id), token),
-          );
-        }
-
-        if (url === "/api/terminal") {
-          const shell = shells.handle(
-            Schema.decodeUnknownSync(TerminalAction)(data),
-          );
-
-          if (!shell) return send(res, "OK");
+          if (!card) return send(res, "Missing preview", 404);
           res.writeHead(200, {
-            "Content-Type": "text/plain; charset=utf-8",
+            "Content-Type": "text/html; charset=utf-8",
             "Cache-Control": "no-store",
-            "X-Session": shell.session,
-          });
-          res.flushHeaders();
-
-          const detach = shell.attach((chunk) => {
-            if (chunk === null) res.end();
-            else if (res.writableLength > 10 * 1024 * 1024) res.destroy();
-            else res.write(chunk);
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": policy,
           });
 
-          res.on("close", detach);
+          return res.end(documentFor(card.html));
+        }
+
+        if (
+          url === "/api/v1/state" &&
+          req.method === "GET" &&
+          req.headers["x-factory-code"] === "1" &&
+          req.headers.origin === origin
+        )
+          return send(res, store.state());
+
+        if (url === "/api/events" && req.method === "GET") {
+          res.writeHead(200, {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache",
+          });
+
+          const push = () =>
+            res.write(
+              "data: " +
+                JSON.stringify({
+                  ...store.state(),
+                  steering: engine.steering.snapshot(),
+                  approvals: engine.permissions.snapshot(),
+                }) +
+                "\n\n",
+            );
+
+          const unsubscribe = store.subscribe(push);
+          const stopSteering = engine.steering.subscribe(push);
+          const stopApprovals = engine.permissions.subscribe(push);
+          push();
+
+          const emit = (
+            event: "transfers" | "reply" | "shells",
+            value: ReplyPreview | RunnerTransfers | RunningShells,
+          ) => {
+            if (res.writableLength > 2 * 1024 * 1024) {
+              res.destroy();
+
+              return;
+            }
+
+            res.write(
+              "event: " + event + "\ndata: " + JSON.stringify(value) + "\n\n",
+            );
+          };
+
+          const stopShells = shells.subscribe((items) => emit("shells", items));
+
+          const stopReplies = engine.streams.subscribe((frame) =>
+            emit("reply", frame),
+          );
+
+          const stopTransfers = engine.transfers.subscribe((items) =>
+            emit("transfers", items),
+          );
+
+          const keep = setInterval(() => res.write(": keepalive\n\n"), 15000);
+          res.on("close", () => {
+            clearInterval(keep);
+            stopApprovals();
+            stopSteering();
+            stopShells();
+            stopReplies();
+            stopTransfers();
+            unsubscribe();
+          });
 
           return;
         }
 
-        const action = Schema.decodeUnknownSync(Action)(data);
+        if (
+          [
+            "/api/connected",
+            "/api/outbox",
+            "/api/cancel-transfer",
+            "/api/model-catalog",
+            "/api/project-actions",
+            "/api/document",
+            "/api/pulls",
+            "/api/context",
+            "/api/action",
+            "/api/accounts",
+            "/api/tool-record",
+            "/api/servers",
+            "/api/terminal",
+            "/api/browser",
+            "/api/agent-browser",
+          ].includes(url) &&
+          req.method === "POST"
+        ) {
+          if (
+            req.headers.origin !==
+              (url === "/api/agent-browser" ? undefined : origin) ||
+            req.headers["content-type"] !== "application/json" ||
+            req.headers["x-factory-code"] !== "1"
+          )
+            return send(res, "Forbidden", 403);
+          let size = 0;
+          const buffers: Buffer[] = [];
 
-        const result = await engine.handle(action, (id) =>
-          shells.hasShell(id, true),
+          for await (const buf of req) {
+            size += buf.length;
+
+            if (size > (url === "/api/action" ? 26 * 1024 * 1024 : 1600000))
+              return send(res, "Request too large", 413);
+            buffers.push(buf);
+          }
+
+          const data: unknown = JSON.parse(Buffer.concat(buffers).toString());
+
+          if (url === "/api/cancel-transfer") {
+            const token = Schema.decodeUnknownSync(Schema.String)(data);
+
+            return engine.transfers.cancel(token)
+              ? send(res, "OK")
+              : send(
+                  res,
+                  "Transfer already ended. Check delivery before retrying.",
+                  409,
+                );
+          }
+
+          if (url === "/api/connected") {
+            const action = Schema.decodeUnknownSync(Connected)(data);
+
+            if (Connected.isAnyOf(["Tunnel", "CloseTunnel"])(action))
+              return send(res, await previews.manage(action));
+
+            if (
+              Connected.isAnyOf(["Share", "ShareReview", "Pair", "Revoke"])(
+                action,
+              ) &&
+              gateway
+            )
+              return send(res, gateway.issue(action));
+
+            return send(res, await report(action, engine, home));
+          }
+
+          if (url === "/api/outbox") {
+            const { action, version } = Schema.decodeUnknownSync(Pending)(data);
+
+            if (
+              Action.guards.Start(action) &&
+              (!action.from || store.get(action.from).updated !== version)
+            )
+              throw Error(
+                "The conversation changed. Review it and queue a new message.",
+              );
+            await engine.handle(action, (id) => shells.hasShell(id, true));
+
+            return send(res, "OK");
+          }
+
+          if (url === "/api/project-actions") {
+            const request = Schema.decodeUnknownSync(ProjectRequest)(data);
+
+            return send(
+              res,
+              ProjectRequest.guards.Run(request) &&
+                store.get(request.thread).remote
+                ? await engine.runnerScript(request)
+                : engine.actions.handle(request),
+            );
+          }
+
+          if (url === "/api/model-catalog") {
+            const {
+              refresh,
+              environment = "local",
+              project = "",
+            } = Schema.decodeUnknownSync(DiscoveryRequest)(data);
+
+            const models =
+              environment === "local"
+                ? await discover(store.state().providers, refresh, home)
+                : await engine.runnerModels(project, environment, refresh);
+
+            return send(res, { ...models, environment });
+          }
+
+          if (url === "/api/document") {
+            const request = Schema.decodeUnknownSync(WorkspaceDocument)(data);
+
+            const run = store.get(request.id);
+
+            if (run.remote) {
+              const { env, remote } = engine.runnerDocument(request.id);
+
+              return await remoteDocument(
+                request,
+                env,
+                remote.project,
+                tokens,
+                res,
+              );
+            }
+
+            return workspaceDocument(run, request, res);
+          }
+
+          if (url === "/api/pulls") {
+            const request = Schema.decodeUnknownSync(PullRequest)(data);
+
+            const reply = await pullRequest(store.state(), request);
+            reconcilePulls(store, reply);
+
+            return send(res, reply);
+          }
+
+          if (url === "/api/context") {
+            const query = Schema.decodeUnknownSync(ContextRequest)(data);
+
+            if (query.source === "skills") {
+              const { target, project, thread } = query;
+
+              if (!target) throw Error("Choose a provider.");
+
+              const skills =
+                target.environment === "local"
+                  ? await listSkills(
+                      store.state(),
+                      project,
+                      thread,
+                      target.provider,
+                      home,
+                    )
+                  : await engine.runnerSkills(project, thread, target);
+
+              return send(res, { paths: [], pulls: [], text: "", skills });
+            }
+
+            return send(res, await lookupContext(store.state(), query));
+          }
+
+          if (url === "/api/agent-browser" || url === "/api/browser") {
+            const token =
+              url === "/api/agent-browser"
+                ? (/^Bearer ([a-f0-9-]+)$/.exec(
+                    req.headers.authorization ?? "",
+                  )?.[1] ?? "")
+                : undefined;
+
+            const request =
+              token === undefined
+                ? Schema.decodeUnknownSync(BrowserRequest)(data)
+                : {
+                    id: browsers.identify(token),
+                    action: Schema.decodeUnknownSync(BrowserAction)(data),
+                  };
+
+            const { id, action } = request;
+
+            if (!id) return send(res, "Browser access expired.", 403);
+            const run = store.state().runs.find((item) => item.id === id);
+
+            if (
+              !run ||
+              run.cloud ||
+              (run.remote ? !run.paired?.workspace || !!token : !run.cwd)
+            )
+              return send(res, "Choose a local worktree.", 403);
+
+            if (
+              (token ||
+                (BrowserAction.guards.Access(action) && action.enabled)) &&
+              (!browserPolicy(store.state().daily, run).agent || run.remote)
+            )
+              throw Error("Agent access is disabled here.");
+
+            if (!token && BrowserAction.guards.Open(action)) {
+              const state = store.state();
+
+              if (
+                state.scripts?.[run.project]?.items.some(
+                  (s) => s.previewUrl === action.url,
+                )
+              )
+                await waitForPreview(
+                  action.url,
+                  state.daily?.projects[run.project]?.previewWait ?? 15,
+                );
+            }
+
+            return send(
+              res,
+              await browsers.handle(
+                id,
+                action,
+                run.remote ? previews.urls(id) : shells.urls(id),
+                token,
+                JSON.stringify([
+                  run.project,
+                  run.remote?.environment ?? "local",
+                ]),
+              ),
+            );
+          }
+
+          if (url === "/api/accounts" && home) {
+            if (!Schema.is(AccountChange)(data))
+              return send(res, "Invalid account request.", 400);
+
+            return send(
+              res,
+              accounts(home, Schema.decodeUnknownSync(AccountChange)(data)),
+            );
+          }
+
+          if (url === "/api/tool-record" && home) {
+            const { id, tool } = Schema.decodeUnknownSync(
+              Schema.Struct({ id: Schema.String, tool: Schema.String }),
+            )(data);
+
+            return send(res, readTool(home, store.get(id), tool));
+          }
+
+          if (url === "/api/servers")
+            return send(
+              res,
+              await shells.servers(
+                Schema.decodeUnknownSync(ServersRequest)(data),
+              ),
+            );
+
+          if (url === "/api/terminal") {
+            const shell = shells.handle(
+              Schema.decodeUnknownSync(TerminalAction)(data),
+            );
+
+            if (!shell) return send(res, "OK");
+            res.writeHead(200, {
+              "Content-Type": "text/plain; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Session": shell.session,
+            });
+            res.flushHeaders();
+
+            const detach = shell.attach((chunk) => {
+              if (chunk === null) res.end();
+              else if (res.writableLength > 10 * 1024 * 1024) res.destroy();
+              else res.write(chunk);
+            });
+
+            res.on("close", detach);
+
+            return;
+          }
+
+          const action = Schema.decodeUnknownSync(Action)(data);
+
+          const result = await engine.handle(action, (id) =>
+            shells.hasShell(id, true),
+          );
+
+          return send(res, { ...result, state: store.state() });
+        }
+
+        if (
+          req.method !== "GET" ||
+          !/^\/(assets\/[\w.-]+|index\.html|mark\.svg|workflow\.svg)?$/.test(
+            url,
+          )
+        )
+          return send(res, "Not found", 404);
+
+        const file = resolve(
+          import.meta.dirname,
+          "../../../dist",
+          url === "/" ? "index.html" : url.slice(1),
         );
 
-        return send(res, { ...result, state: store.state() });
-      }
-
-      if (
-        req.method !== "GET" ||
-        !/^\/(assets\/[\w.-]+|index\.html|mark\.svg|workflow\.svg)?$/.test(url)
-      )
-        return send(res, "Not found", 404);
-
-      const file = resolve(
-        import.meta.dirname,
-        "../../../dist",
-        url === "/" ? "index.html" : url.slice(1),
-      );
-
-      // Only the SQLite worker needs to compile the locally bundled database engine.
-      if (/^\/assets\/sqliteWorker-[\w-]+\.js$/.test(url))
+        // Only the SQLite worker needs to compile the locally bundled database engine.
+        if (/^\/assets\/sqliteWorker-[\w-]+\.js$/.test(url))
+          res.setHeader(
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+          );
         res.setHeader(
-          "Content-Security-Policy",
-          "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+          "Content-Type",
+          types.get(extname(file)) ?? "application/octet-stream",
         );
-      res.setHeader(
-        "Content-Type",
-        types.get(extname(file)) ?? "application/octet-stream",
-      );
-      res.end(readFileSync(file));
-    } catch (e) {
-      send(res, explain(e).slice(0, 800), 400);
-    }
-  })
+        res.end(readFileSync(file));
+      } catch (e) {
+        send(res, explain(e).slice(0, 800), 400);
+      }
+    },
+  )
     .once("close", () => clearInterval(cleanupTimer))
     .once("close", disconnectActions)
+    .once("close", stopLogins)
     .once("close", shells.close)
+    .once("close", previews.stop)
     .once("close", cleanup);
+
+  const gateway = relay(server, store);
+
+  return server;
 }

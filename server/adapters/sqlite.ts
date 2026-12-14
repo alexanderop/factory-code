@@ -1,3 +1,4 @@
+import { PermissionMode } from "../../shared/permissions.ts";
 import { Catalog } from "../../shared/projectActions.ts";
 import { scratchProject } from "./projects/scratch.ts";
 import { section } from "../../shared/order.ts";
@@ -7,6 +8,7 @@ import { Triage } from "../../shared/triage.ts";
 import { trackActivity } from "../domain/attention.ts";
 import { ThreadSettings, defaultThreads } from "../../shared/triage.ts";
 import { wakeOnActivity } from "../domain/triage.ts";
+import { Daily, defaults as dailyDefaults } from "../../shared/daily.ts";
 import { ModelSettings, emptyModels } from "../../shared/models.ts";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { checkpointDir } from "./checkpoints.ts";
@@ -71,6 +73,22 @@ export function openStore(home: string, providers: readonly string[]) {
   let cached: State | undefined;
   let projects: State["projects"] | undefined;
   const row = db.prepare("SELECT doc FROM settings WHERE key='defaults'").get();
+
+  const dailyRow = db
+    .prepare("SELECT doc FROM settings WHERE key='daily'")
+    .get();
+
+  let daily = dailyRow
+    ? Schema.decodeSync(Schema.fromJsonString(Daily))(String(dailyRow.doc))
+    : dailyDefaults;
+
+  function setDaily(next: Daily) {
+    db.prepare("INSERT OR REPLACE INTO settings VALUES ('daily',?)").run(
+      JSON.stringify(next),
+    );
+    daily = next;
+    changed();
+  }
 
   const threads = db
     .prepare("SELECT doc FROM settings WHERE key='threads'")
@@ -186,6 +204,10 @@ export function openStore(home: string, providers: readonly string[]) {
     JSON.stringify(scratch),
   );
 
+  const managedModes = process.env.FACTORY_CODE_ALLOWED_PERMISSIONS?.split(
+    ",",
+  ).map((mode) => Schema.decodeUnknownSync(PermissionMode)(mode.trim()));
+
   function state(): State {
     return (cached ??= {
       starter,
@@ -193,9 +215,11 @@ export function openStore(home: string, providers: readonly string[]) {
       scripts,
       models,
       threadSettings,
+      daily,
       database,
       environments,
       providers,
+      ...(managedModes ? { managedModes } : undefined),
       defaults,
       projects: (projects ??= db
         .prepare("SELECT doc FROM projects WHERE id<>? ORDER BY rowid")
@@ -398,6 +422,7 @@ export function openStore(home: string, providers: readonly string[]) {
     setModels,
     setScripts,
     setThreadSettings,
+    setDaily,
     state,
     get,
     save,

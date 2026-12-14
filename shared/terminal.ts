@@ -44,7 +44,13 @@ export const ShellAction = S.Struct({
 export type ShellAction = typeof ShellAction.Type;
 
 export const RunningShells = S.Array(
-  S.Struct({ ...target, action: S.optionalKey(ShellAction) }),
+  S.Struct({
+    ...target,
+    action: S.optionalKey(ShellAction),
+    directory: S.optionalKey(S.String),
+    idle: S.optionalKey(S.Boolean),
+    shell: S.optionalKey(S.String),
+  }),
 );
 
 export type RunningShells = typeof RunningShells.Type;
@@ -84,3 +90,17 @@ export function localLinks(line: string) {
 
   return links;
 }
+
+export const ListeningServer = S.Struct({
+  pid: S.Int,
+  name: S.String,
+  port: S.Int,
+  url: S.String,
+});
+
+export type ListeningServer = typeof ListeningServer.Type;
+
+export const ServersRequest = S.Struct({
+  ...target,
+  stop: S.NullOr(ListeningServer),
+});

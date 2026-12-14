@@ -115,7 +115,11 @@ export function effortFields(effort?: Effort) {
   return effort ? { effort } : {};
 }
 
-export const DiscoveryRequest = S.Struct({ refresh: S.Boolean });
+export const DiscoveryRequest = S.Struct({
+  refresh: S.Boolean,
+  environment: S.optionalKey(S.String),
+  project: S.optionalKey(S.String),
+});
 
 export const DiscoveredModel = S.Struct({
   provider: LocalProvider,
@@ -129,6 +133,8 @@ export const DiscoveredModel = S.Struct({
 export type DiscoveredModel = typeof DiscoveredModel.Type;
 
 export const Discovery = S.Struct({
+  environment: S.optionalKey(S.String),
+  accountClaude: S.optionalKey(S.Boolean),
   models: S.Array(DiscoveredModel),
   warnings: S.Array(S.String),
   refresh: S.Boolean,

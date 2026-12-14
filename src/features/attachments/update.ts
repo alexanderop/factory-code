@@ -17,6 +17,30 @@ export function uploading(m: Model, queue = false) {
 }
 
 export const attachmentUpdates = {
+  InsertPrompt: Workspace.update(
+    "InsertPrompt",
+    ($, { owner: key, text, replace }) => {
+      if (key && key !== owner($.model)) return $.model;
+
+      const draft = replace
+        ? text
+        : [$.model.draft, text].filter(Boolean).join("\n");
+
+      return $.evolve({ draft, modal: "", recall: -1 });
+    },
+  ),
+  UndoAttachment: Workspace.update("UndoAttachment", ($) => {
+    const { removedFile, attachments } = $.model;
+
+    if (!removedFile || removedFile.owner !== owner($.model)) return $.model;
+    const files = [...attachments];
+    files.splice(removedFile.index, 0, removedFile.file);
+    const error = attachmentProblem(files);
+
+    return error
+      ? $.evolve({ error })
+      : $.evolve({ attachments: files, removedFile: null, error: "" });
+  }),
   DropOnThread: Workspace.update("DropOnThread", ($, { id }) => {
     const m = $.model;
     const run = m.data.runs.find((r) => r.id === id);
@@ -174,6 +198,15 @@ export const attachmentUpdates = {
     const key = queue ? "queueAttachments" : "attachments";
 
     return $.evolve({
+      ...(!queue && $.model.attachments.some((f) => f.id === id)
+        ? {
+            removedFile: {
+              owner: owner($.model),
+              file: $.model.attachments.find((f) => f.id === id)!,
+              index: $.model.attachments.findIndex((f) => f.id === id),
+            },
+          }
+        : undefined),
       [key]: $.model[key].filter((f) => f.id !== id),
       recall: -1,
       error: "",

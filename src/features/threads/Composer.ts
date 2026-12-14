@@ -1,3 +1,4 @@
+import { completion, contextUsage } from "../composer/tools.ts";
 import { goalBanner } from "./goals.ts";
 import { goalCommand } from "../../../shared/goals.ts";
 import {
@@ -219,6 +220,14 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
               disabled: m.busy || uploading(m),
               onClick: Msg.RecoverPrompt(),
             }),
+          !note && r && m.data.daily?.context && contextUsage(h, m, r),
+          !note &&
+            m.removedFile?.owner === owner(m) &&
+            Button(h, {
+              label: "Undo remove " + m.removedFile.file.name,
+              variant: "plain",
+              onClick: Msg.UndoAttachment(),
+            }),
           !note && shelf(h, m.attachments, m),
           !note &&
             !attachable &&
@@ -265,6 +274,7 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                 ? promptEditor(h, {
                     id: owner(m),
                     text: m.draft,
+                    suggestion: completion(m.draft, r),
                     titles: titles(m, m.draft),
                     hint,
                     queueing,
@@ -299,6 +309,14 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
             ),
           h.div.class("toolbar").children(
             attachable && picker(h, m),
+            !note &&
+              Button(h, {
+                label: "Prompt tools",
+                variant: "icon",
+                icon: "ListChecks",
+                disabled: lockedInput,
+                onClick: set("modal", "Prompt tools"),
+              }),
             !note &&
               !!(m.draft || m.attachments.length || uploading(m)) &&
               discardButton(h, m, owner(m)),
@@ -354,7 +372,16 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                       disabled: m.busy,
                       value: m.provider,
                       options: ((r ? !r.factory.path : usesDirect(m))
-                        ? ["codex", "claude-code"]
+                        ? [
+                            "codex",
+                            "claude-code",
+                            ...["acp", "opencode", "gemini"].filter((id) =>
+                              (remoteEnv
+                                ? remoteEnv.capabilities[p.id]?.agents
+                                : m.data.providers
+                              )?.includes(id),
+                            ),
+                          ]
                         : ["factory", "codex", "claude-code"]
                       ).map((value) => ({
                         value,
@@ -383,9 +410,7 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
               composerReasoning(h, m),
             !github &&
               !fixed &&
-              !env &&
-              !r?.remote &&
-              m.runner === "local" &&
+              (m.runner === "local" || !!remoteEnv) &&
               Button(h, {
                 label: "Choose models",
                 icon: "ChevronDown",

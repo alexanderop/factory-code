@@ -12,6 +12,7 @@ export const WatchSnapshot = S.Struct({
   allPassed: S.Boolean,
   failures: S.Array(S.String),
   finished: S.Array(S.String),
+  events: S.optionalKey(S.Array(S.String)),
   remarks: S.Array(S.String),
 });
 

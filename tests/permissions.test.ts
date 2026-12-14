@@ -236,3 +236,90 @@ it("rejects foreign Codex turns and removes requests resolved by the server", ()
   expect(() => allow(job.key)).toThrow(/expired/);
   expect(send).not.toHaveBeenCalled();
 });
+
+it("validates MCP form responses before sending and keeps invalid answers pending", () => {
+  const { channel, service } = fixture();
+  const send = vi.fn();
+  const approvals = codexApprovals(channel.request, send);
+
+  const request = {
+    threadId: "thread",
+    turnId: "turn",
+    serverName: "tasks",
+    mode: "form",
+    message: "Pick a project",
+    requestedSchema: {
+      type: "object",
+      properties: { project: { type: "string", enum: ["app", "web"] } },
+      required: ["project"],
+    },
+  };
+
+  expect(
+    approvals.handle(
+      7,
+      "mcpServer/elicitation/request",
+      request,
+      "thread",
+      "turn",
+    ),
+  ).toBe(true);
+  const job = service.snapshot()[0];
+  expect(job.form).toBe(true);
+
+  const reply = (answer: string) =>
+    service.decide(
+      Action.cases.DecidePermission.make({
+        id: run.id,
+        key: job.key,
+        choice: "allow",
+        answer,
+      }),
+    );
+
+  expect(() => reply('{"project":"other"}')).toThrow();
+  expect(() => reply("{}")).toThrow();
+  expect(send).not.toHaveBeenCalled();
+  reply('{"project":"web"}');
+  expect(send).toHaveBeenCalledWith({
+    id: 7,
+    result: { action: "accept", content: { project: "web" } },
+  });
+  expect(service.snapshot()).toEqual([]);
+});
+
+it("applies editable rules to identical input and scope only", async () => {
+  const { current, channel, service } = fixture();
+  const reply = vi.fn();
+  channel.request(detail, reply);
+  service.decide(
+    Action.cases.DecidePermission.make({
+      id: run.id,
+      key: service.snapshot()[0].key,
+      choice: "allow",
+      remember: true,
+    }),
+  );
+  const key = current().toolRules![0].key;
+  channel.request({ ...detail, scope: "another project" }, vi.fn());
+  channel.request(detail, reply);
+  await Promise.resolve();
+  expect(reply).toHaveBeenCalledTimes(2);
+  expect(service.snapshot()).toHaveLength(1);
+
+  for (const decision of ["deny", "ask"] as const) {
+    service.change(
+      Action.cases.SetPermission.make({
+        id: run.id,
+        mode: "supervised",
+        expected: "supervised",
+        editRule: { key, decision },
+      }),
+    );
+    channel.request(detail, reply);
+    await Promise.resolve();
+  }
+
+  expect(reply).toHaveBeenLastCalledWith("deny");
+  expect(service.snapshot()).toHaveLength(2);
+});

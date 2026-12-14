@@ -1,3 +1,11 @@
+import { manual } from "./pdfFixture.ts";
+import { DailyChange } from "../shared/daily.ts";
+import { factoryClient } from "../shared/client.ts";
+import { Action } from "../shared/contracts.ts";
+import { branchPoint } from "../shared/forks.ts";
+import { FileRequest } from "../shared/files.ts";
+import { Connected } from "../shared/connected.ts";
+import { ProjectRequest, scriptDefaults } from "../shared/projectActions.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -22,6 +30,8 @@ const bin = join(home, "bin");
 
 mkdirSync(bin);
 
+writeFileSync(join(home, "remote.pdf"), manual(2));
+
 writeFileSync(
   join(bin, "codex"),
   `#!/bin/sh
@@ -30,6 +40,7 @@ if test "$TEST_LOCATION" = remote && ! printf '%s\\n' "$@" | grep -q 'tools.ask_
 cat > request.txt
 if grep -q "wait for cancellation" request.txt; then exec sleep 45; fi
 echo "$TEST_LOCATION" > where.txt
+cp "${home}/remote.pdf" remote.pdf
 echo '{"type":"turn.completed","usage":{"input_tokens":800,"output_tokens":200}}'
 printf '%s\\n' '{"type":"item.completed","item":{"type":"agent_message","text":"Work done on '${"$TEST_LOCATION"}'"}}'
 `,
@@ -89,6 +100,9 @@ try {
     FACTORY_CODE_RUNNER_HOME: join(home, "runner-db"),
     FACTORY_CODE_RUNNER_PORT: "0",
     TEST_LOCATION: "remote",
+    FACTORY_CODE_RUNNER_TERMINAL: "1",
+    FACTORY_CODE_RUNNER_WORKSPACE: "1",
+    FACTORY_CODE_TERMINAL_SHELL: "/bin/sh",
   });
 
   const desktop = () =>
@@ -140,6 +154,29 @@ try {
   await page.goto(restarted.url);
   await click("Approve & continue");
   await page.getByText("Work done on remote", { exact: true }).nth(3).waitFor();
+  await click("Browse files");
+  await click("Open where.txt");
+  await page.getByText("remote", { exact: true }).last().waitFor();
+  await click("Activity");
+  await click("Toggle terminal");
+  const shell = page.locator(".shell-screen[data-connected=true]");
+  await shell.waitFor();
+  await shell.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.type('echo "verified-$TEST_LOCATION"');
+  await page.keyboard.press("Enter");
+  await page
+    .locator(".xterm-rows")
+    .getByText("verified-remote", { exact: true })
+    .waitFor();
+  await click("Move terminal to right");
+  await page
+    .getByRole("complementary", { name: "Terminal tabs" })
+    .locator(".xterm-rows")
+    .getByText("verified-remote", { exact: true })
+    .waitFor();
+  await click("Kill terminal");
+  await button("Reconnect").waitFor();
+  await click("Hide terminal");
   await page.keyboard.press("Control+n");
   await click("Run on Local");
   await click("Studio Mac");
@@ -172,6 +209,166 @@ try {
   await environment.selectOption({ label: "Local" });
   await usage.getByText("1,000", { exact: true }).first().waitFor();
   await page.keyboard.press("Escape");
+  const api = factoryClient(restarted.url);
+  assert(
+    (await api.connected(Connected.cases.Diagnostics.make({}))).some(
+      (row) => row.title === "Studio Mac",
+    ),
+  );
+
+  const parent = (await api.state()).runs.find(
+    (r) => r.remote && r.status === "completed",
+  )!;
+
+  assert(parent?.paired?.workspace);
+  const { id, project } = parent;
+
+  const pdf = await fetch(restarted.url + "/api/document", {
+    method: "POST",
+    headers: {
+      Origin: restarted.url,
+      "Content-Type": "application/json",
+      "X-Factory-Code": "1",
+    },
+    body: JSON.stringify({
+      id,
+      version: parent.workspaceVersion ?? "",
+      path: "remote.pdf",
+    }),
+  });
+
+  assert.equal(pdf.status, 200);
+  assert.deepEqual(Buffer.from(await pdf.arrayBuffer()), manual(2));
+
+  const files = (request: FileRequest) =>
+    api.act(Action.cases.Files.make({ id, request }));
+
+  const file = (await files(FileRequest.cases.Read.make({ path: "where.txt" })))
+    .files?.file;
+
+  assert(file);
+  assert.equal(file.text.trim(), "remote");
+  await files(FileRequest.cases.Save.make({ ...file, text: "remote update" }));
+  await assert.rejects(
+    files(FileRequest.cases.Save.make({ ...file, text: "stale write" })),
+  );
+  await assert.rejects(
+    files(FileRequest.cases.Read.make({ path: "../outside" })),
+  );
+  const expected = branchPoint(parent, null);
+
+  const side = await api.act(
+    Action.cases.SideChat.make({
+      id,
+      expected,
+      prompt: "",
+      provider: "codex",
+      model: "",
+    }),
+  );
+
+  const child = side.state.runs.find((r) => r.id === side.id)!;
+  assert.equal(child.remote?.environment, parent.remote?.environment);
+  await api.act(
+    Action.cases.DeleteSide.make({
+      id: side.id,
+      version: child.updated,
+      unused: true,
+    }),
+  );
+
+  const fork = await api.act(
+    Action.cases.BranchThread.make({
+      id,
+      expected,
+      title: "Remote fork",
+      reply: null,
+    }),
+  );
+
+  assert.equal(
+    fork.state.runs.find((r) => r.id === fork.id)?.origin?.thread,
+    id,
+  );
+
+  const plan = await api.act(
+    Action.cases.CheckRewind.make({ id, index: 0, version: parent.updated }),
+  );
+
+  assert(plan.rewindPlan);
+
+  const rewound = await api.act(
+    Action.cases.Rewind.make({
+      id,
+      token: plan.rewindPlan.token,
+      files: false,
+    }),
+  );
+
+  assert.equal(rewound.state.runs.find((r) => r.id === id)?.entries.length, 0);
+
+  const script = {
+    ...scriptDefaults,
+    id: "remote-test",
+    command: "echo $TEST_LOCATION > action.txt",
+    name: "Remote test",
+  };
+
+  await api.scripts(
+    ProjectRequest.cases.Save.make({ project, revision: 0, items: [script] }),
+  );
+
+  const launched = await api.scripts(
+    ProjectRequest.cases.Run.make({
+      project,
+      revision: 1,
+      script: script.id,
+      thread: fork.id,
+      workspace: "",
+    }),
+  );
+
+  assert("slot" in launched);
+  await expectRemoteFile();
+  const state = await api.state();
+  await api.act(
+    Action.cases.Daily.make({
+      revision: state.daily?.revision ?? 0,
+      change: DailyChange.cases.Access.make({
+        environment: parent.remote!.environment,
+        mode: "Read only",
+      }),
+    }),
+  );
+  await files(FileRequest.cases.List.make({}));
+  await assert.rejects(
+    files(
+      FileRequest.cases.Create.make({ path: "blocked.md", revision: "new" }),
+    ),
+    /restricted/,
+  );
+
+  async function expectRemoteFile() {
+    for (let i = 0; i < 40; i++) {
+      const listed = await files(FileRequest.cases.List.make({}));
+
+      if (listed.files?.paths.includes("action.txt")) {
+        assert.equal(
+          (
+            await files(FileRequest.cases.Read.make({ path: "action.txt" }))
+          ).files?.file?.text.trim(),
+          "remote",
+        );
+
+        return;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    assert.fail("Remote project action did not run.");
+  }
+
   assert.equal(git(local, "status", "--short"), "");
   assert.equal(git(checkout, "status", "--short"), "");
   assert(

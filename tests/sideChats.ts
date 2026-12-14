@@ -43,7 +43,8 @@ touch "$file"
 turn=$(wc -l < "$file" | tr -d ' ')
 echo "$turn" >> "$file"
 if [ "$turn" = "0" ]; then echo "Original" > note.txt; fi
-cat > "$FACTORY_CODE_HOME/message-$turn"
+cat > "$FACTORY_CODE_HOME/message-$turn.tmp"
+mv "$FACTORY_CODE_HOME/message-$turn.tmp" "$FACTORY_CODE_HOME/message-$turn"
 echo "$@" > "$FACTORY_CODE_HOME/args-$turn"
 if [ "$turn" = "1" ]; then
   n=0
@@ -257,6 +258,23 @@ try {
   await button("Back to Parent task").waitFor();
   await panel.waitFor({ state: "hidden" });
   assert.equal(new Set(read("paths").split("\n")).size, 1);
+  await click("Back to Parent task");
+  await click("Thread options");
+  await click("Subagents");
+  await page.getByLabel("Subagent task").fill("Independent review");
+  await click("Delegate task");
+  const jobs = page.getByRole("dialog", { name: "Subagents" });
+  await jobs.getByText("completed", { exact: true }).waitFor();
+  assert.equal(new Set(read("paths").split("\n")).size, 2);
+  await click("Return findings");
+  await click("Close");
+  await page.reload();
+  await page
+    .locator(".sidebar")
+    .getByText("Parent task", { exact: true })
+    .click();
+  await click("Manage subagents");
+  await jobs.getByText("Independent review", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Concurrent side chats, selected passage drafts, references, reopen, full view, aliases and cleanup passed.",

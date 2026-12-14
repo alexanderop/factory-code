@@ -1,6 +1,14 @@
+import { agentEnvironment, withAccount, accountId } from "../accounts.ts";
+import {
+  skillName,
+  describeSkill,
+  type Skill,
+} from "../../../shared/skills.ts";
 import type { Reading } from "../../../shared/usage.ts";
 import { execFile } from "node:child_process";
-import { homedir } from "node:os";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
 import { Effect, Schema as S } from "effect";
 import {
   checkModel,
@@ -94,27 +102,157 @@ export function claudeModels(help: string): DiscoveredModel[] {
   }));
 }
 
-function read(cli: string, args: string[]) {
+const initialized = S.is(
+  S.Struct({
+    type: S.Literal("control_response"),
+    response: S.Struct({
+      subtype: S.Literal("success"),
+      request_id: S.String,
+      response: S.Struct({
+        models: S.Array(
+          S.Struct({
+            value: S.String,
+            displayName: S.optionalKey(S.String),
+            supportsEffort: S.optionalKey(S.Boolean),
+            supportedEffortLevels: S.optionalKey(S.Array(S.String)),
+          }),
+        ),
+        commands: S.optionalKey(
+          S.Array(
+            S.Struct({ name: S.String, description: S.optionalKey(S.String) }),
+          ),
+        ),
+      }),
+    }),
+  }),
+);
+
+const commands = new Map<string, Skill[]>();
+
+const probes = new Map<string, Promise<void>>();
+
+export function ensureCommands() {
+  const key = accountId();
+
+  if (commands.has(key)) return;
+  const pending = probes.get(key);
+
+  if (pending) return pending;
+
+  const probe = discover(["claude-code"], false)
+    .then(() => {
+      if (!commands.has(key)) commands.set(key, []);
+    })
+    .finally(() => probes.delete(key));
+
+  probes.set(key, probe);
+
+  return probe;
+}
+
+export function accountCommands() {
+  return commands.get(accountId()) ?? [];
+}
+
+export function capabilities(
+  text: string,
+  id: string,
+  defaults: DiscoveredModel[],
+) {
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    const frame: unknown = JSON.parse(line);
+
+    if (!initialized(frame) || frame.response.request_id !== id) continue;
+    const { models, commands: items } = frame.response.response;
+    const result: DiscoveredModel[] = [];
+
+    for (const model of models.slice(0, 200)) {
+      if (
+        !valid(model.value) ||
+        result.some((item) => item.model === model.value)
+      )
+        continue;
+
+      const supported =
+        model.supportedEffortLevels ?? defaults[0]?.levels ?? [];
+
+      result.push({
+        model: model.value,
+        provider: "claude-code",
+        name: describeSkill(model.displayName ?? model.value),
+        levels:
+          model.supportsEffort === false
+            ? []
+            : levels("claude-code").filter((l) => supported.includes(l)),
+        preferred: "",
+        context: 0,
+      });
+    }
+
+    commands.set(
+      accountId(),
+      (items ?? []).slice(0, 300).flatMap((c) =>
+        skillName.test(c.name)
+          ? [
+              {
+                name: c.name,
+                description: describeSkill(c.description ?? ""),
+                manual: true,
+                scope: "system" as const,
+              },
+            ]
+          : [],
+      ),
+    );
+
+    return result;
+  }
+
+  return [];
+}
+
+function read(cli: string, args: string[], home?: string, input = "") {
   return Effect.tryPromise(
     (signal) =>
       new Promise<string>((resolve, reject) => {
+        const env = home
+          ? withAccount(
+              home,
+              cli === "claude" ? "claude-code" : "codex",
+              agentEnvironment,
+            )
+          : agentEnvironment();
+
+        const cwd = mkdtempSync(join(tmpdir(), "factory-models-"));
+
         const child = execFile(
           cli,
           args,
           {
-            cwd: homedir(),
+            cwd,
+            env,
             timeout: 12000,
             maxBuffer: 8 * 1024 * 1024,
             signal,
             encoding: "utf8",
           },
           (error, stdout) => {
+            try {
+              rmSync(cwd, { force: true, recursive: true, maxRetries: 2 });
+            } catch (cause) {
+              reject(cause);
+
+              return;
+            }
+
             if (error) reject(error);
             else resolve(stdout);
           },
         );
 
-        child.stdin?.end();
+        child.stdin?.on("error", () => undefined);
+        child.stdin?.end(input);
       }),
   );
 }
@@ -155,6 +293,7 @@ export function modelWindow(
 export async function discover(
   providers: readonly string[],
   refresh: boolean,
+  home?: string,
 ): Promise<Discovery> {
   const lookups = [
     {
@@ -163,23 +302,79 @@ export async function discover(
       query: read(
         "codex",
         refresh ? ["debug", "models"] : ["debug", "models", "--bundled"],
+        home,
       ),
       parse: codexModels,
     },
     {
       id: "claude-code",
       title: "Claude Code",
-      query: read("claude", ["--help"]),
+      query: read("claude", ["--help"], home),
       parse: claudeModels,
     },
   ].filter((p) => providers.includes(p.id));
+
+  let accountClaude = false;
 
   const results = await Effect.runPromise(
     Effect.forEach(
       lookups,
       ({ query, title, parse }) =>
         query.pipe(
-          Effect.flatMap((text) => Effect.try(() => parse(text))),
+          Effect.flatMap((text) =>
+            Effect.gen(function* () {
+              const defaults = yield* Effect.try(() => parse(text));
+
+              if (
+                title !== "Claude Code" ||
+                !text.includes("--input-format") ||
+                !text.includes("stream-json")
+              )
+                return defaults;
+              const id = crypto.randomUUID();
+
+              const input =
+                JSON.stringify({
+                  type: "control_request",
+                  request_id: id,
+                  request: { subtype: "initialize", hooks: {} },
+                }) + "\n";
+
+              const models = yield* read(
+                "claude",
+                [
+                  "-p",
+                  "--input-format",
+                  "stream-json",
+                  "--output-format",
+                  "stream-json",
+                  "--verbose",
+                  "--no-session-persistence",
+                  "--strict-mcp-config",
+                  "--mcp-config",
+                  '{"mcpServers":{}}',
+                ],
+                home,
+                input,
+              ).pipe(
+                Effect.flatMap((raw) =>
+                  Effect.try(() =>
+                    home
+                      ? withAccount(home, "claude-code", () =>
+                          capabilities(raw, id, defaults),
+                        )
+                      : capabilities(raw, id, defaults),
+                  ),
+                ),
+                Effect.catch(() => Effect.succeed([])),
+              );
+
+              if (!models.length) return defaults;
+              accountClaude = true;
+
+              return models;
+            }),
+          ),
           Effect.map((models) => ({
             models,
             warning: models.length
@@ -201,7 +396,10 @@ export async function discover(
   );
 
   const models = results.flatMap((r) => r.models);
-  windows.clear();
+
+  for (const key of windows.keys())
+    if (providers.some((provider) => key.startsWith(provider + "/")))
+      windows.delete(key);
 
   for (const item of models)
     if (item.context > 0)
@@ -209,6 +407,7 @@ export async function discover(
 
   return {
     models,
+    ...(accountClaude ? { accountClaude } : undefined),
     warnings: results.map((r) => r.warning).filter(Boolean),
     refresh,
   };

@@ -168,6 +168,31 @@ it("reads personal, project, plugin and command metadata without exposing bodies
   expect(JSON.stringify(catalog)).not.toMatch(/Body secret|\/private/);
 });
 
+it("loads administrator commands and enabled synced plugin commands", async () => {
+  const { config, cwd, skill, put } = fixture();
+  mkdirSync(cwd);
+  const managed = join(config, "admin");
+  vi.stubEnv("FACTORY_CODE_CLAUDE_MANAGED_DIR", managed);
+  const plugin = join(config, "synced");
+  skill(plugin, "docs", "description: Check docs");
+  put(join(managed, "commands", "policy.md"), "Policy body");
+  put(
+    join(managed, "managed-settings.json"),
+    JSON.stringify({ enabledPlugins: { "extras@source": true } }),
+  );
+  put(
+    join(config, "plugins", "synced_plugins.json"),
+    JSON.stringify({
+      plugins: { "extras@source": [{ scope: "synced", installPath: plugin }] },
+    }),
+  );
+  const rows = await claudeSkills(cwd);
+  expect(rows.map((skill) => skill.name).sort()).toEqual([
+    "extras:docs",
+    "policy",
+  ]);
+});
+
 it("expands current Claude requests only, leaving literal examples and variables alone", async () => {
   const { cwd, project, skill } = fixture();
   skill(project, "docs", "disable-model-invocation: true");

@@ -1,3 +1,4 @@
+import { WorkspaceOffer, type Detail } from "../../../shared/activity.ts";
 import { QuestionItem } from "../../../shared/questions.ts";
 import type { Ask } from "../../ports.ts";
 import { AgentPull } from "../../../shared/pulls.ts";
@@ -29,6 +30,7 @@ const decode = Schema.decodeUnknownSync(
     HtmlCard,
     Proposal,
     Schema.Struct({ questions: Schema.Array(QuestionItem) }),
+    Schema.Struct({ offer: WorkspaceOffer }),
     Schema.Struct({ pull: AgentPull }),
   ]),
 );
@@ -41,6 +43,7 @@ export function attachments(
     card?: HtmlCard,
     proposal?: Proposal,
     pull?: AgentPull,
+    detail?: Detail,
   ) => void,
   target: string,
   scope: DesignScope,
@@ -92,7 +95,18 @@ export function attachments(
           throw Error("Invalid attachment");
         const value = decode(JSON.parse(readFileSync(path, "utf8")));
 
-        if ("questions" in value) {
+        if ("offer" in value) {
+          const { offer } = value;
+          progress(
+            WorkspaceOffer.guards.Group(offer)
+              ? "Agent suggested group " + offer.name
+              : "Agent requested an isolated worktree for " + offer.task,
+            undefined,
+            undefined,
+            undefined,
+            { offer },
+          );
+        } else if ("questions" in value) {
           ask?.(value.questions);
         } else if ("pull" in value) {
           if (!validPull(value.pull)) throw Error("Invalid PR link");
@@ -139,6 +153,8 @@ export function attachments(
       "--mcp-config",
       JSON.stringify({ mcpServers: { factory_code: { command, args } } }),
       "--allowedTools",
+      "mcp__factory_code__request_worktree",
+      "mcp__factory_code__group_thread",
       "mcp__factory_code__link_pull_request",
       "mcp__factory_code__watch_pull_request",
       "mcp__factory_code__unwatch_pull_request",

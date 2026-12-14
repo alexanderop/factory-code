@@ -25,6 +25,11 @@ const target = { tab: S.String };
 const point = { ...target, x: S.Number, y: S.Number };
 
 export const BrowserAction = S.TaggedUnion({
+  Profile: {
+    name: S.String,
+    operation: S.Literals(["save", "load", "import"]),
+  },
+  Zoom: { ...target, percent: S.Int },
   Frame: {},
   Status: {},
   Open: { url: S.String },

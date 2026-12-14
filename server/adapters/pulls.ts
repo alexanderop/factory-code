@@ -5,7 +5,13 @@ import type { State } from "../../shared/contracts.ts";
 import { githubRequest } from "./github.ts";
 import { repository } from "./context.ts";
 import { git } from "./workspace.ts";
-import { list, summary, decodeDetail, inspectPull } from "./pullData.ts";
+import {
+  list,
+  summary,
+  decodeDetail,
+  inspectPull,
+  viewedPaths,
+} from "./pullData.ts";
 
 const reviewed = S.decodeUnknownSync(S.Struct({ id: S.Int, state: S.String }));
 
@@ -176,13 +182,34 @@ export async function pullRequest(
     return saved("Reviewers requested.");
   }
 
-  if (PullAction.guards.Viewed(action)) {
-    const name = action.viewed ? "markFileAsViewed" : "unmarkFileAsViewed";
+  if (PullAction.guards.Stack(action)) {
+    if (
+      p.head.repo?.full_name !== repo ||
+      !action.title.trim() ||
+      !action.branch ||
+      [p.head.ref, p.base.ref].includes(action.branch)
+    )
+      throw Error(
+        "Choose a separate published branch in this repository and enter a title.",
+      );
+    git(cwd, "check-ref-format", "refs/heads/" + action.branch);
 
-    const type = action.viewed
-      ? "MarkFileAsViewedInput"
-      : "UnmarkFileAsViewedInput";
+    const created = requested(
+      await api(root + "/pulls", {
+        base: p.head.ref,
+        head: action.branch,
+        title: action.title.trim(),
+        body: action.body,
+      }),
+    );
 
+    return saved(
+      "Opened stacked PR #" + created.number + " against " + p.head.ref + ".",
+    );
+  }
+
+  async function mutate(name: string, input: Record<string, string>) {
+    const type = name[0].toUpperCase() + name.slice(1) + "Input";
     const clientMutationId = crypto.randomUUID();
 
     const response = mark(
@@ -193,18 +220,70 @@ export async function pullRequest(
           "!){" +
           name +
           "(input:$input){clientMutationId}}",
-        variables: {
-          input: {
-            pullRequestId: p.node_id,
-            path: action.path,
-            clientMutationId,
-          },
-        },
+        variables: { input: { ...input, clientMutationId } },
       }),
     );
 
     if (response.data[name]?.clientMutationId !== clientMutationId)
-      throw Error("GitHub did not confirm the viewed state.");
+      throw Error("GitHub did not confirm the change. Reload before retrying.");
+  }
+
+  if (PullAction.guards.Conversation(action)) {
+    const { review } = await viewedPaths(api, p);
+    const thread = review.threads?.find((t) => t.id === action.thread);
+
+    if (!thread) throw Error("Conversation unavailable. Reload the review.");
+
+    if (action.op === "reply") {
+      if (!action.body.trim()) throw Error("Enter a reply.");
+      await mutate("addPullRequestReviewThreadReply", {
+        pullRequestReviewThreadId: thread.id,
+        body: action.body.trim(),
+      });
+
+      return saved("Reply published.");
+    }
+
+    await mutate(
+      action.op === "resolve" ? "resolveReviewThread" : "unresolveReviewThread",
+      { threadId: thread.id },
+    );
+
+    return saved("Conversation updated.");
+  }
+
+  if (PullAction.guards.MergePolicy(action)) {
+    const pullRequestId = p.node_id;
+    const expectedHeadOid = p.head.sha;
+
+    switch (action.mode) {
+      case "disable":
+        await mutate("disablePullRequestAutoMerge", { pullRequestId });
+        break;
+      case "dequeue":
+        await mutate("dequeuePullRequest", { pullRequestId });
+        break;
+      case "auto":
+        if (p.draft) throw Error("Mark the PR ready first.");
+        await mutate("enablePullRequestAutoMerge", {
+          pullRequestId,
+          expectedHeadOid,
+          mergeMethod: action.method.toUpperCase(),
+        });
+        break;
+      case "enqueue":
+        if (p.draft) throw Error("Mark the PR ready first.");
+        await mutate("enqueuePullRequest", { pullRequestId, expectedHeadOid });
+        break;
+    }
+
+    return saved("Merge settings updated.");
+  }
+
+  if (PullAction.guards.Viewed(action)) {
+    const name = action.viewed ? "markFileAsViewed" : "unmarkFileAsViewed";
+
+    await mutate(name, { pullRequestId: p.node_id, path: action.path });
 
     return saved(
       action.viewed ? "File marked viewed." : "File marked unviewed.",

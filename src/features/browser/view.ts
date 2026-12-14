@@ -1,5 +1,7 @@
 import { BrowserAction } from "../../../shared/browser.ts";
-import { Msg, selected, type Model } from "../../app/model.ts";
+import { browserPolicy, DailyChange, defaults } from "../../../shared/daily.ts";
+import { Action } from "../../../shared/contracts.ts";
+import { Msg, send, selected, type Model } from "../../app/model.ts";
 import { focus, type H } from "../../app/ui.ts";
 import { Button, Icon, type IconName } from "../../components/controls.ts";
 import { screen } from "./screen.ts";
@@ -27,13 +29,40 @@ export function browserPanel(h: H, m: Model) {
   const current = tabs.find((item) => item.id === tab);
   const locked = agent && !taken;
   const interactive = !!current && !locked && !p.creating;
-  const canShare = selected(m)?.provider !== "example" && !selected(m)?.design;
+
+  const canShare =
+    !selected(m)?.remote &&
+    selected(m)?.provider !== "example" &&
+    !selected(m)?.design;
+
   const address = p.address ?? current?.url ?? "";
+
+  const settings = browserPolicy(m.data.daily, selected(m));
+
+  const configure = (patch: Partial<typeof settings>) =>
+    send(
+      Action.cases.Daily.make({
+        revision: (m.data.daily ?? defaults).revision,
+        change: DailyChange.cases.Browser.make({
+          id: m.thread,
+          policy: { ...settings, ...patch },
+        }),
+      }),
+    );
+
+  const url =
+    settings.search !== "Address only" &&
+    (/\s/.test(address.trim()) ||
+      (!/[.:/]/.test(address) && address !== "localhost"))
+      ? (settings.search === "Google"
+          ? "https://www.google.com/search?q="
+          : "https://duckduckgo.com/?q=") + encodeURIComponent(address)
+      : address;
 
   const go = act(
     !current || p.creating
-      ? a.Open.make({ url: address })
-      : a.Navigate.make({ url: address, tab }),
+      ? a.Open.make({ url })
+      : a.Navigate.make({ url, tab }),
   );
 
   const icon = (
@@ -116,6 +145,13 @@ export function browserPanel(h: H, m: Model) {
                 ),
             ),
           ),
+          m.desktop &&
+            icon(
+              "Float browser",
+              "ArrowUpRight",
+              Msg.DesktopWindow({ kind: "float" }),
+            ),
+          icon("Browser settings", "Settings2", toggle("preferences")),
           icon(
             "New browser tab",
             "Plus",
@@ -213,13 +249,22 @@ export function browserPanel(h: H, m: Model) {
               !interactive,
             ),
             h.span.class("tw:mr-auto"),
-            canShare &&
+            settings.agent &&
+              canShare &&
               icon(
                 "Pick element to comment",
                 "MousePointer2",
-                edit({ picking: !p.picking }),
+                edit({ picking: !p.picking, region: false }),
                 !interactive,
                 p.picking,
+              ),
+            canShare &&
+              icon(
+                "Select region",
+                "Crop",
+                edit({ region: !p.region, picking: false }),
+                !interactive,
+                p.region,
               ),
             icon(
               "Save screenshot",
@@ -250,6 +295,81 @@ export function browserPanel(h: H, m: Model) {
               false,
               p.drawer === "console",
             ),
+          ),
+        p.drawer === "preferences" &&
+          h.div.class("preview-preferences").children(
+            h.strong("Browser settings · this repository and environment"),
+            h.div.class("line").children(
+              Button(h, {
+                label: settings.internal
+                  ? "Links open here"
+                  : "Links open in system browser",
+                onClick: configure({ internal: !settings.internal }),
+              }),
+              Button(h, {
+                label: settings.agent
+                  ? "Allow agent requests"
+                  : "Block agent requests",
+                onClick: configure({ agent: !settings.agent }),
+              }),
+            ),
+            h.div.class("line").children(
+              "Search",
+              (["Address only", "DuckDuckGo", "Google"] as const).map(
+                (search) =>
+                  Button(h, {
+                    label: search,
+                    onClick: configure({ search }),
+                    selected: settings.search === search,
+                  }),
+              ),
+            ),
+            h.div.class("line").children(
+              "Zoom",
+              [75, 100, 125, 150, 200].map((percent) =>
+                Button(h, {
+                  label: percent + "%",
+                  disabled: !interactive,
+                  onClick: act(a.Zoom.make({ tab, percent })),
+                }),
+              ),
+            ),
+            h.div.class("line").children(
+              "Recording",
+              ([3, 5, 10] as const).map((recordFps) =>
+                Button(h, {
+                  label: recordFps + " fps",
+                  selected: recordFps === settings.recordFps,
+                  disabled: p.recording,
+                  onClick: configure({ recordFps }),
+                }),
+              ),
+              Button(h, {
+                label: "Cursor and timer",
+                selected: settings.overlay,
+                onClick: configure({ overlay: !settings.overlay }),
+              }),
+            ),
+            h.small(
+              "Profiles contain sign-in data. Load or import closes tabs and revokes agent access. Import reads browser-profiles/<name>.json from Factory Code home.",
+            ),
+            h.div.class("line").children(
+              h.input
+                .attrs({
+                  "aria-label": "Browser profile",
+                  placeholder: "Profile name",
+                })
+                .value(p.profile)
+                .on("input", (e) => edit({ profile: e.value })),
+              (["save", "load", "import"] as const).map((operation) =>
+                Button(h, {
+                  label: operation + " profile",
+                  disabled: locked || !p.profile || p.recording,
+                  onClick: act(a.Profile.make({ name: p.profile, operation })),
+                }),
+              ),
+            ),
+            p.text && h.small(p.text),
           ),
         p.error &&
           h.div
@@ -286,41 +406,59 @@ export function browserPanel(h: H, m: Model) {
             close,
           ),
       ),
-      h.div.class("preview-stage", p.picking && "picking").children(
-        h.div
-          .class("preview-screen", (!current || p.creating) && "blank")
-          .key(m.thread)
-          .onMount(
-            screen({
-              id: m.thread,
-              picking: p.picking,
-              recording: p.recording,
-            }),
-          ),
-        (!current || p.creating) &&
-          h.div.class("preview-welcome").children(
-            Icon(h, "Globe", 26),
-            h.h3("Open a page"),
-            h.p(
-              "Enter an address above or start a dev server in this thread’s terminal.",
-            ),
-            servers.map((url) =>
-              Button(h, {
-                label: url,
-                icon: "Server",
-                variant: "plain",
-                onClick: act(a.Open.make({ url })),
-                disabled: locked,
+      p.region &&
+        h.label.class("preview-bar").children(
+          h.small("Drag across the page to attach a region to your draft."),
+          h.input
+            .attrs({
+              "aria-label": "Region annotation",
+              placeholder: "Optional label",
+            })
+            .value(p.annotation)
+            .on("input", (e) => edit({ annotation: e.value })),
+        ),
+      h.div
+        .key("stage")
+        .class("preview-stage", (p.picking || p.region) && "picking")
+        .children(
+          h.div
+            .class("preview-screen", (!current || p.creating) && "blank")
+            .key(m.thread)
+            .onMount(
+              screen({
+                id: m.thread,
+                picking: p.picking,
+                region: p.region,
+                annotation: p.annotation,
+                overlay: settings.overlay,
+                fps: settings.recordFps,
+                recording: p.recording,
               }),
             ),
-            current &&
-              Button(h, {
-                label: "Return to page",
-                variant: "plain",
-                onClick: edit({ creating: false, address: null }),
-              }),
-          ),
-      ),
+          (!current || p.creating) &&
+            h.div.class("preview-welcome").children(
+              Icon(h, "Globe", 26),
+              h.h3("Open a page"),
+              h.p(
+                "Enter an address above or start a dev server in this thread’s terminal.",
+              ),
+              servers.map((url) =>
+                Button(h, {
+                  label: url,
+                  icon: "Server",
+                  variant: "plain",
+                  onClick: act(a.Open.make({ url })),
+                  disabled: locked,
+                }),
+              ),
+              current &&
+                Button(h, {
+                  label: "Return to page",
+                  variant: "plain",
+                  onClick: edit({ creating: false, address: null }),
+                }),
+            ),
+        ),
       (p.drawer === "inspect" || p.drawer === "console") &&
         h.div
           .class("preview-drawer")

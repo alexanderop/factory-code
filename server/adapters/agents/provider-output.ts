@@ -6,6 +6,11 @@ import { item, part, toolStream } from "./activity.ts";
 
 const eventSchema = S.Struct({
   type: S.String,
+  subtype: S.optionalKey(S.String),
+  task_id: S.optionalKey(S.String),
+  status: S.optionalKey(S.String),
+  summary: S.optionalKey(S.String),
+  description: S.optionalKey(S.String),
   event: S.optionalKey(S.Json),
   parent_tool_use_id: S.optionalKey(S.NullOr(S.String)),
   item: S.optional(item),
@@ -17,7 +22,7 @@ const eventSchema = S.Struct({
   error: S.optional(S.Struct({ message: S.String })),
 });
 
-const decode = S.decodeUnknownSync(eventSchema);
+const valid = S.is(eventSchema);
 const messageStart = S.is(S.Struct({ type: S.Literal("message_start") }));
 
 export function providerOutput(
@@ -66,7 +71,30 @@ export function providerOutput(
         return;
       }
 
-      event = decode(raw);
+      if (!valid(raw)) return;
+      event = raw;
+
+      if (
+        event.type === "system" &&
+        event.task_id &&
+        ["task_started", "task_progress", "task_notification"].includes(
+          event.subtype ?? "",
+        )
+      ) {
+        report(
+          [
+            "Background task",
+            event.task_id,
+            event.status ?? event.subtype,
+            event.summary ?? event.description,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+            .slice(0, 2000),
+        );
+
+        return;
+      }
 
       if (event.parent_tool_use_id) return;
 

@@ -153,6 +153,17 @@ try {
     await page.getByRole("checkbox", { name: "Task" }).first().isChecked(),
     true,
   );
+  const task = page.getByRole("checkbox", { name: "Task" }).first();
+  await task.click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector<HTMLInputElement>(".md-task input")?.checked ===
+        false &&
+      !document.querySelector<HTMLInputElement>(".md-task input")?.disabled,
+  );
+  await page.reload();
+  await heading.waitFor();
+  assert.equal(await task.isChecked(), false);
   await page.getByRole("cell", { name: "12" }).waitFor();
   await page.getByText("const", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Footnote 1" }).click();

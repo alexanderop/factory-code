@@ -39,14 +39,16 @@ export function publicationDialog(h: H, m: Model) {
   const update = m.modal === "Update PR branch";
   const push = update || m.modal === "Push branch";
 
-  const submit = (publication: Publication, label: string) =>
+  const submit = (publication: Publication, label: string, disabled = false) =>
     Button(h, {
       label,
       variant: "primary",
       disabled:
         m.busy ||
         !m.online ||
-        (!push && (!m.title.trim() || !m.pullBase.trim())),
+        disabled ||
+        (Publication.guards.PullRequest(publication) &&
+          (!m.title.trim() || !m.pullBase.trim())),
       onClick: send(
         Action.cases.Publish.make({
           id: m.thread,
@@ -56,6 +58,120 @@ export function publicationDialog(h: H, m: Model) {
       ),
     });
 
+  const cancel = Button(h, {
+    label: "Cancel",
+    onClick: Msg.Close(),
+    disabled: m.busy,
+  });
+
+  const path = m.path.trim();
+
+  if (m.modal === "Pull PR updates") {
+    const pull = selected(m)?.checkoutPull;
+
+    if (!pull || pull.repo !== git.repo) return h.p("Refresh Git status.");
+
+    const dirty =
+      git.files.length > 0 ||
+      m.documents.some((d) => d.id === m.thread && d.draft !== d.text);
+
+    return h.div(
+      Property(h, "Source", pull.sourceRepo + " · " + pull.branch),
+      Property(h, "Into", git.branch),
+      h.p(
+        dirty
+          ? "Save and commit changes first."
+          : "Fetch the latest PR revision from GitHub and fast-forward only. Review incoming code before running commands.",
+      ),
+      Actions(h).children(
+        cancel,
+        submit(
+          Publication.cases.SyncPull.make({ expected: pull.head }),
+          "Fast-forward from PR",
+          dirty,
+        ),
+      ),
+    );
+  }
+
+  if (m.modal === "Pull changes") {
+    const dirty =
+      git.files.length > 0 ||
+      m.documents.some((d) => d.id === m.thread && d.draft !== d.text);
+
+    return h.div(
+      Property(h, "Origin", git.source),
+      Property(h, "Local branch", git.branch),
+      TextInput(h, "path", "Remote branch", m.path),
+      h.p(
+        dirty
+          ? "Save and commit or move all local changes before pulling."
+          : "Fast-forward this branch only. Diverging history will stop the pull.",
+      ),
+      Actions(h).children(
+        cancel,
+        submit(
+          Publication.cases.Pull.make({ branch: path }),
+          "Pull from origin",
+          dirty || !path,
+        ),
+      ),
+    );
+  }
+
+  if (m.modal === "Publish repository") {
+    const existing = m.publicationKind === "Existing";
+
+    return h.div(
+      Property(h, "Branch", git.branch),
+      Property(h, "Commit", commit.sha.slice(0, 8) + " · " + commit.subject),
+      Actions(h).children(
+        ["Private", "Public", "Existing"].map((kind) =>
+          Button(h, {
+            label: kind,
+            selected: m.publicationKind === kind,
+            onClick: set("publicationKind", kind),
+          }),
+        ),
+      ),
+      TextInput(
+        h,
+        "path",
+        existing ? "Remote URL or absolute path" : "GitHub owner/repository",
+        m.path,
+      ),
+      h.p(
+        existing
+          ? "Add this remote as origin and push the branch’s committed history."
+          : "Create a " +
+              m.publicationKind.toLowerCase() +
+              " repository on GitHub, set origin and push the branch’s committed history." +
+              (m.publicationKind === "Public"
+                ? " Anyone will be able to read it."
+                : ""),
+      ),
+      Actions(h).children(
+        cancel,
+        existing
+          ? submit(
+              Publication.cases.ConnectOrigin.make({ destination: path }),
+              "Connect and push",
+              !path,
+            )
+          : submit(
+              Publication.cases.CreateOrigin.make({
+                repo: path,
+                private: m.publicationKind === "Private",
+              }),
+              "Create " +
+                m.publicationKind.toLowerCase() +
+                " repository and push",
+              !path,
+            ),
+      ),
+    );
+  }
+
   if (update) {
     const pull = selected(m)?.checkoutPull;
 
@@ -63,6 +179,7 @@ export function publicationDialog(h: H, m: Model) {
 
     return h.div(
       Property(h, "Pull request", pull.repo + " #" + pull.number),
+      Property(h, "Destination", pull.sourceRepo),
       Property(h, "Remote branch", pull.branch),
       Property(h, "Expected tip", pull.head.slice(0, 8)),
       Property(h, "Commit", commit.sha.slice(0, 8) + " · " + commit.subject),
@@ -72,7 +189,11 @@ export function publicationDialog(h: H, m: Model) {
       Actions(h).children(
         Button(h, { label: "Cancel", onClick: Msg.Close(), disabled: m.busy }),
         submit(
-          Publication.cases.UpdatePull.make({ expected: pull.head }),
+          Publication.cases.UpdatePull.make(
+            pull.sourceRepo.toLowerCase() === pull.repo.toLowerCase()
+              ? { expected: pull.head }
+              : { expected: pull.head, fork: pull.sourceRepo },
+          ),
           "Push to PR",
         ),
       ),

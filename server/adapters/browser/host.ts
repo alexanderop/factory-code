@@ -1,3 +1,13 @@
+import {
+  mkdirSync,
+  writeFileSync,
+  renameSync,
+  lstatSync,
+  readFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { Schema as S } from "effect";
 import { Effect, Semaphore } from "effect";
 import type { Browser, BrowserContext, Page } from "playwright";
 import {
@@ -8,7 +18,13 @@ import {
 } from "../../../shared/browser.ts";
 import { address, browserTab, interact, type BrowserTab } from "./page.ts";
 
-const manual = BrowserAction.isAnyOf(["Access", "Reset", "Control", "Frame"]);
+const manual = BrowserAction.isAnyOf([
+  "Access",
+  "Reset",
+  "Control",
+  "Frame",
+  "Profile",
+]);
 
 const monitor = BrowserAction.isAnyOf([
   "Status",
@@ -30,6 +46,8 @@ const background = BrowserAction.isAnyOf([
 
 function session(context?: BrowserContext) {
   return {
+    path: "",
+    profile: "",
     lock: Semaphore.makeUnsafe(1),
     context,
     tabs: new Map<string, BrowserTab>(),
@@ -48,7 +66,7 @@ export interface Grant {
   readonly release: () => void;
 }
 
-export function browserHost() {
+export function browserHost(home?: string) {
   const sessions = new Map<string, Session>();
   const grants = new Map<string, string>();
   let origin = "";
@@ -108,6 +126,7 @@ export function browserHost() {
     const browser = await instance;
 
     const profile = await browser.newContext({
+      ...(s.profile ? { storageState: s.profile } : undefined),
       viewport: emptyBrowser.size,
       serviceWorkers: "block",
       acceptDownloads: false,
@@ -146,6 +165,7 @@ export function browserHost() {
     s.taken = false;
     await s.context?.close();
     s.context = undefined;
+    s.profile = "";
     s.tabs.clear();
     s.active = "";
   }
@@ -220,7 +240,61 @@ export function browserHost() {
     const matches = BrowserAction.guards;
     let result = { text: "", image: "" };
 
-    if (matches.Access(action)) {
+    if (matches.Profile(action)) {
+      if (!home || !s.path || !/^[a-zA-Z0-9_-]{1,48}$/.test(action.name))
+        throw Error("Enter a profile name with letters, numbers, - or _.");
+      const root = join(home, "browser-profiles");
+      const folder = join(root, s.path);
+      mkdirSync(folder, { recursive: true, mode: 0o700 });
+      const file = join(folder, action.name + ".json");
+
+      if (action.operation === "save") {
+        if (!s.context) throw Error("Open a page before saving.");
+        const data = await s.context.storageState({ indexedDB: true });
+        const temp = file + "." + crypto.randomUUID();
+        writeFileSync(temp, JSON.stringify(data), { mode: 0o600, flag: "wx" });
+        renameSync(temp, file);
+      } else {
+        const from =
+          action.operation === "import"
+            ? join(root, action.name + ".json")
+            : file;
+
+        const stat = lstatSync(from, { throwIfNoEntry: false });
+
+        if (!stat?.isFile() || stat.size > 32 * 1024 * 1024)
+          throw Error(
+            "Choose an existing Playwright storage state under 32 MB.",
+          );
+        const text = readFileSync(from, "utf8");
+        S.decodeSync(
+          S.fromJsonString(
+            S.Struct({ cookies: S.Array(S.Json), origins: S.Array(S.Json) }),
+          ),
+        )(text);
+
+        if (from !== file) {
+          const temp = file + "." + crypto.randomUUID();
+          writeFileSync(temp, text, { mode: 0o600, flag: "wx" });
+          renameSync(temp, file);
+        }
+
+        await reset(s);
+        s.profile = file;
+
+        try {
+          await context(s);
+        } catch {
+          await reset(s);
+          throw Error("Profile could not be loaded.");
+        }
+      }
+
+      result.text =
+        "Profile " +
+        action.name +
+        (action.operation === "save" ? " saved." : " loaded.");
+    } else if (matches.Access(action)) {
       s.enabled = action.enabled;
       s.taken = false;
 
@@ -260,8 +334,19 @@ export function browserHost() {
     action: BrowserAction,
     servers: readonly string[] = [],
     token?: string,
+    scope = id,
   ) {
     const s = sessions.get(id) ?? session();
+    const path = createHash("sha256").update(scope).digest("hex");
+
+    if (
+      s.path &&
+      s.path !== path &&
+      s.context &&
+      !BrowserAction.guards.Reset(action)
+    )
+      throw Error("Workspace changed. Reset browser first.");
+    s.path = path;
     sessions.set(id, s);
 
     return Effect.runPromise(
@@ -295,6 +380,14 @@ export function browserHost() {
   }
 
   return {
+    deny(id: string) {
+      const s = sessions.get(id);
+
+      if (s) {
+        s.enabled = false;
+        release(s);
+      }
+    },
     grant,
     handle,
     close,

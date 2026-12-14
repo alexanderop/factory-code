@@ -11,7 +11,7 @@ import {
 } from "@codemirror/commands";
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit } from "@codemirror/language";
-import { EditorView, keymap } from "@codemirror/view";
+import { Decoration, WidgetType, EditorView, keymap } from "@codemirror/view";
 import { Msg, set } from "../../app/model.ts";
 import { nest, newline, wrapSelection } from "./editing.ts";
 import { liveMarkdown } from "./format.ts";
@@ -19,6 +19,22 @@ import type { PromptArgs } from "./mount.ts";
 import "./composer.css";
 
 // Keep undo steps in this tab, separate from persisted draft text and other threads.
+class Suggestion extends WidgetType {
+  readonly value: string;
+  constructor(value: string) {
+    super();
+    this.value = value;
+  }
+  toDOM() {
+    const node = document.createElement("span");
+    node.className = "inline-suggestion";
+    node.setAttribute("aria-label", "Tab to complete");
+    node.textContent = this.value + " ⇥";
+
+    return node;
+  }
+}
+
 const historyFields = { history: historyField };
 const saved = new Map<string, { text: string; snapshot: unknown }>();
 
@@ -32,7 +48,28 @@ export function createPrompt(
   let external = false;
   let leaveTab = false;
 
-  const config = ({ locked, queue, hint, titles }: PromptArgs) => [
+  const config = ({
+    locked,
+    queue,
+    hint,
+    titles,
+    suggestion,
+    text,
+  }: PromptArgs) => [
+    EditorView.decorations.compute(["doc", "selection"], (state) =>
+      suggestion &&
+      !locked &&
+      state.selection.main.empty &&
+      state.selection.main.head === text.length &&
+      state.doc.toString() === text
+        ? Decoration.set([
+            Decoration.widget({
+              widget: new Suggestion(suggestion),
+              side: 1,
+            }).range(text.length),
+          ])
+        : Decoration.none,
+    ),
     threadTitles.of(titles),
     EditorState.readOnly.of(locked),
     EditorView.editable.of(!locked),
@@ -120,6 +157,27 @@ export function createPrompt(
       }
     }
 
+    if (
+      key === "Tab" &&
+      !escape &&
+      !shiftKey &&
+      !altKey &&
+      !ctrlKey &&
+      !metaKey &&
+      main.empty &&
+      main.head === state.doc.length &&
+      current.text === state.doc.toString() &&
+      current.suggestion
+    ) {
+      view.dispatch({
+        changes: { from: main.head, insert: current.suggestion },
+        selection: { anchor: main.head + current.suggestion.length },
+        userEvent: "input.complete",
+      });
+
+      return true;
+    }
+
     if (key === "Tab" && !escape && !altKey && !ctrlKey && !metaKey)
       return nest(view, shiftKey);
 
@@ -134,7 +192,31 @@ export function createPrompt(
     EditorView.lineWrapping,
     indentUnit.of("  "),
     history(),
-    EditorView.domEventHandlers({ keydown }),
+    EditorView.domEventHandlers({
+      keydown,
+      mousedown(e, view) {
+        if (view.state.readOnly || !(e.target instanceof HTMLElement))
+          return false;
+        const marker = e.target.closest<HTMLElement>("[data-task-marker]");
+
+        if (!marker) return false;
+        const at = Number(marker.dataset.taskMarker);
+        const old = view.state.sliceDoc(at, at + 3);
+
+        if (!/^\[[ xX]\]$/.test(old)) return false;
+        view.dispatch({
+          changes: {
+            from: at + 1,
+            to: at + 2,
+            insert: old === "[ ]" ? "x" : " ",
+          },
+          userEvent: "input",
+        });
+        e.preventDefault();
+
+        return true;
+      },
+    }),
     EditorView.inputHandler.of((view, from, to, text) => {
       const range = view.state.selection.main;
 
@@ -261,6 +343,7 @@ export function createPrompt(
       if (
         next.locked !== view.state.readOnly ||
         next.hint !== previous.hint ||
+        next.suggestion !== previous.suggestion ||
         JSON.stringify(next.titles) !== JSON.stringify(previous.titles)
       )
         view.dispatch({ effects: settings.reconfigure(config(next)) });

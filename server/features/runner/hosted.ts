@@ -1,17 +1,35 @@
-import { canRestartSession } from "../../../shared/sessions.ts";
+import {
+  canRestartSession,
+  canTransferSession,
+} from "../../../shared/sessions.ts";
 import type { Skill, SkillProvider } from "../../../shared/skills.ts";
 import { PermissionMode } from "../../../shared/permissions.ts";
 import type { RunService } from "../runs/service.ts";
 import type { Attachments } from "../../../shared/uploads.ts";
 import { inputId, inputFiles } from "./inputs.ts";
+import { branchPoint } from "../../../shared/forks.ts";
+import { workspaceStamp } from "../../../shared/relocation.ts";
+import { threadIds } from "../../../shared/context.ts";
+import { issue, type Script } from "../../../shared/projectActions.ts";
+import type { Slot } from "../../../shared/terminal.ts";
 import { RunnerRequest } from "../../../shared/runner.ts";
 import { fingerprint, validAlias, runnerStamp } from "./protocol.ts";
-import { Action, type RemoteInfo } from "../../../shared/contracts.ts";
+import {
+  Action,
+  type Run,
+  type RemoteInfo,
+} from "../../../shared/contracts.ts";
 
 export function hostedRuns(
   engine: Pick<
     RunService,
-    "store" | "act" | "handle" | "steering" | "streams" | "permissions"
+    | "store"
+    | "act"
+    | "handle"
+    | "steering"
+    | "streams"
+    | "permissions"
+    | "sessions"
   >,
   paths: Record<string, string>,
   bedrock: boolean,
@@ -23,9 +41,20 @@ export function hostedRuns(
     id: string,
     provider: SkillProvider,
   ) => Promise<readonly Skill[]>,
+  terminal = false,
+  models?: (
+    refresh: boolean,
+  ) => Promise<import("../../../shared/models.ts").Discovery>,
+  workspace = false,
+  shells?: {
+    hasShell: (id: string) => boolean;
+    runScript: (run: Run, script: Script, trigger: "manual") => { slot: Slot };
+  },
 ) {
   const permissionModes = PermissionMode.literals.filter(
-    (mode) => mode !== "full" || allowFullAccess,
+    (mode) =>
+      (mode !== "full" || allowFullAccess) &&
+      (engine.store.state().managedModes?.includes(mode) ?? true),
   );
 
   function checkMode(mode: PermissionMode) {
@@ -57,6 +86,8 @@ export function hostedRuns(
 
     return {
       interactive: true,
+      ...(workspace ? { workspace: true } : undefined),
+      ...(terminal ? { terminal: true } : undefined),
       goals: true,
       nativeSessions: true,
       permissionModes,
@@ -96,7 +127,18 @@ export function hostedRuns(
 
     if (RunnerRequest.guards.Inspect(request))
       return describe(request.project, project);
+
+    if (RunnerRequest.guards.Models(request)) {
+      if (!models)
+        throw Error("Model discovery is unavailable on this runner.");
+
+      return models(request.refresh);
+    }
+
     const { id } = request;
+
+    if (RunnerRequest.isAnyOf(["Preview", "Document"])(request))
+      throw Error("Use the preview endpoint.");
 
     if (RunnerRequest.guards.Skills(request)) {
       if (!skills) throw Error("Skills unavailable on this runner.");
@@ -112,10 +154,80 @@ export function hostedRuns(
 
     if (!/^remote-[a-f0-9-]{36}$/.test(id)) throw Error("Invalid run ID.");
 
+    if (RunnerRequest.isAnyOf(["Workspace", "Script"])(request)) {
+      scope(request.project, id);
+      const run = engine.store.get(id);
+
+      if (
+        !workspace ||
+        !run.paired ||
+        run.archived ||
+        request.version !== run.updated
+      )
+        throw Error("Enable workspace access and refresh this thread first.");
+
+      if (RunnerRequest.guards.Script(request)) {
+        if (
+          !shells ||
+          !terminal ||
+          issue([request.script]) ||
+          run.missing ||
+          run.sideChat
+        )
+          throw Error("Check runner terminal access and the action.");
+
+        return shells.runScript(run, request.script, "manual").slot;
+      }
+
+      const { action } = request;
+
+      if (action.id !== id) throw Error("Unexpected workspace target.");
+
+      if (Action.isAnyOf(["SideChat", "Delegate"])(action)) {
+        checkMode(run.permission ?? "standard");
+
+        if (
+          action.threadAccess?.length ||
+          threadIds(action.prompt).length ||
+          action.attachments?.length
+        )
+          throw Error("Start the remote chat with text, then attach files.");
+      }
+
+      const translated = Action.guards.CheckFolder(action)
+        ? { ...action, expected: workspaceStamp(run) }
+        : "expected" in action
+          ? {
+              ...action,
+              expected: branchPoint(
+                run,
+                "reply" in action ? action.reply : null,
+              ),
+            }
+          : "version" in action
+            ? { ...action, version: run.updated }
+            : action;
+
+      return engine.handle(translated, shells?.hasShell);
+    }
+
+    if (RunnerRequest.guards.ExportSession(request)) {
+      scope(request.project, id);
+      const run = engine.store.get(id);
+
+      if (run.updated !== request.version || !run.paired)
+        throw Error("Refresh the remote session first.");
+
+      return engine.sessions.exportSession(run);
+    }
+
     if (RunnerRequest.guards.Upload(request))
       throw Error("Upload files through the transfer endpoint.");
 
-    if (RunnerRequest.isAnyOf(["Start", "StartControlled"])(request)) {
+    if (RunnerRequest.guards.ImportSession(request)) {
+      scope(request.project, id);
+      engine.sessions.install(project, id, request.archive, true);
+    } else if (RunnerRequest.isAnyOf(["Start", "StartControlled"])(request)) {
       const controlled = RunnerRequest.guards.StartControlled(request);
       const permission = controlled ? request.permission : "standard";
       checkMode(permission);
@@ -153,7 +265,12 @@ export function hostedRuns(
           provider: request.provider,
           model: request.model,
         }),
-        { id, options },
+        {
+          id,
+          options: options
+            ? { ...options, workspace, actions: workspace && terminal }
+            : undefined,
+        },
       );
     } else {
       if (engine.store.get(id).project !== project)
@@ -251,9 +368,12 @@ export function hostedRuns(
           ...run,
           paired: {
             ...run.paired,
+            workspace,
+            actions: workspace && terminal,
             sessions: true,
             goals: true,
             restartable: canRestartSession(run),
+            transferable: canTransferSession(run),
           },
         }
       : run;

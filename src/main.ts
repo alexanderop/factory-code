@@ -1,4 +1,6 @@
+import { connectedLayer, outboxLayer } from "./adapters/connected.ts";
 import { projectLayer } from "./adapters/projectActions.ts";
+import { serverLayer } from "./features/terminal/servers.ts";
 import { terminalLayer } from "./adapters/terminalLayout.ts";
 import { appearanceLayer } from "./adapters/appearance.ts";
 import { pricesLayer } from "./adapters/usage.ts";
@@ -41,7 +43,7 @@ import {
   cancelTransferLayer,
   snapshots,
 } from "./adapters/http.ts";
-import { nativeLayer } from "./adapters/desktop.ts";
+import { nativeLayer, windowLayer } from "./adapters/desktop.ts";
 import "./style.css";
 import "./features/pdf/pdf.css";
 import "./features/archive/archive.css";
@@ -66,10 +68,13 @@ const app = workspace(browserModel(), {
       alertLayer,
       sidebarLayer,
       terminalLayer,
+      serverLayer,
       projectLayer,
       lookupLayer,
       saveDiffLayer,
       discoveryLayer,
+      connectedLayer,
+      outboxLayer,
       pullLayer,
       savePullsLayer,
       readUploadLayer,
@@ -81,6 +86,7 @@ const app = workspace(browserModel(), {
       steerLayer,
       cancelTransferLayer,
       nativeLayer,
+      windowLayer,
       saveKeysLayer,
       saveRichTextLayer,
     ),

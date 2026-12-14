@@ -48,9 +48,11 @@ try {
     "ask_user",
     "factory_inspect",
     "factory_propose",
+    "group_thread",
     "html_preview",
     "html_render",
     "link_pull_request",
+    "request_worktree",
     "unwatch_pull_request",
     "watch_pull_request",
   ]);
@@ -114,6 +116,22 @@ try {
 
       assert(!rendered.isError);
     } else {
+      assert(
+        !(
+          await client.callTool({
+            name: "request_worktree",
+            arguments: { task: "Check isolated build" },
+          })
+        ).isError,
+      );
+      assert(
+        !(
+          await client.callTool({
+            name: "group_thread",
+            arguments: { name: "Widget tasks" },
+          })
+        ).isError,
+      );
       writeFileSync("widget.html", html);
       symlinkSync(join(import.meta.dirname, "../index.html"), "outside.html");
 

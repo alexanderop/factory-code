@@ -1,3 +1,6 @@
+import { factoryClient } from "../shared/client.ts";
+import { Action } from "../shared/contracts.ts";
+import { DailyChange } from "../shared/daily.ts";
 import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -32,6 +35,13 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
     assert.equal(threadId,fs.readFileSync(path,"utf8"));
     send({id,result:{thread:{id:threadId}}});
     send({method:"thread/tokenUsage/updated",params:{threadId,turnId:"previous",tokenUsage:{total:{inputTokens:150,cachedInputTokens:20,outputTokens:24,reasoningOutputTokens:6}}}});
+  }
+  if(method==="thread/compact/start"){
+    assert(resume)
+    assert.equal(params.threadId,threadId)
+    send({id,result:{}})
+    send({method:"turn/started",params:{threadId,turn:{id:"compact",status:"inProgress"}}})
+    send({method:"turn/completed",params:{threadId,turn:{id:"compact",status:"completed"}}})
   }
   if(method==="thread/inject_items"){
     assert(!resume);
@@ -82,6 +92,11 @@ if(resume && !fs.existsSync(path)){
 if(resume)assert.equal(session_id,fs.readFileSync(path,"utf8"));
 else fs.writeFileSync(path,session_id);
 send({type:"system",subtype:"init",session_id});
+if(input==="/compact"){
+ assert(resume)
+ send({type:"system",subtype:"compact_boundary",session_id})
+ process.exit(0)
+}
 let result;
 if(resume){
   assert.match(input,/Continue using Claude/);
@@ -175,9 +190,61 @@ try {
   await close();
   await start();
   await see("First saved response");
-  await send("codex", "Continue using Codex");
+  await click("Settings");
+  await click("Maintenance");
+  await click("Prefer native compaction");
+  await click("Save maintenance");
+  await page
+    .getByRole("button", { name: "Save maintenance", disabled: false })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill("/compact");
+  await click("Review compaction");
+  await click("Compact now");
+  await see("Provider compacted the saved session.");
+  const api = factoryClient(new URL(page.url()).origin);
+  const state = await api.state();
+  const prior = state.runs.find((r) => r.nativeSession?.provider === "codex")!;
+  assert(prior);
+
+  const scheduled = await api.act(
+    Action.cases.Daily.make({
+      revision: state.daily!.revision,
+      change: DailyChange.cases.Schedule.make({
+        id: "",
+        project: prior.project,
+        thread: prior.id,
+        name: "Resume Codex",
+        provider: "codex",
+        model: "",
+        prompt: "Continue using Codex",
+        minutes: 0,
+        next: Date.now() + 3600000,
+      }),
+    }),
+  );
+
+  const config = scheduled.state.daily!;
+
+  const started = await api.act(
+    Action.cases.Daily.make({
+      revision: config.revision,
+      change: DailyChange.cases.Job.make({ id: config.jobs[0].id, op: "run" }),
+    }),
+  );
+
+  assert.equal(
+    started.id,
+    prior.id,
+    started.state.daily!.jobs[0].history[0].error,
+  );
   await see("Codex continued");
-  await page.getByText("Provider session · resumed", { exact: true }).click();
+  await page
+    .getByText("Provider session · resumed", { exact: true })
+    .first()
+    .click();
   await see(
     "The agent reopened the same conversation. Factory Code sent this request without repeating earlier messages.",
   );
@@ -190,11 +257,20 @@ try {
   await close();
   await start();
   await see("Claude received prior history");
+  await page
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill("/compact");
+  await click("Review compaction");
+  await click("Compact now");
+  await page
+    .getByText("Provider compacted the saved session.", { exact: true })
+    .nth(1)
+    .waitFor();
   await send("claude-code", "Continue using Claude");
   await see("Claude continued");
   assert.equal(
     await page.getByText("Provider session · resumed", { exact: true }).count(),
-    2,
+    4,
   );
   rmSync(join(home, "claude-id"));
   await send("claude-code", "Handle missing Claude");

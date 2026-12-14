@@ -115,6 +115,19 @@ try {
   const mod = mac ? "Meta" : "Control";
   await command(1, "export LABEL=one; echo pane-$LABEL", "pane-one");
 
+  await command(
+    1,
+    `node -e 'require("http").createServer().listen(0,"127.0.0.1",()=>console.log("server-"+123))'`,
+    "server-123",
+  );
+  await click("Running servers");
+  await page.getByRole("button", { name: /^Stop server on port / }).click();
+  await page.getByText("No listening servers").waitFor();
+  await click("Refresh servers");
+  await page.getByText("No listening servers").waitFor();
+  await click("Running servers");
+  await pane(1).locator(".xterm-helper-textarea").focus();
+
   const id = await page
     .locator('[data-sidebar-id][aria-current="true"]')
     .getAttribute("data-sidebar-id");

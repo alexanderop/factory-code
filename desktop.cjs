@@ -2,6 +2,7 @@ const {
   app,
   Notification,
   BrowserWindow,
+  autoUpdater,
   dialog,
   ipcMain,
   shell,
@@ -114,6 +115,35 @@ else
         app.setBadgeCount(Math.min(999, count));
     });
 
+    ipcMain.handle("factory-code:external-file", async (event, target) => {
+      trusted(event);
+
+      if (
+        !isString(target) ||
+        !path.isAbsolute(target) ||
+        target.includes("\0")
+      )
+        return null;
+
+      const result = await dialog.showOpenDialog({
+        title: "Open external file read-only",
+        defaultPath: target,
+        properties: ["openFile"],
+      });
+
+      const selected = result.filePaths[0];
+
+      if (!selected) return null;
+      const fs = require("node:fs/promises");
+      const info = await fs.lstat(selected);
+
+      if (!info.isFile() || info.size > 64 * 1024 * 1024) return null;
+
+      return {
+        name: path.basename(selected),
+        bytes: await fs.readFile(selected),
+      };
+    });
     ipcMain.handle("factory-code:pick", async (event, folder) => {
       trusted(event);
 
@@ -145,9 +175,64 @@ else
       }
     });
 
-    const open = () => {
+    autoUpdater.on("error", (error) =>
+      dialog.showErrorBox("Update failed", error.message),
+    );
+    autoUpdater.on(
+      "update-not-available",
+      () =>
+        void dialog.showMessageBox({ message: "Factory Code is up to date." }),
+    );
+    autoUpdater.on("update-downloaded", async () => {
+      const answer = await dialog.showMessageBox({
+        message: "Restart to install Factory Code?",
+        buttons: ["Later", "Restart"],
+      });
+
+      if (answer.response === 1) autoUpdater.quitAndInstall();
+    });
+    ipcMain.handle("factory-code:window", (event, kind, id) => {
+      trusted(event);
+
+      if (kind === "update") {
+        const feed = process.env.FACTORY_CODE_UPDATE_URL;
+
+        if (
+          !app.isPackaged ||
+          process.platform === "linux" ||
+          !feed ||
+          new URL(feed).protocol !== "https:"
+        )
+          throw Error(
+            "Install a signed desktop build and configure its HTTPS update feed first.",
+          );
+        autoUpdater.setFeedURL({ url: feed });
+        autoUpdater.checkForUpdates();
+
+        return;
+      }
+
+      if (
+        !["tab", "float"].includes(kind) ||
+        !isString(id) ||
+        (id && !/^[a-zA-Z0-9_-]+$/.test(id))
+      )
+        throw Error("Invalid desktop window.");
+      const parent = BrowserWindow.fromWebContents(event.sender);
+      const next = open(kind === "float", id);
+
+      if (kind === "tab" && process.platform === "darwin")
+        parent?.addTabbedWindow(next);
+    });
+
+    const open = (floating = false, id = "") => {
       const window = new BrowserWindow({
-        width: 1450,
+        ...(floating
+          ? { alwaysOnTop: true }
+          : process.platform === "darwin"
+            ? { tabbingIdentifier: "factory-code" }
+            : undefined),
+        width: floating ? 950 : 1450,
         height: 940,
         minWidth: 850,
         minHeight: 600,
@@ -175,11 +260,17 @@ else
       window.webContents.session.setPermissionRequestHandler(
         (_wc, _perm, done) => done(false),
       );
-      window.loadURL(url);
+      window.loadURL(
+        url + (id ? "/#threads/" + id + (floating ? "?float=1" : "") : ""),
+      );
+
+      return window;
     };
 
     child = spawn(
-      process.env.npm_node_execpath || "node",
+      app.isPackaged
+        ? path.join(process.resourcesPath, "node")
+        : process.env.npm_node_execpath || "node",
       [path.join(__dirname, "server/main.ts")],
       { cwd: __dirname, stdio: ["ignore", "pipe", "pipe", "ipc"] },
     );

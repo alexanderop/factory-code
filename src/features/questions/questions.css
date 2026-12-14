@@ -107,7 +107,7 @@
   font-weight: 550;
   color: var(--green);
   background: var(--green-bg);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale, 1));
 }
 .factory-questions .question-actions {
   position: sticky;

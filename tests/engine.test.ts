@@ -3408,6 +3408,33 @@ describe("scratch threads", () => {
     expect(() => engine.store.get(id)).toThrow("Unknown thread");
   });
 
+  it("allows scratch threads below an unrelated .git/gk directory", async () => {
+    const user = temporary();
+    mkdirSync(join(user, ".git", "gk"), { recursive: true });
+    const home = join(user, ".foundry-local");
+    const engine = boot(home, async () => "Done");
+    expect(engine.store.state().scratch?.problem).toBe("");
+    const id = engine.act(start(engine));
+    const run = await until(engine, "completed", id);
+    expect(run.cwd).toContain(join(realpathSync(home), "scratch") + "/");
+  });
+
+  it("rejects scratch folders in linked worktrees and bare repositories", () => {
+    const repo = initExample(temporary());
+    const parent = temporary();
+    const linked = join(parent, "linked");
+    const bare = join(parent, "bare");
+    git(repo, "worktree", "add", "--detach", linked);
+    git(parent, "init", "--bare", bare);
+
+    for (const root of [linked, bare]) {
+      const engine = boot(join(root, "data"));
+      expect(engine.store.state().scratch?.problem).toContain(
+        "inside a Git repository",
+      );
+    }
+  });
+
   it("refuses a scratch root under Git or a symlink, including changes after startup", () => {
     const home = temporary();
     const engine = boot(home);

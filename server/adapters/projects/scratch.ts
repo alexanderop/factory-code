@@ -6,7 +6,26 @@ import {
   type Run,
   type Defaults,
 } from "../../../shared/contracts.ts";
-import { git, inspect } from "../workspace.ts";
+import { git, gitWith, inspect } from "../workspace.ts";
+
+function isGitDirectory(dir: string, candidate: string) {
+  // A .git directory may only contain tool settings. Git also understands
+  // the .git files that point to a linked worktree's metadata.
+  try {
+    gitWith(dir, { LC_ALL: "C" }, "rev-parse", "--resolve-git-dir", candidate);
+
+    return true;
+  } catch (error) {
+    // Keep unexpected Git failures from silently disabling the guard.
+    if (
+      error instanceof Error &&
+      "stderr" in error &&
+      String(error.stderr).startsWith("fatal: not a gitdir ")
+    )
+      return false;
+    throw error;
+  }
+}
 
 function checkRoot(path: string) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -17,10 +36,14 @@ function checkRoot(path: string) {
     );
 
   for (let dir = path; ; dir = dirname(dir)) {
+    const dotGit = join(dir, ".git");
+
     if (
-      lstatSync(join(dir, ".git"), { throwIfNoEntry: false }) ||
+      (lstatSync(dotGit, { throwIfNoEntry: false }) &&
+        isGitDirectory(dir, dotGit)) ||
       (lstatSync(join(dir, "HEAD"), { throwIfNoEntry: false }) &&
-        lstatSync(join(dir, "objects"), { throwIfNoEntry: false }))
+        lstatSync(join(dir, "objects"), { throwIfNoEntry: false }) &&
+        isGitDirectory(dir, dir))
     )
       throw Error(
         "Scratch threads are unavailable inside a Git repository. Choose a Factory Code data directory outside Git.",

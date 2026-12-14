@@ -8,6 +8,7 @@
   const approval = el("approval");
   const run = el("run");
   const stop = el("stop");
+
   const tasks = [
     {
       title: "Three items, one charge",
@@ -24,6 +25,7 @@
       total: (price, quantity, wrapped = false) => price * quantity + (wrapped ? 5 : 0),
     },
   ];
+
   let spec, active, index, state, timer;
   const passed = new Set();
 
@@ -36,28 +38,36 @@
     const busy = next === "waiting" || next === "running";
     stop.hidden = !busy;
     approval.disabled = busy;
+
     for (const [i, button] of choices.entries()) {
       button.disabled = busy;
       button.dataset.passed = String(passed.has(i));
       button.setAttribute("aria-pressed", String(active === i));
     }
+
     el("install-link").hidden = passed.size !== 2;
     panel.dataset.state = next;
+
     const steps = spec.path.map((stage, i) => {
       const row = document.createElement("span");
       row.textContent = stage.id;
       row.title = stage.worker;
       row.dataset.done = String(i < index);
+
       if (i === index) row.setAttribute("aria-current", "step");
+
       return row;
     });
+
     panel.querySelector(".statusline").replaceChildren(...steps);
   }
+
   function select(i) {
     active = i;
     index = -1;
     status(tasks[i].title, tasks[i].before, i ? "Run feature →" : "Run bug fix →", "ready");
   }
+
   function reset() {
     clearTimeout(timer);
     passed.clear();
@@ -69,14 +79,19 @@
       : "Both requests go straight from review to testing.";
     select(0);
   }
+
   function verify() {
     const { total, summary } = tasks[active];
     const checks = [total(24, 3) === 72, total(24, 1) === 24, total(24, 0) === 0];
+
     if (active) checks.push(total(24, 1, true) === 29, total(24, 3, true) === 77);
+
     if (!checks.every(Boolean)) {
       status("Check failed", "Review the checkout change.", "Retry", "stopped");
+
       return;
     }
+
     index++;
     passed.add(active);
     const complete = passed.size === 2;
@@ -86,21 +101,29 @@
       complete ? "Start over" : active ? "Run bug fix →" : "Run feature →",
       complete ? "done" : "next");
   }
+
   function advance() {
     const stage = spec.path[++index];
     const task = tasks[active];
+
     if (stage.approval) {
       status(stage.approval, task.change, "Approve & run tests", "waiting");
+
       return;
     }
+
     if (stage.id === "verify") return verify();
-    status(stage.id === "investigate" ? "Investigating…" : stage.id === "implement" ? "Implementing…" : "Reviewing…",
+    const progress = {investigate: "Investigating…", implement: "Implementing…", review: "Reviewing…"};
+    status(progress[stage.id],
       stage.id === "investigate" ? task.before : task.change, "Running…", "running");
     timer = setTimeout(advance, 680);
   }
+
   run.addEventListener("click", () => {
     if (state === "done") return reset();
+
     if (state === "next") select(1 - active);
+
     if (state === "stopped") select(active);
     advance();
   });
@@ -117,13 +140,17 @@
   });
   panel.addEventListener("close", () => {
     reset();
+
     if (location.hash === "#try") history.replaceState(null, "", location.pathname + location.search);
   });
 
   function navigate() {
     const hash = location.hash;
+
     if (hash !== "#try" && panel.open) panel.close();
+
     if (hash !== "#watch" && hash !== "#explainer" && dialog.open) dialog.close();
+
     if (hash === "#try" && !panel.open) {
       approval.checked = true;
       reset();
@@ -132,8 +159,10 @@
     } else if (hash === "#watch" || hash === "#explainer") {
       playFilm(hash === "#watch" ? "proof" : "explainer");
     }
+
     if (hash === "#install") document.getElementById("install").scrollIntoView();
   }
+
   window.addEventListener("hashchange", navigate);
   navigate();
 })();

@@ -4,20 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080a0e">
-  <title>Factory Code — Your software lifecycle as code</title>
-  <meta name="description" content="Define your software development lifecycle once in factory.yaml. See Codex or Claude Code follow the steps, pause for review and run tests on your machine.">
+  <title>Factory Code — Your team’s workflow, from day one</title>
+  <meta name="description" content="Share your team’s workflow in factory.yaml. Run it locally with Codex or Claude Code and use project skills to check each change in the real app.">
   <link rel="canonical" href="https://alexanderop.github.io/factory-code/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Factory Code — Define your workflow once.">
-  <meta property="og:description" content="One factory.yaml guides every change. Watch a bug fix and a feature follow the same review and testing rules.">
+  <meta property="og:title" content="Factory Code — Your team’s workflow, from day one">
+  <meta property="og:description" content="Watch Sam’s first Sketchcast feature. All 76 tests pass, but the team’s verification skill catches a clipped button and the workflow sends the change back to Build.">
   <meta property="og:url" content="https://alexanderop.github.io/factory-code/">
-  <meta property="og:image" content="https://alexanderop.github.io/factory-code/assets/lifecycle.jpg">
-  <meta property="og:image:alt" content="Factory Code. Define it once. Run it on every request.">
+  <meta property="og:image" content="https://alexanderop.github.io/factory-code/assets/first-feature.jpg">
+  <meta property="og:image:alt" content="Sam’s first feature. Factory Studio shows the route from Verify back to Build.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=4">
-  <script defer src="page.js?v=4"></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script defer src="page.js?v=5"></script>
 </head>
 <body id="top">
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -47,12 +47,12 @@
     <section class="hero wrap" aria-labelledby="headline">
       <img class="chip" src="assets/chip.webp" width="1600" height="1200" fetchpriority="high" alt="">
       <div class="intro">
-        <p class="label">Software lifecycle as code</p>
-        <h1 id="headline">Define it once.<br><em>Run it again.</em></h1>
-        <p class="lead">Define how your team builds software in one <code>factory.yaml</code>. Give Codex or Claude Code a bug or a feature. Factory Code follows the steps, asks for approval and runs the tests you specified.</p>
+        <p class="label">Workflows as code</p>
+        <h1 id="headline">Your workflow,<br><em>from day one.</em></h1>
+        <p class="lead">Commit <code>factory.yaml</code> and your team’s skills alongside the code. Anyone who clones the repo can run the same workflow locally with Codex or Claude Code.</p>
         <div class="actions">
-          <a class="button primary" href="#try">Try it now <span aria-hidden="true">→</span></a>
-          <a class="button movie" href="assets/lifecycle.mp4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg>Watch demo <small>1:44</small></a>
+          <a class="button primary movie" data-film="proof" href="assets/first-feature.mp4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg>Watch demo <small>2:14</small></a>
+          <a class="button secondary" href="#try">Try it now <span aria-hidden="true">→</span></a>
         </div>
       </div>
     </section>
@@ -60,18 +60,20 @@
       <div class="frame">
         <div class="toolbar">
           <div class="choices" role="group" aria-label="Explore the workspace">
-            <button type="button" aria-pressed="true" data-view="gate"><svg><use href="#flow"/></svg>Factory workflow</button>
-            <button type="button" aria-pressed="false" data-view="answer"><svg><use href="#code"/></svg>Direct coding</button>
-            <button type="button" aria-pressed="false" data-view="patch"><svg><use href="#diff"/></svg>Code review</button>
+            <button type="button" aria-pressed="true" data-view="studio"><svg><use href="#flow"/></svg>Factory Studio</button>
+            <button type="button" aria-pressed="false" data-view="gate"><svg><use href="#screen"/></svg>Workflow</button>
+            <button type="button" aria-pressed="false" data-view="answer"><svg><use href="#code"/></svg>Coding</button>
+            <button type="button" aria-pressed="false" data-view="patch"><svg><use href="#diff"/></svg>Review</button>
           </div>
-          <a id="zoom" href="assets/gate.webp" aria-label="Open full-size screenshot" title="Open full-size screenshot"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></a>
+          <a id="zoom" href="assets/studio.webp" aria-label="Open full-size screenshot" title="Open full-size screenshot"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></a>
         </div>
-        <a class="shot" href="assets/gate.webp" aria-label="View full-size workspace preview">
-          <img src="assets/gate.webp" width="2000" height="1250" alt="The checkout repair workflow pauses at Review for permission to run tests.">
+        <a class="shot" href="assets/studio.webp" aria-label="View full-size workspace preview">
+          <img src="assets/studio.webp" width="2688" height="1628" alt="Factory Studio shows how the Sketchcast Verify stage routes rework back to Build.">
         </a>
       </div>
       <div class="caption" aria-live="polite">
-        <p id="gate">The cart has three items but charges for one. The agent fixes the total and waits for your approval to run tests.</p>
+        <p id="studio">Sam’s new button passes 76 tests, but the team’s verification skill catches a clipped label. This rule sends the change back to Build.</p>
+        <p id="gate" hidden>The cart has three items but charges for one. The agent fixes the total and waits for your approval to run tests.</p>
         <p id="answer" hidden>Ask for a keyboard shortcut in a fresh worktree. The agent changes one file and shows exactly what changed. No factory required.</p>
         <p id="patch" hidden>Inspect the one-line fix and three regression tests in the diff while the review stage waits for your decision.</p>
         <a href="https://github.com/alexanderop/factory-code#supported-scope">Development preview <svg><use href="#out"/></svg></a>
@@ -80,12 +82,12 @@
     <section class="wrap split" aria-labelledby="factory">
       <div>
         <p class="label">Open Factory Spec</p>
-        <h2 id="factory">A workflow that lives in your repo.</h2>
-        <p>A software factory turns your team’s process into steps a computer can run. Choose who investigates, who implements and when a person has to approve. Commit the file alongside your code so the next request follows the same rules.</p>
+        <h2 id="factory">Who decides what happens next?</h2>
+        <p>Your team does. Use Warp’s Open Factory Spec to define the order of work in <code>factory.yaml</code>. Each stage can point the agent to a project skill. In Sketchcast, the Verify stage asks the agent to open the editor, record the change and check that every button fits.</p>
         <a class="link" href="https://github.com/warpdotdev/open-factory-spec">Explore Warp’s Open Factory Spec <svg><use href="#out"/></svg></a>
       </div>
       <ol>
-        <li><h3>Open a project</h3><p>Start a coding thread in a folder or an isolated Git worktree. If the repo has a factory, Factory Code detects it.</p></li>
+        <li><h3>Open a project</h3><p>Start a coding thread in a folder or an isolated Git worktree. Factory Code detects the project’s workflow. You choose whether to enable the local runner.</p></li>
         <li><h3>Follow the run</h3><p>See which agent is working, read its output and check the next stage. Build your own workflow in <a href="https://github.com/alexanderop/factory-code#create-or-edit-a-factory">Factory Studio</a> or adapt the <a href="https://github.com/alexanderop/factory-code/tree/main/starter">starter files</a>.</p></li>
         <li><h3>Review before continuing</h3><p>At an approval gate, open the diff, leave a note and decide whether the next stage should run.</p></li>
       </ol>
@@ -126,13 +128,25 @@
   </footer>
   <dialog id="film" aria-labelledby="movie-title">
     <div class="movie-bar"><h2 id="movie-title">Factory Code <span>Development preview</span></h2><button aria-label="Close demo" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button></div>
-    <video controls playsinline preload="none" poster="assets/lifecycle.jpg" aria-label="Define it once">
-      <source src="assets/lifecycle.mp4" type="video/mp4">
-      <track kind="captions" label="English" srclang="en" src="assets/lifecycle.vtt">
+    <video controls playsinline preload="none" poster="assets/first-feature.jpg" aria-label="Sam’s first feature">
+      <source src="assets/first-feature.mp4" type="video/mp4">
+      <track kind="captions" label="English" srclang="en" src="assets/first-feature.vtt">
     </video>
     <div class="film-tools">
-      <a class="button primary" href="#try">Try both requests →</a>
+      <a class="button primary" href="#try">Try checkout →</a>
       <select aria-label="Jump to chapter" id="chapters">
+        <option value="0">0:00 · Sam’s first day</option>
+        <option value="10.15">0:10 · Warp’s Open Factory Spec</option>
+        <option value="17.34">0:17 · Share factory.yaml</option>
+        <option value="24.18">0:24 · The Duplicate button</option>
+        <option value="42.68">0:43 · The feature workflow</option>
+        <option value="57.28">0:57 · Priya’s verification skill</option>
+        <option value="83.4">1:23 · The clipped Delete label</option>
+        <option value="93.38">1:33 · Verify sends it back to Build</option>
+        <option value="109.98">1:50 · Watch the fix</option>
+        <option value="118.48">1:58 · Workflow and skill</option>
+      </select>
+      <select aria-label="Jump to chapter" id="checkout-chapters" hidden>
         <option value="0">0:00 · Define it once</option>
         <option value="14.7">0:15 · Build the workflow</option>
         <option value="36.5">0:37 · Fix checkout totals</option>
@@ -152,9 +166,34 @@
         <option value="140.8">2:21 · The development lifecycle as code</option>
         <option value="157.7">2:38 · Code without a factory</option>
       </select>
-      <a id="version" href="assets/explainer.mp4">Sketchcast example · 2:50</a>
+      <a id="version" data-film="explainer" href="assets/explainer.mp4">How it works · 2:50</a>
     </div>
     <div id="proof-notes">
+      <p>We used scripted agents, synthetic narration and a custom skill in an isolated copy of Sketchcast. The editor recordings and 76 focused tests are real. The local runner used saved layout checks to route the work. <a data-film="checkout" href="assets/lifecycle.mp4">Watch the checkout demo · 1:44</a></p>
+      <details>
+        <summary>Read the transcript</summary>
+        <h3>Sam’s first day</h3>
+        <p>It's Sam's first day on the Sketchcast team. How do you give Sam the same workflow as your most experienced engineer? In Factory Code, you check it into the repository.</p>
+        <h3>Warp’s Open Factory Spec</h3>
+        <p>The idea comes from Warp's Open Factory Spec. It gives teams a shared format for describing how they build software. The workflow lives in a file called factory.yaml. When Sam clones the project, the workflow comes with it.</p>
+        <h3>The Duplicate button</h3>
+        <p>Here's Sam's first task in Sketchcast, a video editor. Right now, you have to hover over a scene to find the copy icon. Sam opens the project in Factory Code and enables its local runner. Then types, “Show a Duplicate button on the selected scene without hovering.” That's the entire request.</p>
+        <h3>The feature workflow</h3>
+        <p>The factory sends it down the feature path. First, plan the change. Then build it, run the checks, and review the code. So far, so good. All seventy-six tests we ran for this example passed. But look at the next step. Verify.</p>
+        <h3>Priya’s verification skill</h3>
+        <p>Here's where the team's experience comes in. Priya, one of the engineers, knows a button can work perfectly and still push another control out of view. So she improves the team's verification skill.</p>
+        <p>It already opens a private copy of Sketchcast and records the editor in action. Her change catches buttons that get cut off inside a scrolling panel. She commits that improvement to the same repository.</p>
+        <h3>The clipped Delete label</h3>
+        <p>Now watch what happens on Sam's first day. The verifier clicks Duplicate. Two scenes become three. It works. But where did the Delete label go? The skill caught it. Fifty-one pixels were cut off.</p>
+        <h3>Back to Build</h3>
+        <p>What happens next? That's in the YAML, too. If verification fails this check, send the work back to Build. You can see that handoff right here in Factory Code.</p>
+        <h3>Watch the fix</h3>
+        <p>The agent shortens the label and lets the buttons wrap. The checks and review run again. Then the verifier repeats the same steps. This time we get a copy, and both buttons fit. Sam can watch the recording and inspect the patch before sharing it.</p>
+        <h3>Workflow and skill</h3>
+        <p>The workflow decides what happens next. The skill teaches the agent how to check the work. Priya improved that skill once. Sam got the benefit on day one. Factory Code. Your team's workflow, right in the repo.</p>
+      </details>
+    </div>
+    <div id="checkout-notes" hidden>
       <p>Development preview with scripted agents. Factory Code ran both requests locally in separate worktrees. <a href="assets/checkout/runs.json">View test results and file hashes</a>.</p>
       <details>
         <summary>Read the transcript</summary>
@@ -166,7 +205,7 @@
       </details>
     </div>
     <div id="explainer-notes" hidden>
-      <p>The caption requests are examples. Sketchcast supplies its own GitHub Actions workflow. <a id="trailer" href="assets/factory-code.mp4">Watch the original one-minute trailer</a>. <a href="https://github.com/alexanderop/factory-code#supported-scope">Check current support</a>.</p>
+      <p>The caption requests are examples. Sketchcast supplies its own GitHub Actions workflow. <a data-film="trailer" href="assets/factory-code.mp4">Watch the original one-minute trailer</a>. <a href="https://github.com/alexanderop/factory-code#supported-scope">Check current support</a>.</p>
       <details>
         <summary>Read the transcript</summary>
         <h3>The missing captions</h3>
@@ -195,7 +234,7 @@
   </dialog>
   <dialog id="review" aria-labelledby="review-title">
     <div class="movie-bar">
-      <h2 id="review-title">One workflow, two requests <span>Browser simulation</span></h2>
+      <h2 id="review-title">Checkout workflow <span>Browser simulation</span></h2>
       <button type="button" aria-label="Close sample" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
     </div>
     <div class="workbench">
@@ -224,9 +263,9 @@
         </div>
       </section>
     </div>
-    <p class="disclaimer">Open Factory Spec 0.2.0 preview. This simulation uses scripted changes and runs checkout checks in your browser. The desktop app in the film runs the workflow locally.</p>
+    <p class="disclaimer">Open Factory Spec 0.2.0 preview. This simulation uses scripted changes and runs checkout checks in your browser. The desktop app runs workflows locally. <a href="assets/checkout/runs.json">View the checkout test results</a>.</p>
     <script type="application/json" id="sample-paths">[{"path": [{"id": "investigate", "worker": "reviewer"}, {"id": "implement", "worker": "developer"}, {"id": "review", "worker": "reviewer", "approval": "Run the checkout tests?"}, {"id": "verify", "worker": "developer"}], "excerpt": "review:\n  worker: reviewer\n  gates:\n    release:\n      prompt: Run the checkout tests?", "revision": "430c0486"}, {"path": [{"id": "investigate", "worker": "reviewer"}, {"id": "implement", "worker": "developer"}, {"id": "review", "worker": "reviewer"}, {"id": "verify", "worker": "developer"}], "excerpt": "review:\n  worker: reviewer\n  to: verify", "revision": "8b3b56b8"}]</script>
   </dialog>
-  <script src="review.js?v=4" defer></script>
+  <script src="review.js?v=5" defer></script>
 </body>
 </html>

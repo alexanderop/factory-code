@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080a0e">
+  <title>Factory Code — A local workspace for coding agents</title>
+  <meta name="description" content="Code with Codex or Claude Code in a local workspace. Turn your team's workflow into repeatable steps with a factory.yaml, watch agents work and review the diff.">
+  <link rel="canonical" href="https://alexanderop.github.io/factory-code/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Factory Code — Your agents. Your workflow.">
+  <meta property="og:description" content="Work directly with a coding agent or run a team workflow from your repository. Watch the one-minute demo and get started locally.">
+  <meta property="og:url" content="https://alexanderop.github.io/factory-code/">
+  <meta property="og:image" content="https://alexanderop.github.io/factory-code/assets/share.jpg">
+  <meta property="og:image:alt" content="Factory Code. Code directly. Automate as a team.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="page.js"></script>
+</head>
+<body id="top">
+  <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7"/></symbol>
+    <symbol id="flow" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v4a3.5 3.5 0 0 0 3.5 3.5h4"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="diff" viewBox="0 0 24 24"><path d="M3 8h8M7 4v8m6 4h8"/></symbol>
+    <symbol id="screen" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></symbol>
+    <symbol id="browser" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20m-16-2.5h1"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/mark.svg" width="32" height="32" alt="">Factory Code</a>
+      <nav aria-label="Main">
+        <a href="#workflow">Workflow</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/alexanderop/factory-code#readme">Docs <svg><use href="#out"/></svg></a>
+        <a class="github" href="https://github.com/alexanderop/factory-code">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.55v-2.14c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.56-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.46.12-3.05 0 0 .96-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05a4.49 4.49 0 0 1 1.18 3.1c0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.15c0 .31.21.66.79.55A11.5 11.5 0 0 0 12 .7Z"/></svg>
+          GitHub
+        </a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="hero wrap" aria-labelledby="headline">
+      <img class="chip" src="assets/chip.webp" width="1600" height="1200" fetchpriority="high" alt="">
+      <div class="intro">
+        <p class="label">Local-first coding workspace</p>
+        <h1 id="headline">Your agents.<br><em>Your workflow.</em></h1>
+        <p class="lead">Code directly with Codex or Claude Code. Add a <code>factory.yaml</code> to your repo and watch your agents follow the steps your team already uses.</p>
+        <div class="actions">
+          <a class="button primary" href="#install">Get started <svg><use href="#down"/></svg></a>
+          <a class="button movie" href="assets/factory-code.mp4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg>Watch demo <small>1:00</small></a>
+        </div>
+      </div>
+    </section>
+    <section class="wrap" id="workflow" aria-label="Workspace tour">
+      <div class="frame">
+        <div class="toolbar">
+          <div class="choices" role="group" aria-label="Explore the workspace">
+            <button type="button" aria-pressed="true" data-view="gate"><svg><use href="#flow"/></svg>Factory workflow</button>
+            <button type="button" aria-pressed="false" data-view="answer"><svg><use href="#code"/></svg>Direct coding</button>
+            <button type="button" aria-pressed="false" data-view="patch"><svg><use href="#diff"/></svg>Code review</button>
+          </div>
+          <a id="zoom" href="assets/gate.webp" aria-label="Open full-size screenshot" title="Open full-size screenshot"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></a>
+        </div>
+        <a class="shot" href="assets/gate.webp" aria-label="View full-size workspace preview">
+          <img src="assets/gate.webp" width="2000" height="1250" alt="The checkout repair workflow pauses at Review for permission to run tests.">
+        </a>
+      </div>
+      <div class="caption" aria-live="polite">
+        <p id="gate">The cart has three items but charges for one. The agent fixes the total and waits for your approval to run tests.</p>
+        <p id="answer" hidden>Ask for a keyboard shortcut in a fresh worktree. The agent changes one file and shows exactly what changed. No factory required.</p>
+        <p id="patch" hidden>Inspect the one-line fix and three regression tests in the diff while the review stage waits for your decision.</p>
+        <a href="https://github.com/alexanderop/factory-code#supported-scope">Development preview <svg><use href="#out"/></svg></a>
+      </div>
+    </section>
+    <section class="wrap split" aria-labelledby="factory">
+      <div>
+        <p class="label">Open Factory Spec</p>
+        <h2 id="factory">A workflow that lives in your repo.</h2>
+        <p>A factory is a file that tells agents how your team works. Define the stages, choose who handles each one and decide where a human needs to step in.</p>
+        <a class="link" href="https://github.com/warpdotdev/open-factory-spec">Explore Warp’s Open Factory Spec <svg><use href="#out"/></svg></a>
+      </div>
+      <ol>
+        <li><h3>Open a project</h3><p>Start a coding thread in a folder or an isolated Git worktree. If the repo has a factory, Factory Code detects it.</p></li>
+        <li><h3>Follow the run</h3><p>See which agent is working, read its output and check the next stage. Build your own workflow in <a href="https://github.com/alexanderop/factory-code#create-or-edit-a-factory">Factory Studio</a> or adapt the <a href="https://github.com/alexanderop/factory-code/tree/main/starter">starter files</a>.</p></li>
+        <li><h3>Review before continuing</h3><p>At an approval gate, open the diff, leave a note and decide whether the next stage should run.</p></li>
+      </ol>
+    </section>
+    <section class="wrap split" id="install" aria-labelledby="start">
+      <div>
+        <p class="label">Installation</p>
+        <h2 id="start">Run it locally.</h2>
+        <p>Install from source with <a href="https://git-scm.com/downloads">Git</a>, <a href="https://nodejs.org/en/download">Node.js 24.12+</a> and <a href="https://pnpm.io/installation">pnpm&nbsp;12</a>. Try the built-in example offline or sign in with the <a href="https://developers.openai.com/codex/cli/">Codex</a> or <a href="https://code.claude.com/docs/en/quickstart">Claude Code</a> CLI to work on your own project.</p>
+        <a class="link" href="https://github.com/alexanderop/factory-code#run-locally">Full setup guide <svg><use href="#out"/></svg></a>
+      </div>
+      <div class="terminal">
+        <div class="toolbar">
+          <div class="choices" role="group" aria-label="Choose launch mode">
+            <button type="button" data-mode="desktop" aria-pressed="true"><svg><use href="#screen"/></svg>Desktop</button>
+            <button type="button" data-mode="dev" aria-pressed="false"><svg><use href="#browser"/></svg>Browser</button>
+          </div>
+          <button type="button" id="copy" aria-label="Copy commands"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></svg><span aria-live="polite">Copy</span></button>
+        </div>
+        <pre><code id="commands"><span>git clone https://github.com/<wbr>alexanderop/<wbr>factory-code.git</span>
+<span>cd factory-code</span>
+<span>pnpm install --frozen-lockfile</span>
+<span id="launch">pnpm desktop</span></code></pre>
+        <div class="hint" aria-live="polite">
+          <p id="desktop">Opens the desktop app. On macOS you can also <a href="https://github.com/alexanderop/factory-code#macos-distribution">build a disk image</a>.</p>
+          <p id="dev" hidden>Keep the terminal running and open <a href="http://127.0.0.1:4547/">127.0.0.1:4547</a> in your browser.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap bar">
+    <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="24" height="24">Factory Code</a>
+    <nav aria-label="Resources">
+      <a href="https://github.com/alexanderop/factory-code#readme">Documentation</a>
+      <a href="https://github.com/alexanderop/factory-code/issues">Issues</a>
+      <a href="https://github.com/alexanderop/factory-code">GitHub <svg><use href="#out"/></svg></a>
+    </nav>
+  </footer>
+  <dialog aria-labelledby="movie-title">
+    <div class="movie-bar"><h2 id="movie-title">Factory Code <span>Development preview</span></h2><button aria-label="Close demo" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button></div>
+    <video controls playsinline preload="none" poster="assets/share.jpg" aria-label="Factory Code one-minute demo">
+      <source src="assets/factory-code.mp4" type="video/mp4">
+      <track kind="captions" label="English" srclang="en" src="assets/demo.vtt">
+    </video>
+    <p>The film previews hooks, retries and Sketchcast’s workflow. Cloud agents are on the roadmap. <a href="https://github.com/alexanderop/factory-code#supported-scope">See what’s available today</a>.</p>
+  </dialog>
+</body>
+</html>

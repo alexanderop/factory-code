@@ -1,0 +1,220 @@
+@font-face {
+  font-family: Geist;
+  src: url(assets/geist.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --bg: #080a0e;
+  --ink: #faf9f7;
+  --muted: #b1b3bb;
+  --line: #292b30;
+  --accent: #ff8148;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font: 16px/1.5 Geist, system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  scroll-padding: 32px;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p, pre, ol { margin: 0 }
+main { overflow: clip }
+.wrap { width: min(86%, 1176px); margin-inline: auto }
+a, button { color: inherit; text-decoration: none; transition: background .2s, color .2s, border-color .2s }
+button { font: inherit; border: 0; background: none; padding: 0; cursor: pointer }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+a:hover, button:hover { color: white }
+svg { width: 1.15em; height: 1.15em; flex: none }
+svg:not([fill]) { stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none }
+.defs { position: absolute; width: 0; height: 0 }
+.bar, nav, .brand, nav a, .actions, .button, .choices, button, .toolbar, .caption, .caption a, .link, .movie-bar {
+  display: flex;
+  align-items: center;
+}
+header { border-bottom: 1px solid #ffffff12 }
+.bar, .toolbar, .caption, .movie-bar { justify-content: space-between }
+.bar { height: 80px }
+.brand { gap: 10px; font-size: 21px; font-weight: 640; letter-spacing: -.05em }
+nav { gap: 34px; font-size: 14px; font-weight: 500; color: #c1c3c9 }
+nav a, .caption a, .link { gap: 5px }
+a svg:has(use[href="#out"]) { width: .93em; height: .93em }
+.github, .movie { border: 1px solid #37393f; background: #ffffff06 }
+.github { padding: 8px 15px; border-radius: 9px; gap: 8px; color: var(--ink) }
+.github svg { width: 18px; height: 18px }
+.github:hover, .movie:hover { border-color: #666970; background-color: #1b1d22 }
+.hero { position: relative; padding-block: clamp(72px, 6.7vw, 101px) clamp(74px, 7.1vw, 110px) }
+.chip {
+  position: absolute;
+  width: 72%;
+  height: auto;
+  right: -11%;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse closest-side, #000 55%, #000c 73%, transparent);
+}
+.intro { position: relative; width: 55% }
+.label {
+  font: 600 12px/1.5 var(--mono);
+  letter-spacing: .095em;
+  text-transform: uppercase;
+  color: #d3d4d7;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.label::before {
+  content: "";
+  margin-left: 3px;
+  width: 22px;
+  height: 11px;
+  background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 9px);
+  transform: skew(-27deg);
+}
+h1, h2 { font-weight: 640; letter-spacing: -.067em; line-height: 1.03; text-wrap: balance }
+h1 { margin: 23px 0 24px; font-size: clamp(56px, 6.3vw, 87px) }
+em { color: var(--accent); font-style: normal }
+.lead { font-size: clamp(18px, 1.44vw, 21px); max-width: 25.8em; color: #babcc4; line-height: 1.55; letter-spacing: -.018em }
+code { font-family: var(--mono) }
+.lead code { font-size: .85em; letter-spacing: -.035em; color: #e7e7e9 }
+.actions { gap: 14px; margin-top: 34px }
+.button { padding: 0 22px; height: 52px; border-radius: 10px; gap: 10px; font-size: 16px; font-weight: 560; letter-spacing: -.02em }
+.primary { color: #1b0d06; background: var(--accent); box-shadow: inset 0 1px 0 #ffffff48, 0 4px 28px #ff713018; gap: 16px }
+.primary:hover { color: black; background: #ffa16e }
+.primary svg { stroke-width: 2.2 }
+.movie svg { width: 20px; height: 20px }
+.movie small { font: 13px var(--mono); color: var(--muted) }
+.frame, .terminal, dialog {
+  background: #101216;
+  border: 1px solid #32343a;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.frame { box-shadow: 0 0 0 6px #ffffff04, 0 -8px 70px -32px #ff743b35; position: relative }
+.toolbar { padding-inline: 8px 18px; border-bottom: 1px solid var(--line); background: linear-gradient(#15171b,#101216) }
+.choices, .toolbar { height: 58px }
+.choices button { height: 100%; gap: 9px; padding: 0 20px; letter-spacing: -.01em; font-weight: 500; position: relative }
+.toolbar { color: var(--muted); font-size: 14px }
+[aria-pressed=true] { color: var(--accent) }
+[aria-pressed=true]::after { content: ""; height: 2px; position: absolute; inset: auto 12px 0; background: var(--accent) }
+#zoom, .movie-bar button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; font-size: 17px }
+#zoom:hover, .movie-bar button:hover { background: #ffffff0f }
+.shot, .shot img { display: block; width: 100%; height: auto }
+.shot { cursor: zoom-in; background: #000 }
+.shot:focus-visible { outline-offset: -3px }
+.caption { gap: 24px; margin: 20px 2px 0; font-size: 14px; color: var(--muted) }
+.caption a { flex-shrink: 0; font-size: 13px }
+#workflow { padding-bottom: 92px }
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, .87fr) minmax(0, 1.13fr);
+  gap: 7%;
+  padding-block: 96px;
+  border-top: 1px solid var(--line);
+}
+.split h2 { margin: 19px 0; font-size: clamp(40px, 4vw, 58px) }
+.split p:not(.label), dialog p { color: var(--muted); line-height: 1.65; letter-spacing: -.01em }
+.split > div:first-child p:not(.label) { font-size: 18px; max-width: 432px }
+p a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #5a5c62; color: #e9e9eb }
+p a:hover { text-decoration-color: currentColor }
+.link { margin-top: 24px; width: fit-content; color: var(--accent); font-weight: 550; gap: 9px }
+ol { list-style: none; padding: 0; counter-reset: item }
+li { position: relative; padding-left: 62px; counter-increment: item }
+li + li { margin-top: 29px }
+li::before { content: "0" counter(item); position: absolute; left: 0; top: 1px; border: 1px solid #613a28; background: #20150f; color: var(--accent); display: grid; place-items: center; width: 36px; aspect-ratio: 1; border-radius: 10px; font: 14px var(--mono) }
+li:not(:last-child)::after { content: ""; position: absolute; left: 19px; top: 39px; bottom: -30px; border-left: 1px dashed #613a28 }
+h3 { margin-bottom: 6px; font-size: 20px; font-weight: 550; letter-spacing: -.03em }
+.terminal { align-self: center; background: #0e1014 }
+#copy { gap: 7px; padding: 10px 4px }
+pre { padding: 25px; font-size: clamp(13px, 1.02vw, 15px); line-height: 2.1; color: #ececef; white-space: pre-wrap; overflow-wrap: anywhere }
+pre span { word-break: normal; display: inline-block; padding-left: 1.8em; max-width: 100%; vertical-align: top; position: relative }
+pre span::before { content: "$"; position: absolute; left: 0; color: var(--accent); user-select: none }
+.hint { border-top: 1px solid var(--line); padding: 15px 25px; font-size: 14px }
+footer.bar { height: 104px; border-top: 1px solid var(--line) }
+footer .brand { font-size: 17px }
+dialog { width: min(92vw, 1150px, 144vh); padding: 0; max-height: 96dvh; overflow: auto; color: inherit }
+dialog::backdrop { background: #000d; backdrop-filter: blur(7px) }
+html:has(dialog[open]) { overflow: hidden }
+.movie-bar { padding: 8px 12px 8px 20px }
+.movie-bar h2 { font-size: 18px; letter-spacing: -.03em }
+.movie-bar span { font-size: 13px; font-weight: 450; margin-left: 9px; color: var(--muted); letter-spacing: 0 }
+video { display: block; width: 100%; aspect-ratio: 16/9; max-height: 70dvh; background: black }
+dialog p { padding: 14px 20px; font-size: 14px }
+dialog.portrait { width: min(96vw, 40dvh + 36px) }
+.portrait video { aspect-ratio: 9/16; max-height: 67dvh }
+.portrait p { font-size: 13px; padding: 10px 15px }
+@media (min-width: 791px) {
+  .hero::after {
+    content: "";
+    position: absolute;
+    inset: 0 39% 0 37%;
+    background: linear-gradient(90deg, var(--bg) 20%, transparent 92%);
+  }
+  .intro { z-index: 1 }
+}
+@media (max-width: 1020px) {
+  .wrap { width: 90% }
+  .chip { width: 77%; right: -15% }
+  .split { gap: 5%; padding-block: 70px }
+  .choices button { padding: 0 14px }
+  .button { padding-inline: 17px }
+  nav { gap: 22px }
+  .lead { max-width: 89% }
+  .terminal .choices button { padding-inline: 10px }
+  .terminal .toolbar { padding-right: 10px }
+  pre { padding: 18px }
+}
+@media (max-width: 790px) {
+  .bar { height: 70px }
+  .brand { font-size: 18px; gap: 6px }
+  .brand img { width: 26px; height: auto }
+  .hero { padding-block: 54px 0; display: flex; flex-direction: column-reverse; align-items: center }
+  .intro { width: 100%; text-align: center }
+  .intro .label, .actions { justify-content: center }
+  h1 { font-size: clamp(41px, 11vw, 71px); margin: 18px 0 }
+  .lead { font-size: 17px; max-width: 460px; margin-inline: auto }
+  .chip { position: static; transform: none; width: min(114vw, 610px); margin-block: -3% -2% }
+  .actions { margin-top: 25px; gap: 10px }
+  .button { font-size: 15px; gap: 8px; height: 48px }
+  .caption { flex-direction: column; align-items: start; gap: 10px; margin-top: 15px }
+  .split { grid-template-columns: 100%; gap: 38px }
+  .split, #workflow { padding-bottom: 54px }
+  .split { padding-top: 54px }
+  .split > div:first-child p:not(.label) { max-width: none; font-size: 17px }
+  .label { font-size: 11px }
+  .toolbar, .choices { height: 51px }
+  .toolbar { padding-inline: 4px; font-size: 13px }
+}
+@media (max-width: 585px) {
+  header nav a:not(.github):not([href="#install"]) { display: none }
+  nav { font-size: 13px; gap: 17px }
+  .github { padding: 7px 10px; gap: 6px }
+  .hero { padding-top: 44px }
+  .button { padding-inline: 14px; font-size: 14px }
+  .lead { font-size: 16px }
+  .movie small { font-size: 11px }
+  .frame { border-radius: 10px }
+  .frame .choices { width: 100%; justify-content: space-evenly }
+  .frame .choices button { font-size: clamp(11px, 3.2vw, 14px); padding: 0 4px }
+  .frame svg, #zoom { display: none }
+  [aria-pressed=true]::after { inset-inline: 3px }
+  .frame .choices, .frame .toolbar { height: 46px }
+  li { padding-left: 51px }
+  li p { font-size: 15px }
+  footer.bar { flex-direction: column; justify-content: center; gap: 16px; height: 135px }
+  .movie-bar span { display: block; margin: 5px 0 0 }
+  .hint { padding-inline: 18px }
+  .terminal .choices button { padding-inline: 8px; gap: 6px }
+}
+@media (max-width: 380px) {
+  .movie small, .terminal button svg { display: none }
+  .button { padding-inline: 11px }
+  nav { gap: 12px }
+  .brand { font-size: 16px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root { scroll-behavior: smooth }
+  dialog[open] { animation: enter .2s ease-out }
+  @keyframes enter { from { opacity: 0; transform: translateY(8px) } }
+}

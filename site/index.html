@@ -16,8 +16,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=5">
-  <script defer src="page.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script defer src="page.js?v=6"></script>
 </head>
 <body id="top">
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -92,6 +92,17 @@
         <li><h3>Review before continuing</h3><p>At an approval gate, open the diff, leave a note and decide whether the next stage should run.</p></li>
       </ol>
     </section>
+    <section class="wrap split" id="cloudwatch" aria-labelledby="incident-title">
+      <div>
+        <p class="label">CloudWatch Logs</p>
+        <h2 id="incident-title">Two errors. One request.</h2>
+        <p>Checkout slows down and error counts jump. Compare the spike with latency, trace one request across two log streams, then bring the evidence into your coding thread.</p>
+        <a class="link" data-film="incident" href="assets/cloudwatch.mp4">Watch the incident replay · 0:59 <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg></a>
+      </div>
+      <a class="frame incident-preview" data-film="incident" href="assets/cloudwatch.mp4" aria-label="Play the CloudWatch demo">
+        <img src="assets/cloudwatch.jpg" width="1600" height="900" loading="lazy" alt="">
+      </a>
+    </section>
     <section class="wrap split" id="install" aria-labelledby="start">
       <div>
         <p class="label">Installation</p>
@@ -146,6 +157,15 @@
         <option value="109.98">1:50 · Watch the fix</option>
         <option value="118.48">1:58 · Workflow and skill</option>
       </select>
+      <select aria-label="Jump to chapter" id="incident-chapters" hidden>
+        <option value="0">0:00 · Why is checkout slow?</option>
+        <option value="7.64">0:08 · Connect an AWS profile</option>
+        <option value="12.32">0:12 · Compare two windows</option>
+        <option value="18.55">0:19 · Find the latency spike</option>
+        <option value="26.92">0:27 · Group payment timeouts</option>
+        <option value="32.88">0:33 · Trace a request</option>
+        <option value="42.1">0:42 · Draft a question for the agent</option>
+      </select>
       <select aria-label="Jump to chapter" id="checkout-chapters" hidden>
         <option value="0">0:00 · Define it once</option>
         <option value="14.7">0:15 · Build the workflow</option>
@@ -167,6 +187,20 @@
         <option value="157.7">2:38 · Code without a factory</option>
       </select>
       <a id="version" data-film="explainer" href="assets/explainer.mp4">How it works · 2:50</a>
+    </div>
+    <div id="incident-notes" hidden>
+      <p>We used the AWS CLI and a local AWS emulator to replay simulated checkout traffic in Factory Code. This demo uses synthetic narration and a scripted agent. The final message stays in the draft.</p>
+      <details>
+        <summary>Read the transcript</summary>
+        <h3>Why is checkout slow?</h3>
+        <p>Checkout is slow. Where would you look first? In Factory Code, I open CloudWatch right beside my coding thread. I connect with my local AWS profile and pick the checkout logs.</p>
+        <h3>Compare the two windows</h3>
+        <p>Let’s compare these thirty minutes with the previous thirty. Six errors before. Eighty now. See that spike? At 2:19, 24 errors landed in a single minute. Look underneath. That’s when latency peaked, too.</p>
+        <h3>Trace the payment timeout</h3>
+        <p>So what’s failing? Sixty of those eighty errors are payment timeouts. I select that pattern, then open a request. Trace finds the same request in two different log streams. That’s one request, even though we saw two errors.</p>
+        <h3>Ask the agent</h3>
+        <p>I click Investigate with agent. Factory Code drafts a message with the time window, the spike, and the log entries. Before I send it, I can ask a much sharper question. Could our retry logic be making these timeouts worse?</p>
+      </details>
     </div>
     <div id="proof-notes">
       <p>We used scripted agents, synthetic narration and a custom skill in an isolated copy of Sketchcast. The editor recordings and 76 focused tests are real. The local runner used saved layout checks to route the work. <a data-film="checkout" href="assets/lifecycle.mp4">Watch the checkout demo · 1:44</a></p>

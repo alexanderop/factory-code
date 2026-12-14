@@ -1,0 +1,68 @@
+WEBVTT
+
+00:00:00.350 --> 00:00:02.590
+Checkout is slow. Where
+would you look first?
+
+00:00:03.340 --> 00:00:07.479
+In Factory Code, I open CloudWatch
+right beside my coding thread.
+
+00:00:07.929 --> 00:00:12.153
+I connect with my local AWS
+profile and pick the checkout logs.
+
+00:00:12.603 --> 00:00:15.355
+Let's compare these thirty
+minutes with the previous thirty.
+
+00:00:16.105 --> 00:00:18.109
+Six errors before. Eighty now.
+
+00:00:18.859 --> 00:00:19.957
+See that spike?
+
+00:00:19.957 --> 00:00:23.254
+At 2:19, 24 errors landed
+in a single minute.
+
+00:00:23.704 --> 00:00:26.328
+Look underneath. That's
+when latency peaked, too.
+
+00:00:27.078 --> 00:00:28.132
+So what's failing?
+
+00:00:28.882 --> 00:00:31.591
+60 of those 80 errors
+are payment timeouts.
+
+00:00:32.040 --> 00:00:34.537
+I select that pattern,
+then open a request.
+
+00:00:35.287 --> 00:00:38.508
+Trace finds the same request
+in two different log streams.
+
+00:00:38.959 --> 00:00:41.625
+That's one request, even
+though we saw two errors.
+
+00:00:42.375 --> 00:00:44.252
+I click Investigate with agent.
+
+00:00:44.703 --> 00:00:47.714
+Factory Code drafts a
+message with the time window,
+
+00:00:47.714 --> 00:00:49.545
+the spike, and the log entries.
+
+00:00:50.295 --> 00:00:53.175
+Before I send it, I can ask
+a much sharper question.
+
+00:00:53.625 --> 00:00:56.526
+Could our retry logic be
+making these timeouts worse?

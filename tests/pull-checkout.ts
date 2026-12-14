@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { openStore } from "../server/adapters/sqlite.ts";
 import { readPrompt } from "./rich-composer.ts";
 import { chromium } from "playwright";
@@ -156,6 +157,8 @@ const boot = () =>
 let server = boot();
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 875 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(7500);
 
@@ -476,6 +479,7 @@ try {
     "PR checkout and push passed with a bare remote, changed heads, dirty original checkout, shared PR prompt links, draft recovery, agent input, fork checks, watch deduplication, server restart and MCP unwatch.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   throw e;
 } finally {

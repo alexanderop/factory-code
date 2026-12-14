@@ -260,6 +260,12 @@ Expand device and file support, then fill in the remaining preferences and speci
 
 ## Verification
 
+The [testing guide](testing.md) maps local commands to the CI jobs. Tests run with disposable workspaces and simulated provider accounts.
+
+- [Maintenance tests](../tests/maintenance.test.ts) advance a virtual clock through archive, undo and retention, and keep a waiting task exclusive past the 30-entry history limit.
+- [Browser components](../tests/components.browser.test.ts) check keyboard approval and split diff comments. [Pairing](../tests/pairing.ts) checks consent and single-use links. [Daily workflow](../tests/daily.ts) queues changes in two offline tabs and follows delivery after reconnect.
+- [Remote recovery](../tests/environments.test.ts) drops a status reply, reopens SQLite and checks the runner receipt before accepting a shorter history. [Credit tests](../tests/credits.test.ts) simulate competing confirmations and a lost CLI response. [GraphQL tests](../tests/github-schema.test.ts) validate the query and mutation documents against a pinned GitHub schema.
+
 - [Connected workspace tests](../tests/connected.test.ts) exercise pairing, guest isolation, revocation, tunnel restrictions, pricing and quota decoding. [Account tests](../tests/accounts.test.ts) cover duplicate names and provider keys. No live credit was spent.
 - [Environment journey](../tests/environments.ts) runs two servers and the public client, checks text edits and PDF delivery, rejects stale writes and path escapes, creates and deletes a side chat, forks, rewinds, executes a remote action and checks read-only policy.
 - [Daily workflow](../tests/daily.ts) verifies diagnostics and outbox persistence. [Native sessions](../tests/nativeSessions.ts) checks scheduled continuation. The [workspace journey](../tests/journey.ts) checks both agent offers through MCP.

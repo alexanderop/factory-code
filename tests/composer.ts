@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { richComposer, readPrompt } from "./rich-composer.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -63,6 +64,8 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 875 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(7500);
 
@@ -514,6 +517,7 @@ try {
     "Live Markdown, per-thread undo, uploads, previews, downloads, follow-up ordering, provider input, queue recovery, prompt recall, citations, stash and prompt links passed",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   throw e;
 } finally {

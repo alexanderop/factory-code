@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { once } from "node:events";
 import {
@@ -28,6 +29,9 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 890 } });
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.setDefaultTimeout(7500);
@@ -218,6 +222,7 @@ try {
     "Archive folders, search, entry previews, downloads, encrypted ZIPs, TAR, gzip, pagination, recovery and responsive uploads passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   await screenshot("error");
   console.error((await page.locator("body").innerText()).slice(-900), errors);
   throw e;

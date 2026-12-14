@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { git } from "../server/adapters/workspace.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -47,6 +48,9 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.on("pageerror", (error) => errors.push(error.message));
@@ -424,6 +428,7 @@ try {
     "Worktree journey passed with wrapped terminal links, line and column navigation and unsaved changes.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error((await page.locator("body").innerText()).slice(-900), errors);
   throw e;
 } finally {

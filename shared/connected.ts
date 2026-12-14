@@ -4,6 +4,7 @@ import { Action } from "./contracts.ts";
 import { SidebarChange, SidebarTarget } from "./sidebar.ts";
 
 export const Pending = S.Struct({
+  id: S.optionalKey(S.String),
   title: S.String,
   version: S.Number,
   action: S.Union([

@@ -45,6 +45,7 @@ export const Automation = S.Struct({
   id: text,
   enabled: S.Boolean,
   revision: text,
+  activeRun: S.optionalKey(text),
   history: S.Array(S.Struct({ at: S.Int, run: text, error: text })),
 });
 

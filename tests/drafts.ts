@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -66,6 +67,8 @@ const context = await browser.newContext({
 });
 
 const page = await context.newPage();
+
+await traceJourney(page);
 
 page.setDefaultTimeout(7500);
 
@@ -264,6 +267,7 @@ try {
     "Independent draft sessions, storage, navigation, attachments and guarded undo passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-1500));
   throw e;
 } finally {

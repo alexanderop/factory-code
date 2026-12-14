@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { Schema as S } from "effect";
 import { chromium } from "playwright";
 import { once } from "node:events";
@@ -26,6 +27,9 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 const browser = await chromium.launch();
 const context = await browser.newContext();
 const page = await context.newPage();
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.on("pageerror", (error) => errors.push(error.message));
@@ -210,6 +214,7 @@ try {
     "Browser alerts, denied permission, sound, in-app navigation, unread persistence, background delivery, click-through and cross-tab clearing passed.",
   );
 } catch (error) {
+  await captureFailure(browser);
   console.error((await page.locator("body").innerText()).slice(-1250), errors);
   throw error;
 } finally {

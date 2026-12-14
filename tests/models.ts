@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -85,6 +86,8 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 875 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(7500);
 
@@ -406,6 +409,7 @@ try {
     "CLI discovery, reasoning shortcuts, project defaults, comparison drafts, model mentions, per-worktree CLI arguments and follow-up recovery passed",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   throw e;
 } finally {

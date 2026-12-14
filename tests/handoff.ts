@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -79,6 +80,8 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1250, height: 840 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(9500);
 
@@ -209,6 +212,7 @@ try {
     "Budgeted history, cross-provider messages, scoped MCP recovery, tool detail preferences, restart and single-turn fallback passed.",
   );
 } catch (error) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   throw error;
 } finally {

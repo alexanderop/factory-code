@@ -318,19 +318,15 @@ export const update = Workspace.update({
     $.model.reportBusy
       ? $.model
       : $.evolve({ reportBusy: true, error: "" }).run(
-          SaveOutbox.make({ items: [...$.model.outbox, item], send: -1 }),
+          SaveOutbox.make({ item, operation: "stage" }),
         ),
-  FlushItem: ($, { index, discard }) =>
+  FlushItem: ($, { item, discard }) =>
     $.model.reportBusy
       ? $.model
       : $.evolve({ reportBusy: true, error: "" }).run(
-          SaveOutbox.make({
-            items: discard
-              ? $.model.outbox.filter((_, i) => i !== index)
-              : $.model.outbox,
-            send: discard ? -1 : index,
-          }),
+          SaveOutbox.make({ item, operation: discard ? "discard" : "send" }),
         ),
+  SyncOutbox: ($, { items }) => $.evolve({ outbox: items }),
   OutboxSaved: ($, { items, error }) =>
     $.evolve({
       reportBusy: false,

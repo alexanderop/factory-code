@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { Predicate } from "effect";
 import { BrowserAction } from "../shared/browser.ts";
 import { chromium } from "playwright";
@@ -78,6 +79,8 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1470, height: 940 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(10000);
 
@@ -321,6 +324,7 @@ try {
     "Thread browser, annotations, capture, shared MCP and user control passed",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   throw e;
 } finally {

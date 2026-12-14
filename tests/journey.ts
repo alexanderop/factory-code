@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -90,6 +91,8 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 850 },
   });
+
+  await traceJourney(page);
 
   page.setDefaultTimeout(8000);
   const errors: string[] = [];
@@ -662,6 +665,9 @@ try {
   console.log(
     "Browser journey passed with visual editing, both scoped design agents, HTML tools and persisted approvals.",
   );
+} catch (error) {
+  await captureFailure(browser);
+  throw error;
 } finally {
   await browser.close();
 

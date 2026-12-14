@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { factoryClient } from "../shared/client.ts";
 import { Action } from "../shared/contracts.ts";
 import { DailyChange } from "../shared/daily.ts";
@@ -122,6 +123,8 @@ send({type:"result",subtype:"success",result,modelUsage:{test:{inputTokens:resum
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1250, height: 840 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(9500);
 
@@ -344,6 +347,7 @@ try {
     "Codex and Claude native sessions, restart, isolated prompts, missing-session recovery, usage deltas, clear and opt-out passed.",
   );
 } catch (error) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   throw error;
 } finally {

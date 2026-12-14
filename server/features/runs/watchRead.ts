@@ -3,7 +3,7 @@ import type { PullRef } from "../../../shared/pulls.ts";
 import type { WatchSnapshot } from "../../../shared/watches.ts";
 import type { GitHubApi } from "../../ports.ts";
 
-const query = `query FactoryCodeWatch($owner:String!, $repo:String!, $number:Int!, $cursor:String) {
+export const watchQuery = `query FactoryCodeWatch($owner:String!, $repo:String!, $number:Int!, $cursor:String) {
   viewer { login }
   repository(owner:$owner, name:$repo) {
     nameWithOwner
@@ -159,7 +159,7 @@ export async function readWatch(ref: PullRef, api: GitHubApi) {
   for (let page = 0; page < 50; page++) {
     const response = decode(
       await api("graphql", {
-        query,
+        query: watchQuery,
         variables: { owner, repo, number: ref.number, cursor },
       }),
     );

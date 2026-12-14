@@ -144,7 +144,7 @@ const viewed = S.Struct({
 
 const readViewed = S.decodeUnknownSync(viewed);
 
-const query =
+export const viewedQuery =
   "query($id:ID!,$after:String){node(id:$id){... on PullRequest{headRefOid autoMergeRequest{enabledAt} isInMergeQueue reviewThreads(first:100){nodes{id isResolved path line comments(last:20){nodes{body author{login}}}} pageInfo{hasNextPage}} files(first:100,after:$after){nodes{path viewerViewedState} pageInfo{hasNextPage endCursor}}}}}";
 
 export async function viewedPaths(api: Api, p: Detail) {
@@ -157,7 +157,10 @@ export async function viewedPaths(api: Api, p: Detail) {
     const {
       data: { node },
     } = readViewed(
-      await api("graphql", { query, variables: { id: p.node_id, after } }),
+      await api("graphql", {
+        query: viewedQuery,
+        variables: { id: p.node_id, after },
+      }),
     );
 
     if (node.headRefOid !== p.head.sha) throw Error("Head changed.");

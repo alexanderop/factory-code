@@ -49,9 +49,17 @@ function setup(invoke: Agent = async () => "Direct success") {
     scope,
   );
 
-  cleanup.push(() => {
+  let closed = false;
+
+  function close() {
+    if (closed) return;
+    closed = true;
     Effect.runSync(Scope.close(scope, Exit.void));
     store.close();
+  }
+
+  cleanup.push(() => {
+    close();
     rmSync(dir, { recursive: true, force: true });
   });
   const file = join(repo, "factory/factory.yaml");
@@ -76,7 +84,7 @@ function setup(invoke: Agent = async () => "Direct success") {
     return { project, start };
   };
 
-  return { file, inspectProject, store, engine, repo, dir };
+  return { file, inspectProject, store, engine, repo, dir, close };
 }
 
 it("keeps local direct conversations available when a project restricts execution", () => {
@@ -485,4 +493,128 @@ it("ignores late receipts after a transfer is cancelled and retires the token", 
   expect(count).toBe(0);
   expect(jobs.cancel(token)).toBe(false);
   stop();
+});
+
+it("recovers only the reviewed remote rewind after a lost reply and desktop restart", async () => {
+  const host = setup();
+  const client = setup();
+  const { project } = client.inspectProject();
+
+  const alias = "demo",
+    id = "remote-" + crypto.randomUUID();
+
+  const runner = hostedRuns(
+    host.engine,
+    { demo: host.repo },
+    false,
+    () => "head",
+    uploads(host.store.home).verify,
+    false,
+    undefined,
+    false,
+    undefined,
+    true,
+  );
+
+  const info = S.decodeUnknownSync(RemoteInfo)(
+    await runner.handle(RunnerRequest.cases.Inspect.make({ project: alias })),
+  );
+
+  await runner.handle(
+    RunnerRequest.cases.Start.make({
+      id,
+      project: alias,
+      revision: info.revision,
+      head: info.head,
+      provider: "codex",
+      model: "",
+      prompt: "Review me",
+      direct: true,
+    }),
+  );
+  await expect.poll(() => host.store.get(id).status).toBe("completed");
+  const fresh = host.store.get(id);
+  const paired = { workspace: true, streamCodex: false, steerClaude: false };
+  host.store.save({ ...fresh, paired });
+  client.store.setEnvironments([
+    {
+      id: "remote",
+      projects: { [project.id]: alias },
+      capabilities: {},
+      url: "http://127.0.0.1:1234",
+      name: "Team",
+      tokenKey: "FACTORY_CODE_TOKEN_TEST",
+    },
+  ]);
+  client.store.save({
+    ...fresh,
+    project: project.id,
+    cwd: "",
+    paired,
+    remote: {
+      name: "Team",
+      environment: "remote",
+      interactive: true,
+      project: alias,
+      version: fresh.updated,
+      notice: "",
+    },
+  });
+  let drop = false;
+
+  const desktop = (store: ReturnType<typeof openStore>) => {
+    const scope = Effect.runSync(Scope.make());
+    cleanup.push(() => Effect.runSync(Scope.close(scope, Exit.void)));
+
+    return makeEngine(
+      {
+        store,
+        ...localAdapters(store.home, new Map()),
+        runner: async (_, request) => {
+          if (drop && RunnerRequest.guards.Status(request)) {
+            drop = false;
+            throw Error("Lost status");
+          }
+
+          const reply = await runner.handle(request);
+
+          return S.decodeUnknownSync(S.Json)(JSON.parse(JSON.stringify(reply)));
+        },
+      },
+      scope,
+    );
+  };
+
+  const before = desktop(client.store);
+
+  const plan = await before.handle(
+    Action.cases.CheckRewind.make({ id, index: 0, version: fresh.updated }),
+  );
+
+  if (!("rewindPlan" in plan) || !plan.rewindPlan)
+    throw Error("Missing rewind plan.");
+  drop = true;
+  await expect(
+    before.handle(
+      Action.cases.Rewind.make({
+        id,
+        token: plan.rewindPlan.token,
+        files: false,
+      }),
+    ),
+  ).rejects.toThrow("Lost status");
+  expect(host.store.get(id).entries).toHaveLength(0);
+  client.close();
+  const restarted = openStore(client.store.home, ["codex"]);
+  cleanup.push(() => restarted.close());
+  const after = desktop(restarted);
+  const refresh = Action.cases.RefreshRunner.make({ id });
+  const committed = host.store.get(id);
+  host.store.save({ ...committed, rewindReceipt: crypto.randomUUID() });
+  await expect(after.handle(refresh)).rejects.toThrow("Unexpected remote run");
+  expect(restarted.get(id).entries.length).toBeGreaterThan(0);
+  host.store.save(committed);
+  await after.handle(refresh);
+  expect(restarted.get(id).entries).toHaveLength(0);
+  expect(restarted.get(id).rewindDraft?.prompt).toEqual("Review me");
 });

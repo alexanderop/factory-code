@@ -421,6 +421,7 @@ export const Run = S.Struct({
     ),
   ),
   goal: S.optionalKey(S.NullOr(ThreadGoal)),
+  rewindReceipt: S.optionalKey(S.String),
   rewindDraft: S.optionalKey(S.NullOr(RewindDraft)),
   permission: S.optionalKey(PermissionMode),
   paired: S.optionalKey(PairedOptions),
@@ -463,6 +464,7 @@ export const Run = S.Struct({
   organization: S.optionalKey(Organization),
   remote: S.optionalKey(
     S.Struct({
+      pendingRewind: S.optionalKey(S.String),
       environment: S.String,
       interactive: S.optionalKey(S.Boolean),
       permissionModes: S.optionalKey(S.Array(PermissionMode)),
@@ -501,6 +503,7 @@ export const Run = S.Struct({
   created: S.Number,
   updated: S.Number,
   archived: S.Boolean,
+  archivedAt: S.optionalKey(S.Number),
   factory: Factory,
 });
 

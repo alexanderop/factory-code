@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -67,6 +68,8 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 875 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(7500);
 
@@ -219,6 +222,7 @@ try {
     "Historical and nested forks, related threads, source draft, inherited checkpoints, shared files, fresh conversation and one-time merge back passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   throw e;
 } finally {

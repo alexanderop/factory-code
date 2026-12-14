@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -53,6 +54,8 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 875 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(7500);
 
@@ -198,15 +201,20 @@ try {
   await field("Find in diff").fill("items");
   await see("1 of 3");
   await field("Find in diff").press("Escape");
-  await page.locator(".pr-file").evaluate((file) => {
-    const nodes = file.querySelectorAll(".patch-add .line-text");
-    const range = document.createRange();
-    range.setStart(nodes[0].firstChild!, 1);
-    range.setEnd(nodes[1].firstChild!, 4);
-    window.getSelection()!.removeAllRanges();
-    window.getSelection()!.addRange(range);
-    nodes[1].dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+  const first = button("Comment on lib/sort.ts:1");
+  const second = button("Comment on lib/sort.ts:2");
+  await second.scrollIntoViewIfNeeded();
+
+  const start = await first.boundingBox(),
+    end = await second.boundingBox();
+
+  assert(start && end);
+  await page.mouse.move(start.x + start.width + 12, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width + 48, end.y + end.height / 2, {
+    steps: 8,
   });
+  await page.mouse.up();
   await click("Comment on selection");
   await field("Line comment").fill("Keep sorting");
   await click("Save draft comment");
@@ -254,6 +262,7 @@ try {
     "GitHub fixture passed PR filters, checks, commits, viewed files, persistent drafts, stale review protection, requests and merge.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   throw e;
 } finally {

@@ -73,7 +73,7 @@ function archive(run: Run, value: boolean, now: number) {
       ? resumeThread(run, now)
       : run;
 
-  return { ...base, archived: value };
+  return { ...base, archived: value, archivedAt: value ? now : 0 };
 }
 
 function groupName(input: string) {
@@ -241,6 +241,7 @@ function snapshot(r: Run) {
     sidebarPosition: r.sidebarPosition ?? null,
     triage: r.triage ?? awake,
     archived: r.archived,
+    archivedAt: r.archivedAt ?? 0,
   };
 }
 
@@ -251,6 +252,7 @@ const sameSnapshot = S.toEquivalence(
     sidebarPosition: S.NullOr(SidebarPosition),
     triage: Triage,
     archived: S.Boolean,
+    archivedAt: S.Number,
   }),
 );
 

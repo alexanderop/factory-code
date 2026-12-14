@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { zipFixture, secret } from "./archiveFixture.ts";
 import { inventory } from "./databaseFixture.ts";
 import { manual } from "./pdfFixture.ts";
@@ -53,6 +54,7 @@ assert(local && !Predicate.isString(local));
 
 try {
   const page = await app.firstWindow({ timeout: 15000 });
+  await traceJourney(page);
   page.setDefaultTimeout(5000);
   await page.getByRole("button", { name: "Approve & continue" }).waitFor();
   assert.equal(await page.title(), "Factory Code — Local workspace");
@@ -355,6 +357,9 @@ try {
   console.log(
     "Electron verified terminal splits and pane shortcuts, notification routing and badges with simulated OS delivery, folder mentions, file previews, simulated external links, native controls and YAML autocomplete.",
   );
+} catch (error) {
+  await captureFailure(app.context());
+  throw error;
 } finally {
   preview.close();
   await app.close();

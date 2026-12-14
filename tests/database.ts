@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { once } from "node:events";
 import {
@@ -22,6 +23,9 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 890 } });
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.setDefaultTimeout(7500);
@@ -177,13 +181,11 @@ try {
   await click("Open sales.sqlite3");
   await panel.getByText(/write-ahead log/).waitFor();
   await page.keyboard.press("Control+n");
-  await page
-    .getByLabel("Attach files", { exact: true })
-    .setInputFiles({
-      name: "inventory.snapshot",
-      mimeType: "application/octet-stream",
-      buffer: bytes,
-    });
+  await page.getByLabel("Attach files", { exact: true }).setInputFiles({
+    name: "inventory.snapshot",
+    mimeType: "application/octet-stream",
+    buffer: bytes,
+  });
   await click("Preview inventory.snapshot");
   await picker.waitFor();
   await page.setViewportSize({ width: 410, height: 790 });
@@ -209,6 +211,7 @@ try {
     "SQLite file and attachment previews, generated columns, paging, table focus, sort, filter, exact values, exports, read-only snapshot and retry passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   await screenshot("error");
   console.error((await page.locator("body").innerText()).slice(-800), errors);
   throw e;

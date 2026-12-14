@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { createServer } from "node:http";
 import { Predicate } from "effect";
 import { chromium } from "playwright";
@@ -113,6 +114,9 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1370, height: 875 } });
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.on("pageerror", (error) => errors.push(error.message));
@@ -271,6 +275,7 @@ try {
     "Project actions, worktree setup, preview, child process cleanup and error output passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error((await page.locator("body").innerText()).slice(-1400), errors);
   throw e;
 } finally {

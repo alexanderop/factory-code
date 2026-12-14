@@ -212,6 +212,9 @@ async function liveLimits(home: string) {
   return rows.flat();
 }
 
+const redeeming = new Set<string>();
+const uncertain = new Map<string, string>();
+
 async function redeem(home: string, token: string) {
   const pending = resets.get(token);
   resets.delete(token);
@@ -219,26 +222,48 @@ async function redeem(home: string, token: string) {
   if (!pending || pending.expires < Date.now())
     throw Error("Refresh limits and review this credit again.");
 
-  return withAccount(home, "codex", async () => {
-    const live = await readLimits();
+  if (redeeming.has(pending.account))
+    throw Error("A reset is already in progress for this account.");
+  redeeming.add(pending.account);
 
-    if (
-      pending.profile !== accountId() ||
-      pending.account !== live.accountId ||
-      !live.rateLimitResetCredits?.credits?.some(
-        (c) => c.id === pending.creditId && c.status === "available",
+  try {
+    return await withAccount(home, "codex", async () => {
+      const live = await readLimits();
+
+      if (
+        pending.profile !== accountId() ||
+        pending.account !== live.accountId ||
+        !live.rateLimitResetCredits?.credits?.some(
+          (c) => c.id === pending.creditId && c.status === "available",
+        )
       )
-    )
-      throw Error("Credit or account changed. Read limits again.");
+        throw Error("Credit or account changed. Read limits again.");
 
-    const result = await codexRead(
-      "account/rateLimitResetCredit/consume",
-      { creditId: pending.creditId, idempotencyKey: token },
-      (input) => S.decodeUnknownSync(S.Struct({ outcome: S.String }))(input),
-    );
+      // Confirmation tokens are single-use. The provider key survives ambiguous failures.
+      const key = JSON.stringify([pending.account, pending.creditId]);
+      const idempotencyKey = uncertain.get(key) ?? crypto.randomUUID();
+      uncertain.set(key, idempotencyKey);
 
-    return [{ title: "Codex credit", detail: result.outcome }];
-  });
+      const result = await codexRead(
+        "account/rateLimitResetCredit/consume",
+        { creditId: pending.creditId, idempotencyKey },
+        (input) => S.decodeUnknownSync(S.Struct({ outcome: S.String }))(input),
+      );
+
+      uncertain.delete(key);
+
+      for (const [id, other] of resets)
+        if (
+          other.account === pending.account &&
+          other.creditId === pending.creditId
+        )
+          resets.delete(id);
+
+      return [{ title: "Codex credit", detail: result.outcome }];
+    });
+  } finally {
+    redeeming.delete(pending.account);
+  }
 }
 
 export function quota(input: S.Json | typeof usage.Type) {

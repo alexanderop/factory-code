@@ -26,6 +26,7 @@ function ruleKey(
         job.details,
         job.reason,
         job.scope,
+        ...(job.commandScope ? [job.commandScope] : []),
       ]),
     )
     .digest("hex");

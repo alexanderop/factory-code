@@ -68,6 +68,7 @@ export type PermissionChoice = typeof PermissionChoice.Type;
 export const PermissionDetail = S.Struct({
   form: S.optionalKey(S.Boolean),
   title: S.String,
+  commandScope: S.optionalKey(S.String),
   details: S.String,
   reason: S.String,
   scope: S.String,

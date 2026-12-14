@@ -74,6 +74,8 @@ const approval = S.is(
     itemId: S.String,
     reason: opt,
     command: opt,
+    environmentId: opt,
+    additionalPermissions: S.optionalKey(S.NullOr(object)),
     cwd: opt,
     kind: opt,
     grantRoot: opt,
@@ -271,6 +273,8 @@ export function codexApprovals(
         grantRoot,
       } = params;
 
+      let commandScope = "";
+
       let title = "",
         details = "",
         scope = cwd ?? "";
@@ -281,8 +285,21 @@ export function codexApprovals(
         if (!command && !networkApprovalContext) return false;
         title =
           params.kind === "writeStdin" ? "Send terminal input" : "Run command";
+        // Bind remembered decisions to structured inputs independently of display formatting.
+        commandScope = JSON.stringify([
+          params.kind,
+          command,
+          cwd,
+          params.environmentId,
+          params.additionalPermissions,
+          networkApprovalContext,
+        ]);
         details = [
           command,
+          params.environmentId && "Environment: " + params.environmentId,
+          params.additionalPermissions &&
+            "Additional permissions: " +
+              JSON.stringify(params.additionalPermissions, null, 2),
           networkApprovalContext &&
             JSON.stringify(networkApprovalContext, null, 2),
         ]
@@ -310,7 +327,14 @@ export function codexApprovals(
 
       try {
         const close = request(
-          { title, details, reason: params.reason ?? "", scope, session },
+          {
+            title,
+            details,
+            reason: params.reason ?? "",
+            scope,
+            session,
+            commandScope,
+          },
           (choice) => {
             if (!pending.delete(id))
               throw Error("Codex cancelled this request.");

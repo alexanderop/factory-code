@@ -208,6 +208,11 @@ export function remoteRunner(
 
     if (remote.version > snapshot.updated) return;
     const fresh = restoreFiles(snapshot, remote.files);
+    // A prior call may have committed on the runner before its response was lost.
+    rewind ||=
+      !!remote.pendingRewind &&
+      fresh.rewindReceipt === remote.pendingRewind &&
+      fresh.updated > remote.version;
     validatePermissions(fresh, !!remote.permissionModes, permissionModes, jobs);
 
     if (
@@ -278,6 +283,7 @@ export function remoteRunner(
         ...remote,
         ...modeFields(permissionModes),
         version: fresh.updated,
+        pendingRewind: "",
         notice: "",
       },
     };
@@ -998,6 +1004,13 @@ export function remoteRunner(
             : branchPoint(parent, "reply" in action ? action.reply : null)))
     )
       throw Error("Refresh the remote workspace first.");
+
+    if (Action.guards.Rewind(action)) {
+      store.save({
+        ...parent,
+        remote: { ...remote, pendingRewind: action.token },
+      });
+    }
 
     const result = S.decodeUnknownSync(WorkspaceResult)(
       await call(

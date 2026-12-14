@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -58,6 +59,9 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1370, height: 875 } });
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.on("pageerror", (error) => errors.push(error.message));
@@ -202,6 +206,7 @@ try {
     "Project moves, terminal replacement, missing folder checks, shared project repair, drag, context menu and fresh scratch recovery passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error((await page.locator("body").innerText()).slice(-1400), errors);
   throw e;
 } finally {

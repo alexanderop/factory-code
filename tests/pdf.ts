@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { once } from "node:events";
 import {
@@ -22,6 +23,9 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 890 } });
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.setDefaultTimeout(7500);
@@ -243,6 +247,13 @@ try {
     false,
   );
   await page.waitForFunction(() => !document.querySelector(".pdf-reader"));
+  // The host unmounts before Chromium delivers its worker-close events.
+  await Promise.all(
+    page
+      .workers()
+      .filter((w) => w.url().includes("pdf.worker"))
+      .map((worker) => worker.waitForEvent("close", { timeout: 5000 })),
+  );
   assert.equal(
     page.workers().filter((w) => w.url().includes("pdf.worker")).length,
     0,
@@ -252,6 +263,7 @@ try {
     "PDF workspace, navigation, search, rotation, zoom, download, recovery and encrypted uploads passed",
   );
 } catch (e) {
+  await captureFailure(browser);
   await screenshot("error");
   console.error((await page.locator("body").innerText()).slice(-800), errors);
   throw e;

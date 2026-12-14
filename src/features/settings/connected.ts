@@ -212,7 +212,7 @@ export function connectedPanel(h: H, m: Model) {
               !form.message?.trim(),
             ),
           ),
-        m.outbox.map((item, index) =>
+        m.outbox.map((item) =>
           h.div(
             h.strong(item.title),
             h.p(
@@ -228,10 +228,10 @@ export function connectedPanel(h: H, m: Model) {
             ),
             button(
               "Send now",
-              Msg.FlushItem({ index, discard: false }),
+              Msg.FlushItem({ item, discard: false }),
               !m.online,
             ),
-            button("Discard", Msg.FlushItem({ index, discard: true })),
+            button("Discard", Msg.FlushItem({ item, discard: true })),
           ),
         ),
       ),

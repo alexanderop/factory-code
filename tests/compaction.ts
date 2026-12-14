@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -92,6 +93,8 @@ const context = await browser.newContext({
 
 const page = await context.newPage();
 
+await traceJourney(page);
+
 page.setDefaultTimeout(7500);
 
 const errors: string[] = [];
@@ -175,6 +178,7 @@ try {
     "Context usage, Codex and Claude compaction, restart, mobile and rewind passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-1500));
   throw e;
 } finally {

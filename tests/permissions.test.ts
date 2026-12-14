@@ -323,3 +323,50 @@ it("applies editable rules to identical input and scope only", async () => {
   expect(reply).toHaveBeenLastCalledWith("deny");
   expect(service.snapshot()).toHaveLength(2);
 });
+
+it("asks again when Codex changes environment or expands an approved command's permissions", async () => {
+  const { channel, service } = fixture();
+  const send = vi.fn();
+  const adapter = codexApprovals(channel.request, send);
+
+  const base = {
+    threadId: "t",
+    turnId: "turn",
+    command: "pnpm test",
+    environmentId: "local",
+  };
+
+  const method = "item/commandExecution/requestApproval";
+  adapter.handle(1, method, { ...base, itemId: "one" }, "t", "turn");
+  service.decide(
+    Action.cases.DecidePermission.make({
+      id: run.id,
+      key: service.snapshot()[0].key,
+      choice: "allow",
+      remember: true,
+    }),
+  );
+  adapter.handle(
+    2,
+    method,
+    { ...base, itemId: "two", environmentId: "remote" },
+    "t",
+    "turn",
+  );
+  adapter.handle(
+    3,
+    method,
+    {
+      ...base,
+      itemId: "three",
+      additionalPermissions: { network: { enabled: true } },
+    },
+    "t",
+    "turn",
+  );
+  adapter.handle(4, method, { ...base, itemId: "four" }, "t", "turn");
+  await Promise.resolve();
+  expect(send.mock.calls.map(([r]) => r.id)).toEqual([1, 4]);
+  expect(service.snapshot()).toHaveLength(2);
+  expect(JSON.stringify(service.snapshot())).toContain("network");
+});

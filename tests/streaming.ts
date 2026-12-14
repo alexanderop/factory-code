@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -94,6 +95,8 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 875 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(7500);
 
@@ -228,6 +231,7 @@ try {
     "Codex and Claude reply streaming, reconnect, concurrent side chat, refusal of interactive requests, failure, stop and recovery passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   throw e;
 } finally {

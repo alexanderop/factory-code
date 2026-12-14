@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium, type Locator } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -32,6 +33,9 @@ const context = await browser.newContext({
 });
 
 const page = await context.newPage();
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.on("pageerror", (error) => errors.push(error.message));
@@ -286,6 +290,7 @@ try {
     "Terminal splits, drawer and pane resizing, four live PTYs, two tabs, focus, shortcuts, detach, reload and mobile layout passed.",
   );
 } catch (error) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   await screenshot("failed");
   throw error;

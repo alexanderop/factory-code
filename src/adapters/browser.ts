@@ -1,4 +1,4 @@
-import { outbox } from "./connected.ts";
+import { outbox, outboxKey } from "./connected.ts";
 import {
   formulaSelection,
   copyFormula,
@@ -591,6 +591,9 @@ export function browserEvents(state: BrowserState) {
       }
 
       function syncStash(e: StorageEvent) {
+        if (e.key === null || e.key === outboxKey)
+          emit(Msg.SyncOutbox({ items: outbox() }));
+
         if (e.key === null || e.key === pricesKey)
           emit(Msg.PricesSaved({ prices: readPrices(), error: "" }));
 

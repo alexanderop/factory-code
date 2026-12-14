@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -62,6 +63,9 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.on("pageerror", (error) => errors.push(error.message));
@@ -232,6 +236,7 @@ try {
     "Project folders, Working preferences, settled pagination, groups, drag, snooze, undo, isolated drafts and approval protection passed.",
   );
 } catch (error) {
+  await captureFailure(browser);
   console.error(
     (await page.locator("body").innerText()).slice(0, 1700),
     errors,

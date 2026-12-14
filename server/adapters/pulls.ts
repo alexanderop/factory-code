@@ -208,18 +208,12 @@ export async function pullRequest(
     );
   }
 
-  async function mutate(name: string, input: Record<string, string>) {
-    const type = name[0].toUpperCase() + name.slice(1) + "Input";
+  async function mutate(name: Mutation, input: Record<string, string>) {
     const clientMutationId = crypto.randomUUID();
 
     const response = mark(
       await api("graphql", {
-        query:
-          "mutation($input:" +
-          type +
-          "!){" +
-          name +
-          "(input:$input){clientMutationId}}",
+        query: mutationQuery(name),
         variables: { input: { ...input, clientMutationId } },
       }),
     );
@@ -307,4 +301,30 @@ export async function pullRequest(
     throw Error(result.message || "GitHub could not merge this pull request.");
 
   return saved("Pull request merged.");
+}
+
+export const mutations = [
+  "addPullRequestReviewThreadReply",
+  "resolveReviewThread",
+  "unresolveReviewThread",
+  "disablePullRequestAutoMerge",
+  "dequeuePullRequest",
+  "enablePullRequestAutoMerge",
+  "enqueuePullRequest",
+  "markFileAsViewed",
+  "unmarkFileAsViewed",
+] as const;
+
+type Mutation = (typeof mutations)[number];
+
+export function mutationQuery(name: Mutation) {
+  const type = name[0].toUpperCase() + name.slice(1) + "Input";
+
+  return (
+    "mutation($input:" +
+    type +
+    "!){" +
+    name +
+    "(input:$input){clientMutationId}}"
+  );
 }

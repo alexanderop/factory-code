@@ -1,0 +1,15 @@
+name: Setup Factory Code
+description: Install the pinned toolchain and dependencies for an isolated job
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: 26
+        package-manager-cache: false
+    - shell: bash
+      run: |
+        npm install --global pnpm@12.29.0
+        pnpm install --frozen-lockfile
+        git config --global user.name "Factory Code tests"
+        git config --global user.email "tests@localhost"

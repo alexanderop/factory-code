@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { viewers } from "./viewer.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
@@ -99,6 +100,9 @@ const context = await browser.newContext({
 });
 
 const page = await context.newPage();
+
+// Playwright DOM snapshots inject scripts into the deliberately sandboxed preview.
+await traceJourney(page, false);
 
 page.setDefaultTimeout(7500);
 
@@ -274,6 +278,7 @@ try {
     "Markdown replies, clipboard, tables, footnotes, search, math, local links, unsaved edits, undo and attachment preview passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-1500));
   throw e;
 } finally {

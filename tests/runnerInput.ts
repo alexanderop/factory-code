@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { chromium } from "playwright";
@@ -207,6 +208,8 @@ const context = await browser.newContext({
 });
 
 const page = await context.newPage();
+
+await traceJourney(page);
 
 page.setDefaultTimeout(9500);
 
@@ -538,6 +541,7 @@ try {
     "Paired permission selection, Codex and Claude approvals, cancellation, file delivery, live reply recovery, steering, question answers, queue edits, pause, restart and remote follow-up passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(
     (
       await page

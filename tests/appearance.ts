@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -32,6 +33,9 @@ const context = await browser.newContext({
 });
 
 const page = await context.newPage();
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.on("pageerror", (error) => errors.push(error.message));
@@ -248,6 +252,7 @@ try {
     "Appearance presets, pairing, OS updates, custom themes, reload, terminal and editor continuity passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error((await page.locator("body").innerText()).slice(-900), errors);
   throw e;
 } finally {

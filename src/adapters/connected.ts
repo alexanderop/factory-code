@@ -8,13 +8,17 @@ import {
 import { Msg } from "../app/model.ts";
 import { ConnectCommand, SaveOutbox } from "../app/ports.ts";
 
-const key = "factory-code.outbox.v1";
+export const outboxKey = "factory-code.outbox.v1";
+
+function readQueue() {
+  return S.decodeSync(S.fromJsonString(Outbox))(
+    localStorage.getItem(outboxKey) ?? "[]",
+  );
+}
 
 export function outbox() {
   try {
-    return S.decodeSync(S.fromJsonString(Outbox))(
-      localStorage.getItem(key) ?? "[]",
-    );
+    return readQueue();
   } catch {
     return [];
   }
@@ -59,17 +63,39 @@ export const connectedLayer = ConnectCommand.toLayer(
 );
 
 export const outboxLayer = SaveOutbox.toLayer(
-  Effect.succeed(({ items, send }) =>
+  Effect.succeed(({ item, operation }) =>
     Effect.tryPromise({
-      try: async (signal) => {
-        S.decodeUnknownSync(Outbox)(items);
+      // Serialize read-modify-write across desktop windows as well as browser tabs.
+      try: (signal) =>
+        navigator.locks.request(outboxKey, { signal }, async () => {
+          const items = readQueue();
 
-        if (send >= 0) await post("outbox", items[send], signal);
-        const next = items.filter((_, i) => i !== send);
-        localStorage.setItem(key, JSON.stringify(next));
+          const index = items.findIndex((row) =>
+            item.id
+              ? row.id === item.id
+              : JSON.stringify(row) === JSON.stringify(item),
+          );
 
-        return Msg.OutboxSaved({ items: next, error: "" });
-      },
+          if (operation !== "stage" && index < 0)
+            throw Error("The queue changed in another window.");
+
+          if (operation === "send")
+            await post(
+              "outbox",
+              items[index],
+              AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+            );
+
+          const next =
+            operation === "stage"
+              ? [...items, { ...item, id: crypto.randomUUID() }]
+              : items.filter((_, i) => i !== index);
+
+          S.decodeUnknownSync(Outbox)(next);
+          localStorage.setItem(outboxKey, JSON.stringify(next));
+
+          return Msg.OutboxSaved({ items: next, error: "" });
+        }),
       catch: (e) =>
         Msg.OutboxSaved({
           items: outbox(),

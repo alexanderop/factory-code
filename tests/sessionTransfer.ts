@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -88,6 +89,8 @@ async function launch(script: string, extra: Record<string, string>) {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1250, height: 850 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(9500);
 
@@ -202,6 +205,7 @@ try {
     "Native fork, rollback, interrupted resume and two-way runner handoff passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(
     (
       await page

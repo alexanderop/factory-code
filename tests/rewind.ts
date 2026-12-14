@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -62,6 +63,8 @@ const context = await browser.newContext({
 });
 
 const page = await context.newPage();
+
+await traceJourney(page);
 
 page.setDefaultTimeout(7500);
 
@@ -155,13 +158,11 @@ try {
     .getByText("note.txt", { exact: true })
     .waitFor();
 
-  const bounds = await page
-    .getByRole("dialog")
-    .evaluate((node) => ({
-      visible: node.clientWidth,
-      total: node.scrollWidth,
-      window: document.documentElement.scrollWidth,
-    }));
+  const bounds = await page.getByRole("dialog").evaluate((node) => ({
+    visible: node.clientWidth,
+    total: node.scrollWidth,
+    window: document.documentElement.scrollWidth,
+  }));
 
   assert.equal(bounds.window, 390);
   assert.equal(bounds.visible, bounds.total);
@@ -191,6 +192,7 @@ try {
     "Review, stash, recover prompt, attachment, both rewind modes and fresh sessions passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-1500));
   throw e;
 } finally {

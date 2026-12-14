@@ -49,11 +49,19 @@ export async function previewResource(
 export function tunnels(resource: RunService["runnerPreview"]) {
   const open = new Map<string, { url: string; server: Server }>();
 
-  function close(id: string) {
+  // A close must invalidate opens that are still probing or binding.
+  const pending = new Map<string, Set<symbol>>();
+
+  function dispose(id: string) {
     const slot = open.get(id);
     slot?.server.close();
     slot?.server.closeAllConnections();
     open.delete(id);
+  }
+
+  function close(id: string) {
+    pending.delete(id);
+    dispose(id);
   }
 
   async function manage(
@@ -67,65 +75,82 @@ export function tunnels(resource: RunService["runnerPreview"]) {
       return [{ title: "Tunnel closed", detail: "" }];
     }
 
-    await resource(id, action.port, "/");
-    close(id);
+    const ticket = Symbol();
+    const waiting = pending.get(id) ?? new Set<symbol>();
+    pending.set(id, waiting);
+    waiting.add(ticket);
 
-    const server = createServer(async (req, res) => {
-      if (
-        req.headers.host !== "127.0.0.1:" + req.socket.localPort ||
-        req.method !== "GET" ||
-        req.headers["sec-fetch-site"] === "cross-site" ||
-        (req.headers.origin &&
-          req.headers.origin !== "http://" + req.headers.host)
-      ) {
-        res.writeHead(403);
+    try {
+      await resource(id, action.port, "/");
 
-        return res.end();
+      const server = createServer(async (req, res) => {
+        if (
+          req.headers.host !== "127.0.0.1:" + req.socket.localPort ||
+          req.method !== "GET" ||
+          req.headers["sec-fetch-site"] === "cross-site" ||
+          (req.headers.origin &&
+            req.headers.origin !== "http://" + req.headers.host)
+        ) {
+          res.writeHead(403);
+
+          return res.end();
+        }
+
+        try {
+          const reply = await resource(id, action.port, req.url ?? "/");
+          res.writeHead(reply.status, {
+            "Content-Type": reply.mime,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Content-Security-Policy":
+              "frame-ancestors 'none'; worker-src 'none'",
+          });
+          res.end(Buffer.from(reply.body, "base64"));
+        } catch {
+          res.writeHead(502);
+          res.end("Runner preview unavailable.");
+        }
+      });
+
+      await new Promise<void>((ok, fail) => {
+        server.once("error", fail);
+        server.listen(0, "127.0.0.1", ok);
+      });
+      const addr = server.address();
+
+      if (!addr || Predicate.isString(addr)) throw Error("Cannot open tunnel.");
+      const url = "http://127.0.0.1:" + addr.port;
+
+      if (pending.get(id) !== waiting) {
+        server.close();
+        throw Error("Tunnel opening cancelled.");
       }
 
-      try {
-        const reply = await resource(id, action.port, req.url ?? "/");
-        res.writeHead(reply.status, {
-          "Content-Type": reply.mime,
-          "Cache-Control": "no-store",
-          "X-Content-Type-Options": "nosniff",
-          "Cross-Origin-Resource-Policy": "same-origin",
-          "Content-Security-Policy":
-            "frame-ancestors 'none'; worker-src 'none'",
-        });
-        res.end(Buffer.from(reply.body, "base64"));
-      } catch {
-        res.writeHead(502);
-        res.end("Runner preview unavailable.");
-      }
-    });
+      dispose(id);
+      open.set(id, { url, server });
 
-    await new Promise<void>((ok, fail) => {
-      server.once("error", fail);
-      server.listen(0, "127.0.0.1", ok);
-    });
-    const addr = server.address();
+      const timer = setTimeout(() => {
+        if (open.get(id)?.server === server) close(id);
+      }, 3600000);
 
-    if (!addr || Predicate.isString(addr)) throw Error("Cannot open tunnel.");
-    const url = "http://127.0.0.1:" + addr.port;
-    open.set(id, { url, server });
+      timer.unref();
+      server.once("close", () => clearTimeout(timer));
 
-    const timer = setTimeout(() => {
-      if (open.get(id)?.server === server) close(id);
-    }, 3600000);
+      return [
+        {
+          title: "Runner port " + action.port,
+          detail:
+            "Open the browser in this thread and choose " +
+            url +
+            ". GET requests only. Expires in one hour.",
+        },
+      ];
+    } finally {
+      waiting.delete(ticket);
 
-    timer.unref();
-    server.once("close", () => clearTimeout(timer));
-
-    return [
-      {
-        title: "Runner port " + action.port,
-        detail:
-          "Open the browser in this thread and choose " +
-          url +
-          ". GET requests only. Expires in one hour.",
-      },
-    ];
+      if (!waiting.size && pending.get(id) === waiting) pending.delete(id);
+    }
   }
 
   return {
@@ -136,6 +161,8 @@ export function tunnels(resource: RunService["runnerPreview"]) {
       return slot ? [slot.url] : [];
     },
     stop: () => {
+      pending.clear();
+
       for (const id of open.keys()) close(id);
     },
   };

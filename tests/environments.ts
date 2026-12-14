@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { manual } from "./pdfFixture.ts";
 import { DailyChange } from "../shared/daily.ts";
 import { factoryClient } from "../shared/client.ts";
@@ -69,6 +70,8 @@ async function launch(script: string, extra: Record<string, string>) {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1250, height: 850 } });
+
+await traceJourney(page);
 
 page.setDefaultTimeout(9500);
 
@@ -379,6 +382,7 @@ try {
     "Remote host, environment picker, cancellation, workflow, diff, restart, approval and direct local fallback passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(
     (
       await page

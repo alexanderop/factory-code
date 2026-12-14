@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -91,6 +92,8 @@ const context = await browser.newContext({
 });
 
 const page = await context.newPage();
+
+await traceJourney(page);
 
 page.setDefaultTimeout(7500);
 
@@ -265,6 +268,7 @@ try {
     "Live tool updates, speech status, visibility, search, recovery, turn diff and Claude follow-up passed.",
   );
 } catch (e) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-1500));
   throw e;
 } finally {

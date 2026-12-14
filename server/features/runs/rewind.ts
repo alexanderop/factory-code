@@ -32,6 +32,7 @@ function truncate(run: Run, plan: RewindPlan, diff: string): Run {
     pendingMerge: merged ? { ...merged, token: crypto.randomUUID() } : null,
     goal: null,
     nativeSession: branchSession(run, { ...run, workspaceVersion }, entries),
+    rewindReceipt: run.paired ? plan.token : "",
     rewindDraft: { prompt, attachments },
     entries,
     checkpoints: run.checkpoints?.filter((p) => p.index < cut) ?? [],

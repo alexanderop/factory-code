@@ -67,7 +67,9 @@ export function dailyService(
       (p) => p.id === job.project,
     );
 
-    const recent = new Set(job.history.map((h) => h.run));
+    // Older settings only have history. Keep active work independent of its display limit.
+    const activeRun =
+      job.activeRun ?? job.history.find((h) => h.run)?.run ?? "";
 
     const history = [
       { at: now, run: "", error: "Interrupted during dispatch" },
@@ -104,7 +106,7 @@ export function dailyService(
           "Project settings changed. Edit and save the automation again.",
         );
 
-      if (runs.some((r) => recent.has(r.id) && busy(r)))
+      if (runs.some((r) => r.id === activeRun && busy(r)))
         throw Error("Skipped because the previous run is still active.");
       const prior = continuation(job);
       run = act(
@@ -124,7 +126,11 @@ export function dailyService(
       error = explain(e).slice(0, 500);
     }
 
-    put({ ...next, history: [{ at: now, run, error }, ...history.slice(1)] });
+    put({
+      ...next,
+      activeRun: run || activeRun,
+      history: [{ at: now, run, error }, ...history.slice(1)],
+    });
 
     return run;
   }
@@ -274,6 +280,8 @@ export function dailyService(
         model: c.model,
         next: c.next,
         minutes: c.minutes,
+        activeRun:
+          prior?.activeRun ?? prior?.history.find((h) => h.run)?.run ?? "",
         history: prior?.history ?? [],
       });
     } else {
@@ -320,7 +328,8 @@ export function dailyService(
         run.project === scratchId &&
         run.archived &&
         run.folder &&
-        age >= settings.scratchDays * 86400000 &&
+        now - (run.archivedAt || run.updated) >=
+          settings.scratchDays * 86400000 &&
         !store.state().runs.some((r) => r.id !== run.id && r.cwd === run.cwd)
       ) {
         act(

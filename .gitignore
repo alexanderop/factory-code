@@ -11,3 +11,5 @@ dist/
 *.sqlite-*
 .factory-code/
 .foundry-local/
+
+/test-results/

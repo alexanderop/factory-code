@@ -1,4 +1,4 @@
-import { Outbox, Connected } from "../../shared/connected.ts";
+import { Pending, Connected } from "../../shared/connected.ts";
 import { ServersRequest } from "../../shared/terminal.ts";
 import { ProjectRequest } from "../../shared/projectActions.ts";
 import { DiscoveryRequest } from "../../shared/models.ts";
@@ -26,7 +26,14 @@ export class ConnectCommand extends Command.Service<ConnectCommand>()(
 
 export class SaveOutbox extends Command.Service<SaveOutbox>()(
   "FactoryCode.outbox",
-  { args: { items: Outbox, send: Schema.Int }, success: Msg, mode: "queue" },
+  {
+    args: {
+      item: Pending,
+      operation: Schema.Literals(["stage", "send", "discard"]),
+    },
+    success: Msg,
+    mode: "queue",
+  },
 ) {}
 
 export class SubmitAction extends Command.Service<SubmitAction>()(

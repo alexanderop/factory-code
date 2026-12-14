@@ -1,3 +1,4 @@
+import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -53,7 +54,15 @@ const server = spawn(process.execPath, ["server/main.ts"], {
 });
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1380, height: 920 } });
+
+const context = await browser.newContext({
+  viewport: { width: 1380, height: 920 },
+});
+
+const page = await context.newPage();
+
+await traceJourney(page);
+
 const errors: string[] = [];
 
 page.on("pageerror", (err) => errors.push(err.message));
@@ -117,18 +126,45 @@ try {
   await click("Diagnostics");
   await page.getByText("Installed agents", { exact: true }).waitFor();
   await click("Outbox");
+  const other = await context.newPage();
+  other.setDefaultTimeout(7500);
+  await other.goto(page.url());
+
+  for (const name of ["Settings", "Connected workspaces", "Outbox"])
+    await other.getByRole("button", { name, exact: true }).click();
+  await context.setOffline(true);
   await field("Follow-up message").fill("Offline test");
   await click("Queue on this device");
   await page.getByText("Offline test", { exact: true }).waitFor();
+  await other
+    .getByRole("textbox", { name: "Follow-up message" })
+    .fill("Prepared request from another tab");
+  await other.getByRole("button", { name: "Queue on this device" }).click();
+  await other
+    .getByText("Prepared request from another tab", { exact: true })
+    .waitFor();
+  await page
+    .getByText("Prepared request from another tab", { exact: true })
+    .waitFor();
+  await context.setOffline(false);
   await page.reload();
   await click("Settings");
   await click("Connected workspaces");
   await click("Outbox");
   await page.getByText("Offline test", { exact: true }).waitFor();
-  await click("Discard");
+  await button("Discard").first().click();
   await page
     .getByText("Offline test", { exact: true })
     .waitFor({ state: "hidden" });
+  await other
+    .getByText("Offline test", { exact: true })
+    .waitFor({ state: "hidden" });
+  await click("Send now");
+  await other
+    .getByRole("button", { name: "Send now", exact: true })
+    .waitFor({ state: "hidden" });
+  await other.getByText("ACP answered", { exact: true }).nth(1).waitFor();
+  await other.close();
   await click("Back to settings");
   await click("Automations");
   await field("Automation name").fill("Weekly review");
@@ -145,6 +181,7 @@ try {
     "Managed modes, draft terminal, plan persistence and scheduled worktree runs passed.",
   );
 } catch (error) {
+  await captureFailure(browser);
   console.error(errors, (await page.locator("body").innerText()).slice(-800));
   throw error;
 } finally {

@@ -298,6 +298,10 @@ try {
   });
   await button("Remove dropped.md").waitFor();
   await enqueue("Second task");
+  await click("Collapse queued messages");
+  await button("Edit queued message 1").waitFor({ state: "hidden" });
+  await button("Pause queue").waitFor();
+  await button("Expand queued messages").waitFor();
   await chooseEffort(page, "low");
 
   const thirdTask =
@@ -345,6 +349,31 @@ try {
   await queue
     .getByText("Codex · queue-model · High", { exact: true })
     .waitFor();
+  // Editing across windows should never overwrite a newer queue or the current draft.
+  await message.fill("Keep my draft");
+  await click("Edit queued message 2");
+  await queuedField.fill("My unsaved changes");
+  const queueWindow = await browser.newPage();
+  await queueWindow.goto(url);
+
+  const move = (name: string) =>
+    queueWindow.getByRole("button", { name, exact: true }).click();
+
+  await move("Move message 2 up");
+  await button("Add edits to draft").waitFor();
+  await move("Move message 1 down");
+  await queueWindow
+    .getByRole("button", { name: "Edit queued message 1" })
+    .filter({ hasText: "Third task" })
+    .waitFor();
+  await queueWindow.close();
+  await click("Add edits to draft");
+  await value("Keep my draft\n\nMy unsaved changes");
+  await button("Remove edited.txt").waitFor();
+  await click("Remove edited.txt");
+  await message.fill("");
+  await see("Final task");
+  await button("Resume queue").waitFor();
   writeFileSync(join(home, "release"), "ok");
   await see("Reply number 0");
   assert.equal(readFileSync(join(home, "turns"), "utf8"), "0\n");

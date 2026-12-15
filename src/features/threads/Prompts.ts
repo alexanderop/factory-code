@@ -33,16 +33,30 @@ export function queuePanel(h: H, m: Model, r: Run) {
   const change = (change: typeof QueueChange.Type) =>
     send(Action.cases.Queue.make({ id: r.id, revision: q.revision, change }));
 
+  const items = h.div
+    .class("queued-items scroll")
+    .attr("hidden", m.queueCollapsed ? "" : undefined);
+
   return h.section
     .class("turn-queue")
     .attr("aria-label", "Queued messages")
     .children(
       h.div.class("apart").children(
-        h.strong
-          .class("line")
+        h.button
+          .class("queue-toggle line")
+          .attrs({
+            type: "button",
+            "aria-label": m.queueCollapsed
+              ? "Expand queued messages"
+              : "Collapse queued messages",
+            "aria-expanded": String(!m.queueCollapsed),
+            "aria-description":
+              q.items.length + " queued" + (q.paused ? ", paused" : ""),
+          })
+          .on("click", Msg.Toggle({ key: "queueCollapsed" }))
           .children(
-            Icon(h, "ListOrdered", 15),
-            q.items.length + " queued",
+            Icon(h, m.queueCollapsed ? "ChevronRight" : "ChevronDown", 14),
+            h.strong(q.items.length + " queued"),
             q.paused && h.small("Paused"),
           ),
         Button(h, {
@@ -55,7 +69,7 @@ export function queuePanel(h: H, m: Model, r: Run) {
           disabled,
         }),
       ),
-      h.div.class("queued-items scroll").children(
+      items.children(
         q.items.map(
           (
             {
@@ -165,7 +179,7 @@ export function editQueued(h: H, m: Model) {
   return h.div.attrs(uploadAttributes(m, !stale, true)).children(
     h.p(
       stale
-        ? "The queue changed while you were editing. Copy your text before closing."
+        ? "The queue changed while you were editing. Add your edits and files to your draft to keep them. The queue will stay as it is."
         : "The queue continues while you edit. Pause it first if you need more time.",
     ),
     shelf(h, m.queueAttachments, m, true),
@@ -203,28 +217,37 @@ export function editQueued(h: H, m: Model) {
     h.div.class("actions").children(
       !stale && picker(h, m),
       Button(h, { label: "Cancel", onClick: Msg.Close() }),
-      Button(h, {
-        label: "Save message",
-        variant: "primary",
-        disabled:
-          stale ||
-          m.busy ||
-          !m.online ||
-          uploading(m, true) ||
-          (!m.queueText.trim() && !m.queueAttachments.length),
-        onClick: send(
-          Action.cases.Queue.make({
-            id: m.thread,
-            revision: m.queueRevision,
-            change: changes.Edit.make({
-              item: m.queueItem,
-              prompt: m.queueText,
-              ...accessFields(m.queueText),
-              attachments: m.queueAttachments,
-            }),
+      stale
+        ? Button(h, {
+            label: "Add edits to draft",
+            variant: "primary",
+            disabled:
+              m.busy ||
+              uploading(m, true) ||
+              (!m.queueText.trim() && !m.queueAttachments.length),
+            onClick: Msg.RecoverQueued(),
+          })
+        : Button(h, {
+            label: "Save message",
+            variant: "primary",
+            disabled:
+              m.busy ||
+              !m.online ||
+              uploading(m, true) ||
+              (!m.queueText.trim() && !m.queueAttachments.length),
+            onClick: send(
+              Action.cases.Queue.make({
+                id: m.thread,
+                revision: m.queueRevision,
+                change: changes.Edit.make({
+                  item: m.queueItem,
+                  prompt: m.queueText,
+                  ...accessFields(m.queueText),
+                  attachments: m.queueAttachments,
+                }),
+              }),
+            ),
           }),
-        ),
-      }),
     ),
   );
 }

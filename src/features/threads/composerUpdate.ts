@@ -14,13 +14,53 @@ import {
   attachmentProblem,
 } from "../../../shared/uploads.ts";
 import { uploading } from "../attachments/update.ts";
-import { Action, QueueChange, emptyQueue } from "../../../shared/contracts.ts";
+import {
+  Action,
+  QueueChange,
+  emptyQueue,
+  promptLimit,
+} from "../../../shared/contracts.ts";
 import { Workspace } from "../../app/definition.ts";
 import { goalReview, goalControl } from "./goals.ts";
 import { submitCommand } from "../context/commands.ts";
-import { selected } from "../../app/model.ts";
+import { selected, type Model } from "../../app/model.ts";
 import { linkFragment, openLink, draftFromLink } from "./links.ts";
 import { CopyLink, Request, SteerRequest, SaveStash } from "../../app/ports.ts";
+
+function appendToDraft(
+  m: Model,
+  text: string,
+  files: Model["attachments"],
+): Model {
+  const draft = [m.draft, text].filter(Boolean).join("\n\n");
+  const existing = new Set(m.attachments.map((file) => file.id));
+
+  const attachments = [
+    ...m.attachments,
+    ...files.filter((file) => !existing.has(file.id)),
+  ];
+
+  const error = attachmentProblem(attachments);
+
+  if (error) return { ...m, error };
+
+  if (draft.length > promptLimit)
+    return {
+      ...m,
+      error:
+        "These prompts exceed the message limit together. Shorten the text or copy it separately.",
+    };
+
+  return {
+    ...m,
+    draft,
+    attachments,
+    recall: -1,
+    modal: "",
+    query: "",
+    error: "",
+  };
+}
 
 export const composerUpdates = {
   QuoteSelection: Workspace.update("QuoteSelection", ($, { index, text }) =>
@@ -192,6 +232,28 @@ export const composerUpdates = {
       error: "",
     });
   }),
+  RecoverQueued: Workspace.update("RecoverQueued", ($) => {
+    const m = $.model;
+
+    if (
+      m.modal !== "Edit queued message" ||
+      m.busy ||
+      uploading(m, true) ||
+      selected(m)?.queue?.revision === m.queueRevision
+    )
+      return m;
+    const next = appendToDraft(m, m.queueText, m.queueAttachments);
+
+    return next.error
+      ? next
+      : {
+          ...next,
+          queueText: "",
+          queueAttachments: [],
+          queueItem: "",
+          followUp: selected(m)?.status === "waiting" || m.followUp,
+        };
+  }),
   Recall: Workspace.update("Recall", ($, { older }) => {
     const m = $.model;
 
@@ -320,19 +382,8 @@ export const composerUpdates = {
     const m = $.model;
     const item = m.stash.find((s) => s.id === id);
 
-    if (!item) return m;
-    const attachments = [...m.attachments, ...(item.attachments ?? [])];
-    const error = attachmentProblem(attachments);
-
-    if (error) return $.evolve({ error });
-
-    return $.evolve({
-      attachments,
-      draft: [m.draft, item.text].filter(Boolean).join("\n\n"),
-      recall: -1,
-      modal: "",
-      query: "",
-      error: "",
-    });
+    return item && !m.busy
+      ? appendToDraft(m, item.text, item.attachments ?? [])
+      : m;
   }),
 };

@@ -337,6 +337,7 @@ export function actionResult(
             current.modal === "Compact context"
               ? ""
               : current.modal,
+          queueCollapsed: false,
           draft: current.draft === change.prompt ? "" : current.draft,
           attachments: current.attachments.filter(
             (f) => !change.attachments?.some((a) => a.id === f.id),

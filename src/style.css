@@ -2239,7 +2239,14 @@ button.patch-number:focus-visible {
 .prompt-mode .plain {
   font-size: 12px;
 }
-.turn-queue strong small {
+.queue-toggle {
+  min-height: 28px;
+  color: var(--subtle);
+}
+.queue-toggle:hover {
+  color: var(--text);
+}
+.queue-toggle small {
   color: var(--orange);
 }
 .queued-items {

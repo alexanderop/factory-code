@@ -338,6 +338,7 @@ export function Transcript(
       return h.div
         .key(String(i))
         .class("request")
+        .attrs({ "data-prompt": String(i), tabindex: "-1" })
         .children(
           h.div
             .class("bubble")

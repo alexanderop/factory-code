@@ -1,3 +1,4 @@
+import { promptIndex } from "../features/threads/promptIndex.ts";
 import { historyTarget } from "../features/threads/history.ts";
 import { formatKey } from "../features/shortcuts/shortcuts.ts";
 import { issueButton, issuePanel } from "../features/issues/view.ts";
@@ -74,6 +75,12 @@ export function view(h: H, m: Model) {
 
   const show =
     panelAvailable && m.section === "Activity" && !issue && panel.open;
+
+  const panelCoversChat =
+    show &&
+    (panel.maximized ||
+      m.narrow ||
+      (panel.active === "Browser" && m.preview.large));
 
   const splitFiles = besideFiles(m);
   const shell = !!r && m.shell && canOpenTerminal(m);
@@ -202,6 +209,11 @@ export function view(h: H, m: Model) {
                   }),
                 issues?.length && r ? issueButton(h, r, !!issue) : false,
                 r &&
+                  m.section === "Activity" &&
+                  !m.activityFind.open &&
+                  !panelCoversChat &&
+                  promptIndex(h, r),
+                r &&
                   Button(h, {
                     label: "Thread options",
                     onClick: set("modal", "Thread options"),
@@ -240,15 +252,7 @@ export function view(h: H, m: Model) {
                 "center",
                 !r && m.section === "Activity" && "draft-stage scroll",
               )
-              .attr(
-                "inert",
-                show &&
-                  (panel.maximized ||
-                    m.narrow ||
-                    (panel.active === "Browser" && m.preview.large))
-                  ? ""
-                  : undefined,
-              )
+              .attr("inert", panelCoversChat ? "" : undefined)
               .children(
                 !m.modal && transferPanel(h, m),
                 !m.online &&

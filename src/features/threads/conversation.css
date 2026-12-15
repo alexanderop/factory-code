@@ -225,3 +225,50 @@
 .activity-search ~ .scroll-end {
   display: none;
 }
+
+.prompt-index-trigger {
+  anchor-name: --prompt-index;
+}
+.prompt-index {
+  position: fixed;
+  inset: 48px 10px auto auto;
+  right: clamp(10px, anchor(--prompt-index right, 10px), calc(100vw - 360px));
+  margin: 0;
+  width: min(350px, calc(100vw - 20px));
+  max-height: min(60dvh, 480px);
+  padding: 6px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: calc(12px * var(--corner-scale, 1));
+  box-shadow: 0 8px 32px #0003;
+}
+.prompt-index > strong {
+  display: block;
+  padding: 6px 10px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.prompt-index button {
+  display: grid;
+  width: 100%;
+  gap: 3px;
+  padding: 8px 10px;
+  font-size: 13px;
+  text-align: left;
+  border-radius: calc(7px * var(--corner-scale, 1));
+}
+.prompt-index button:is(:hover, :focus) {
+  background: var(--hover);
+}
+.prompt-index small {
+  color: var(--dim);
+}
+.request[data-prompt] {
+  scroll-margin-top: 16px;
+  outline: none;
+}
+.request[data-prompt]:focus-visible .bubble {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}

@@ -401,6 +401,7 @@ try {
   await button("Resume queue").waitFor();
   writeFileSync(join(home, "release"), "ok");
   await see("Reply number 0");
+  assert.equal(await button("Jump to prompt").count(), 0);
   assert.equal(readFileSync(join(home, "turns"), "utf8"), "0\n");
   await click("Resume queue");
   await see("Reply number 2");
@@ -520,6 +521,36 @@ try {
   await click("Send request");
   await see("Reply number 3");
   assert(readFileSync(join(home, "message-3"), "utf8").includes(long));
+
+  await page.setViewportSize({ width: 390, height: 810 });
+  await click("Jump to prompt");
+
+  const prompts = page.getByRole("navigation", {
+    name: "Prompts in this thread",
+  });
+
+  const first = prompts.getByRole("button", {
+    name: /First prompt.*Reply number 0/,
+  });
+
+  await first.and(page.locator(":focus")).waitFor();
+  await first.press("ArrowUp");
+  await prompts
+    .getByRole("button", { name: /Preserve.*Reply number 3/ })
+    .and(page.locator(":focus"))
+    .waitFor();
+  assert.ok(
+    await prompts.evaluate((menu) => menu.scrollWidth === menu.clientWidth),
+  );
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await prompts.waitFor({ state: "hidden" });
+  await page
+    .locator(".request:focus")
+    .filter({ hasText: "First prompt" })
+    .waitFor();
+  await click("Scroll to end");
+  await page.setViewportSize({ width: 1360, height: 875 });
 
   const palette = async (command: string) => {
     await page.keyboard.press("Control+k");

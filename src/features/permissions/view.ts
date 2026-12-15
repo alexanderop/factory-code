@@ -14,8 +14,14 @@ import {
   projectOf,
   type Model,
 } from "../../app/model.ts";
-import type { H } from "../../app/ui.ts";
-import { Button, Icon, Actions, Property } from "../../components/controls.ts";
+import { focus, type H } from "../../app/ui.ts";
+import {
+  Button,
+  Icon,
+  Actions,
+  Property,
+  type IconName,
+} from "../../components/controls.ts";
 import { Select } from "../../components/Select.ts";
 import { canChooseMode, threadMode, runnerModes } from "./state.ts";
 import "./permissions.css";
@@ -31,20 +37,60 @@ const descriptions: Record<PermissionMode, string> = {
   full: "Allow commands and edits beyond the workspace without routine prompts. Only use this with trusted code.",
 };
 
-export function permissionButton(h: H, m: Model, wide = false) {
+const modeIcons: Record<PermissionMode, IconName> = {
+  standard: "ShieldCheck",
+  supervised: "Lock",
+  edits: "PenLine",
+  auto: "Sparkles",
+  full: "LockOpen",
+};
+
+const summaries: Record<PermissionMode, string> = {
+  standard: "Allow workspace edits. Decline approval requests.",
+  supervised: "Ask before sensitive commands and edits.",
+  edits: "Allow edits. Ask about other actions as needed.",
+  auto: "Let the provider review routine actions.",
+  full: "Run commands and edit files outside the workspace without routine prompts. Use only with trusted code.",
+};
+
+function summary(m: Model, mode: PermissionMode) {
+  if (isAcpProvider(m.provider)) {
+    if (mode === "standard")
+      return "Decline permission requests from the agent.";
+
+    if (mode === "supervised")
+      return "Review permission requests from the agent.";
+  }
+
+  return summaries[mode];
+}
+
+export function permissionButton(h: H, m: Model) {
   if (!canChooseMode(m)) return false;
   const current = threadMode(m);
-  const compact = current === "standard" && !wide;
 
-  return Button(h, {
-    accessibleLabel: "Permissions",
-    label: compact ? "Permissions" : permissionNames[current],
-    icon: "ShieldCheck",
-    variant: compact ? "icon" : "plain",
-    className: current === "full" ? "permission-high" : "permission-pick",
-    onClick: set("modal", "Permissions"),
-    disabled: m.busy,
-  });
+  const label =
+    current === "standard" ? "Default permissions" : permissionNames[current];
+
+  const description = summary(m, current);
+
+  return h.button
+    .class("permission-trigger", current === "full" && "permission-high")
+    .attrs({
+      type: "button",
+      "aria-label": "Permissions",
+      "aria-description": label + ". " + description,
+      "aria-haspopup": "dialog",
+      "aria-expanded": String(m.modal === "Permissions"),
+      title: "Permissions · " + description,
+    })
+    .disabled(m.busy)
+    .on("click", set("modal", "Permissions"))
+    .children(
+      Icon(h, modeIcons[current], 15),
+      label,
+      Icon(h, "ChevronDown", 13),
+    );
 }
 
 export function permissionReview(h: H, m: Model) {
@@ -81,11 +127,10 @@ export function permissionsDialog(h: H, m: Model) {
 
   return h.div.class("permission-list").children(
     target && h.strong("Runner · " + target),
-    h.p(
-      run
-        ? "Applies to future turns of this thread, including automatic follow-ups."
-        : "Applies to this new thread and its follow-ups.",
-    ),
+    run &&
+      h.p(
+        "Applies to future turns of this thread, including automatic follow-ups.",
+      ),
     !!m.data.managedModes &&
       !target &&
       h.p("Available modes are limited by managed policy."),
@@ -168,8 +213,10 @@ export function permissionsDialog(h: H, m: Model) {
         ),
     PermissionMode.literals
       .filter((mode) => !modes || modes.includes(mode) || mode === current)
-      .map((mode) =>
-        h.button
+      .map((mode) => {
+        const description = run ? descriptions[mode] : summary(m, mode);
+
+        const row = h.button
           .key(mode)
           .class(
             "permission-row",
@@ -177,10 +224,14 @@ export function permissionsDialog(h: H, m: Model) {
             mode === "full" && "permission-high",
           )
           .attrs({
+            type: "button",
             "aria-label": permissionNames[mode],
+            "aria-description": description,
             "aria-pressed": String(mode === current),
           })
-          .disabled(!!locked || m.busy || !m.online || mode === current)
+          .disabled(
+            !!locked || m.busy || !m.online || (!!run && mode === current),
+          )
           .on(
             "click",
             run
@@ -198,22 +249,28 @@ export function permissionsDialog(h: H, m: Model) {
                       : undefined),
                   }),
                 )
-              : Msg.DraftPermission({ mode }),
+              : mode === current
+                ? Msg.Close()
+                : Msg.DraftPermission({ mode }),
           )
           .children(
-            Icon(h, mode === current ? "CircleCheck" : "ShieldCheck", 17),
+            Icon(h, modeIcons[mode], 16),
             h.span(
               h.strong(
                 (interrupt ? "Stop and switch to " : "") +
                   permissionNames[mode],
               ),
-              h.small(descriptions[mode]),
+              h.small(description),
             ),
-          ),
+            mode === current && Icon(h, "Check", 16),
+          );
+
+        return !run && mode === current ? row.onMount(focus({})) : row;
+      }),
+    run &&
+      h.p(
+        "Selecting a mode enables the provider’s interactive connection. Factory gates and project actions keep their own rules.",
       ),
-    h.p(
-      "Selecting a mode enables the provider’s interactive connection. Factory gates and project actions keep their own rules.",
-    ),
     !modes &&
       Button(h, {
         label: "Thread settings",

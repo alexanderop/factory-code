@@ -164,8 +164,48 @@ try {
     await click("Send request");
   };
 
-  await click("Settings");
+  await button("Permissions")
+    .filter({ hasText: "Default permissions" })
+    .waitFor();
+  await chooseProvider(page, "codex");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await message.fill("First request");
+  await click("Permissions");
+  assert.equal(
+    await button("Factory default").getAttribute("aria-pressed"),
+    "true",
+  );
+  const full = button("Full access");
+  await full.waitFor();
+  assert.ok(
+    await full.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+
+      return (
+        rect.top >= 0 &&
+        rect.bottom <= innerHeight &&
+        rect.left >= 0 &&
+        rect.right <= innerWidth
+      );
+    }),
+  );
+  await page.keyboard.press("ArrowUp");
+  assert.ok(await full.evaluate((el) => el === document.activeElement));
+  await page.keyboard.press("ArrowDown");
+  assert.ok(
+    await button("Factory default").evaluate(
+      (el) => el === document.activeElement,
+    ),
+  );
+  await full.click();
+  await button("Permissions").filter({ hasText: "Full access" }).waitFor();
+  await click("Send request");
+  await see("Full access requested");
+  await page.setViewportSize({ width: 1360, height: 875 });
+
+  await page.keyboard.press("Control+,");
   await click("Threads");
+  assert.equal(await select("Default permissions").inputValue(), "standard");
   await click("Use T3 Full access default");
   await click("Save thread settings");
   await page.getByRole("dialog", { name: "Settings", exact: true }).waitFor();

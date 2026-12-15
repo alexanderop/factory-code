@@ -327,7 +327,9 @@ Usage comes from new Codex and Claude Code invocations that return valid measure
 
 ## Choose agent permissions
 
-In a local thread or a new thread on an updated paired runner, open the model picker and click the shield in its footer, or press **Cmd/Ctrl + Shift + A**. Nonstandard modes appear beside the model in the composer, including when a project uses one by default. Choose a mode before sending the first request. You can change it later with an empty queue. Switching the sandbox mode during a local turn stops that turn. Send another message to continue. For a live change without stopping, choose **Apply rules**, **Always ask** or **Deny requests** for incoming tool requests. **Settings → Threads → New local threads** sets a local default and an optional override for the selected project. Switching to a runner starts at **Factory default**. Check the mode in **Review remote run** before starting.
+In a new chat, click **Default permissions** beside the model and choose **Full access** before sending your first message. The open lock and **Full access** label confirm your choice for this thread and its follow-ups. Only use Full access with trusted code. If a different mode is already selected, click its name to see the available choices. You can also press **Cmd/Ctrl + Shift + A**.
+
+You can change permissions later with an empty queue. Switching the sandbox mode during a local turn stops that turn. Send another message to continue. For a live change without stopping, choose **Apply rules**, **Always ask** or **Deny requests** for incoming tool requests. **Settings → Threads → New local threads** sets a local default and an optional override for the selected project. Switching to a runner starts at **Factory default**. Check the mode in **Review remote run** before starting.
 
 | Mode | What happens |
 | --- | --- |

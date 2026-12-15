@@ -123,9 +123,8 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Add project", exact: true })
     .click();
-  assert.equal(await button("Permissions").count(), 0);
-  await click("Choose models");
   await click("Permissions");
+  await button("Supervised").waitFor();
   assert.equal(await button("Full access").count(), 0);
   await page.keyboard.press("Escape");
   await click("Worktree options");

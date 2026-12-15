@@ -1092,6 +1092,8 @@ export function dialog(h: H, m: Model) {
     }
   }
 
+  const draftPermissions = modal === "Permissions" && !m.thread;
+
   const content = () =>
     h.div
       .key(modal)
@@ -1114,6 +1116,7 @@ export function dialog(h: H, m: Model) {
         (modal === "Usage" || evaluating) && "usage-dialog",
         settings && "settings-dialog",
         modal === "Thread options" && "thread-options",
+        draftPermissions && "permission-picker",
         m.modal === "Thread actions" && "from-title",
         [
           "Attachment",
@@ -1130,7 +1133,12 @@ export function dialog(h: H, m: Model) {
           modal !== "Thread options" &&
           !evaluating &&
           modal !== "Usage" &&
-          h.div.class("apart").children(h.h3(modal), CloseButton(h)),
+          h.div
+            .class("apart")
+            .children(
+              h.h3(draftPermissions ? "Permissions for this thread" : modal),
+              CloseButton(h),
+            ),
         transferPanel(h, m),
         evaluating
           ? Evaluations(h, {

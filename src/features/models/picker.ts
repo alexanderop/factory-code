@@ -511,7 +511,7 @@ export function modelPicker(h: H, m: Model) {
                 warning ||
                   (speedAvailable && fast ? "Increased usage" : status),
               ),
-            permissionButton(h, m, true),
+            permissionButton(h, m),
             Button(h, {
               label:
                 active.length > 1 ? "Use " + active.length + " models" : "Done",

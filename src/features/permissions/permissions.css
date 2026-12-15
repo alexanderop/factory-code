@@ -1,3 +1,104 @@
+.permission-trigger {
+  height: 32px;
+  padding: 0 7px;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--subtle);
+  border-radius: calc(8px * var(--corner-scale, 1));
+}
+.toolbar .permission-trigger {
+  anchor-name: --permissions;
+}
+.permission-trigger:hover,
+.permission-trigger[aria-expanded="true"] {
+  background: var(--hover);
+}
+.permission-trigger svg:last-child {
+  opacity: 0.75;
+}
+@media (max-width: 640px) {
+  .permission-trigger {
+    padding: 0 4px;
+    gap: 3px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 470px) {
+  .draft-stage .toolbar:has(.permission-trigger) .tool-spacer {
+    flex-basis: 100%;
+  }
+  .draft-stage .toolbar:has(.permission-trigger) .model-trigger {
+    flex: 1;
+    max-width: none;
+    justify-content: flex-start;
+  }
+}
+.backdrop:has(.permission-picker) .dismiss {
+  background: transparent;
+  backdrop-filter: none;
+}
+.dialog.permission-picker {
+  width: min(340px, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  background: var(--raised);
+  border-radius: calc(13px * var(--corner-scale, 1));
+  box-shadow:
+    0 6px 30px #0003,
+    0 1px 5px #0002;
+}
+@supports (bottom: anchor(top)) {
+  .dialog.permission-picker {
+    position: fixed;
+    position-anchor: --permissions;
+    right: clamp(8px, anchor(right, 8px), calc(100vw - 348px));
+    bottom: max(8px, calc(anchor(top, 0px) + 6px));
+    position-try-fallbacks: --permissions-at-top;
+  }
+  @position-try --permissions-at-top {
+    top: 8px;
+    bottom: auto;
+  }
+}
+.dialog.permission-picker > .apart {
+  padding: 5px 6px 5px 15px;
+}
+.permission-picker h3 {
+  font-size: 14px;
+}
+.permission-picker .dialog-body {
+  padding: 5px;
+}
+.permission-picker .permission-list {
+  gap: 2px;
+}
+.permission-picker .permission-list > :is(p, strong) {
+  margin: 4px 10px;
+  font-size: 12px;
+}
+.permission-picker .permission-row {
+  border: none;
+  padding: 7px 10px;
+  border-radius: calc(8px * var(--corner-scale, 1));
+  font-size: 13px;
+}
+.permission-row > span {
+  flex: 1;
+}
+.permission-picker .permission-row small {
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.permission-picker .permission-row.chosen {
+  background: var(--line);
+}
+.permission-picker .permission-row:hover {
+  background: var(--hover);
+}
+.permission-picker .plain {
+  justify-self: start;
+  font-size: 12px;
+  margin-left: 4px;
+}
 .permission-list,
 .permission-card {
   display: grid;

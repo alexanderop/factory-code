@@ -314,6 +314,7 @@ try {
   await page.getByRole("combobox", { name: "Workflow" }).selectOption("direct");
   await page.keyboard.press("Control+Shift+m");
   await button("Codex · remote-model").waitFor();
+  await click("Done");
   await click("Permissions");
   assert.equal(await button("Full access").count(), 0);
   await click("Supervised");

@@ -7,8 +7,6 @@ import {
   compactCommand,
   contextCommand,
 } from "../../../shared/sessions.ts";
-import { defaultPermission } from "../../../shared/permissions.ts";
-import { threadMode } from "../permissions/state.ts";
 import { approvalCards, permissionButton } from "../permissions/view.ts";
 import { questionPanel } from "../questions/view.ts";
 import { draftControl } from "./steering.ts";
@@ -91,11 +89,6 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
     r?.provider === "example";
 
   const provider = fixed && r ? r.provider : m.provider;
-
-  const defaultMode =
-    r?.remote || m.runner !== "local"
-      ? "standard"
-      : defaultPermission(m.data.threadSettings, p.id);
 
   if (r && (r.cloud || locked)) {
     const source = r.cloud
@@ -392,11 +385,7 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                 : fixed
                   ? h.span(providerName(provider))
                   : modelTrigger(h, m)),
-            !projectRunner &&
-              (fixed ||
-                defaultMode !== "standard" ||
-                threadMode(m) !== "standard") &&
-              permissionButton(h, m),
+            !projectRunner && permissionButton(h, m),
             live &&
               !usageCommand(m.draft) &&
               sideCommand(r, m.draft) === undefined &&

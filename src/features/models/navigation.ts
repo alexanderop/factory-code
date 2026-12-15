@@ -4,7 +4,7 @@ export function pickerKey(e: KeyboardEvent) {
   const mod = e.metaKey || e.ctrlKey;
 
   const picker = document.querySelector<HTMLElement>(
-    ".model-picker,.effort-picker",
+    ".model-picker,.effort-picker,.permission-picker",
   );
 
   if (mod && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
@@ -49,7 +49,7 @@ export function pickerKey(e: KeyboardEvent) {
 
   const choices = Array.from(
     picker.querySelectorAll<HTMLButtonElement>(
-      ".model-choice:enabled,.command-item:enabled",
+      ".model-choice:enabled,.command-item:enabled,.permission-row:enabled",
     ),
   );
 

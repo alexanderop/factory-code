@@ -165,10 +165,23 @@
   background: var(--card);
   border-bottom: 1px solid var(--edge);
 }
-.activity-search .input {
+.activity-query {
   flex: 1;
   min-width: 0;
+  position: relative;
+}
+.activity-query .input {
+  padding-right: 32px;
   margin: 0;
+}
+.activity-query button {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.activity-search small {
+  white-space: nowrap;
 }
 .activity-match {
   border-radius: calc(8px * var(--corner-scale, 1));

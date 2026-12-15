@@ -201,7 +201,12 @@ try {
     await page.getByText("3 tool calls", { exact: true }).count(),
     0,
   );
+  await page
+    .getByText("Ready for a review.", { exact: true })
+    .dblclick({ position: { x: 12, y: 9 } });
+  await button("Cite selection").waitFor();
   await page.keyboard.press("Control+Shift+f");
+  assert.equal(await field("Find in thread").inputValue(), "Ready");
   await field("Find in thread").fill("Compiled 4");
   await see("Compiled 4 modules");
   await see("Compiled 4");
@@ -211,6 +216,29 @@ try {
   await field("Find in thread").press("Enter");
   await see("2 of 2");
   await see("Exit code 2");
+  const find = field("Find in thread");
+  await message.focus();
+  await page.keyboard.press("Control+Shift+f");
+  await find.and(page.locator(":focus")).waitFor();
+  assert.equal(await find.inputValue(), "pnpm");
+  assert.deepEqual(
+    await find.evaluate((input: HTMLInputElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ]),
+    [0, 4],
+  );
+  await find.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await see("2 of 2");
+  await find.press("Shift+Enter");
+  await see("1 of 2");
+  await click("Clear thread search");
+  await find.and(page.locator(":focus")).waitFor();
+  assert.equal(await find.inputValue(), "");
+  await find.fill("   ");
+  assert.equal(await page.getByText("No matches", { exact: true }).count(), 0);
+  await find.fill("no-such-command");
+  await see("No matches");
   await page.keyboard.press("Escape");
   await field("Find in thread").waitFor({ state: "hidden" });
   await display("Hide successful");

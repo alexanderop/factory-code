@@ -36,6 +36,7 @@ export const defaults = ActivitySettings.make({
 
 export const Find = S.Struct({
   open: S.Boolean,
+  refocus: S.optionalKey(S.Boolean),
   query: S.String,
   index: S.Int,
 });

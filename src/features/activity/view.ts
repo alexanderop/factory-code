@@ -5,7 +5,7 @@ import { Action, type Run } from "../../../shared/contracts.ts";
 import { GitRequest } from "../../../shared/git.ts";
 import { Button, Icon, Switch, inputStyle } from "../../components/controls.ts";
 import { Msg, set, send, type Model } from "../../app/model.ts";
-import { focus, type H } from "../../app/ui.ts";
+import { type H } from "../../app/ui.ts";
 import {
   FollowBehavior,
   Visibility,
@@ -373,6 +373,18 @@ export function hit(h: H, log: Timeline, i: number) {
     : undefined;
 }
 
+const focusQuery = Mount.make(
+  "FocusThreadQuery",
+  {},
+  (input: HTMLInputElement) =>
+    Effect.sync(() => {
+      input.focus({ preventScroll: true });
+      input.select();
+
+      return Component.noop;
+    }),
+);
+
 export function findActivity(h: H, m: Model, log: Timeline) {
   const find = m.activityFind;
 
@@ -392,31 +404,46 @@ export function findActivity(h: H, m: Model, log: Timeline) {
     .onMount(restoreDraftFocus({}));
 
   return bar.children(
-    h.input
-      .class(inputStyle)
-      .attrs({
-        "aria-label": "Find in thread",
-        placeholder: "Find messages or tools…",
-      })
-      .value(find.query)
-      .onMount(focus({}))
-      .on("input", (e) =>
-        Msg.ActivityFind({ find: { ...find, index: 0, query: e.value } }),
-      )
-      .on("keydown", (e) =>
-        e.key === "Enter" ? step(e.shift ? -1 : 1) : undefined,
-      ),
+    h.div.class("activity-query").children(
+      h.input
+        .key(find.refocus ? "refocus" : "query")
+        .class(inputStyle)
+        .attrs({
+          "aria-label": "Find in thread",
+          placeholder: "Find messages or tools…",
+        })
+        .value(find.query)
+        .onMount(focusQuery({}))
+        .on("input", (e) =>
+          Msg.ActivityFind({ find: { ...find, index: 0, query: e.value } }),
+        )
+        .on("keydown", (e) =>
+          !e.composing && e.key === "Enter"
+            ? step(e.shift ? -1 : 1)
+            : undefined,
+        ),
+      !!find.query &&
+        Button(h, {
+          label: "Clear thread search",
+          icon: "X",
+          variant: "icon",
+          onClick: Msg.ActivityFind({
+            find: { open: true, query: "", index: 0, refocus: !find.refocus },
+          }),
+        }),
+    ),
     h.small
       .attr("role", "status")
       .children(
         total
           ? log.position + 1 + " of " + total
-          : find.query
+          : log.query
             ? "No matches"
             : "",
       ),
     Button(h, {
       label: "Previous match",
+      shortcut: "Shift + Enter",
       icon: "ArrowUp",
       variant: "icon",
       disabled: !total,
@@ -424,6 +451,7 @@ export function findActivity(h: H, m: Model, log: Timeline) {
     }),
     Button(h, {
       label: "Next match",
+      shortcut: "Enter",
       icon: "ArrowDown",
       variant: "icon",
       disabled: !total,
@@ -431,6 +459,7 @@ export function findActivity(h: H, m: Model, log: Timeline) {
     }),
     Button(h, {
       label: "Close thread search",
+      shortcut: "Esc",
       icon: "X",
       variant: "icon",
       onClick: Msg.ActivityFind({ find: closedFind }),

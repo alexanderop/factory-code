@@ -206,12 +206,22 @@ export function execute(m: Model, command: string): Model {
       };
     case "snooze":
       return { ...base, modal: "Snooze", sleepDuration: "", sleepTime: "" };
-    case "findThread":
+    case "findThread": {
+      const find = m.activityFind;
+      const selection = m.selection?.text ?? "";
+
+      const query =
+        selection.length <= 256 && !/[\r\n]/.test(selection) ? selection : "";
+
       return {
         ...base,
         section: "Activity",
-        activityFind: { open: true, query: "", index: 0 },
+        activityFind: find.open
+          ? { ...find, refocus: !find.refocus }
+          : { open: true, query, index: 0 },
       };
+    }
+
     case "theme":
       return { ...base, modal: "Appearance" };
     case "usage":

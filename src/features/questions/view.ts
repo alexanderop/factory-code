@@ -12,8 +12,9 @@ import {
 import { activeControl } from "../../../shared/steering.ts";
 import { Msg, send, type Model } from "../../app/model.ts";
 import type { H } from "../../app/ui.ts";
-import { Button } from "../../components/controls.ts";
+import { Button, Icon } from "../../components/controls.ts";
 import { picker, shelf } from "../attachments/view.ts";
+import { questionNavigation } from "./navigation.ts";
 import { keyFor, responses } from "./state.ts";
 
 function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
@@ -98,192 +99,226 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
     start: "Start new turn with answers",
   }[mode];
 
-  return h.div
+  const progress = index + 1 + " of " + items.length;
+
+  return h.details
     .key(set.key)
+    .attr("open", "")
+    .onMount(questionNavigation({}))
     .class("question-card")
     .attrs({
-      role: "group",
       "aria-label": factoryStage ? "Factory questions" : "Agent questions",
     })
     .children(
-      h.div.class("apart").children(
-        h.small
-          .class("question-state")
-          .attr("role", "status")
-          .children(
-            stageName,
-            blocking
-              ? factoryStage
-                ? "Waiting for your input"
-                : "Waiting for your answer"
-              : idle
-                ? "Open question"
-                : "Agent can keep working",
-          ),
-        Button(h, {
-          label: factoryStage ? "Stop run" : "Dismiss",
-          accessibleLabel: factoryStage ? "Stop run" : "Dismiss questions",
-          variant: "plain",
-          disabled: locked || !m.online,
-          onClick: message("dismiss"),
-        }),
-      ),
-      h.div
-        .key(key)
-        .class("question-body")
+      h.summary
+        .class("question-heading")
+        .attr("aria-label", "Question " + progress + " · " + item.question)
         .children(
-          h.div
-            .class("line")
+          Icon(h, "ChevronRight", 14),
+          h.small
+            .class("question-state")
+            .attr("role", "status")
             .children(
-              items.length > 1 && h.small(index + 1 + " of " + items.length),
-              !factoryStage && item.header && h.small(item.header),
-              item.multiple && h.small("Select all that apply"),
+              stageName,
+              blocking
+                ? factoryStage
+                  ? "Waiting for your input"
+                  : "Waiting for your answer"
+                : idle
+                  ? "Open question"
+                  : "Agent can keep working",
             ),
-          h.strong.attr("aria-live", "polite").children(item.question),
-          item.detail &&
-            (item.options.length > 1
-              ? h.details
-                  .class("question-context")
-                  .children(
-                    h.summary("Show full question"),
-                    h.p(item.detail),
-                    item.header && h.small(item.header),
-                  )
-              : h.p.class("question-detail").children(item.detail)),
-          item.options.map((o, i) =>
-            h.button
-              .key(String(i))
-              .class("question-option")
-              .attrs({
-                type: "button",
-                "aria-pressed": String(answer.choices.includes(i)),
-                "aria-label": o.label,
-                "aria-description": [
-                  o.recommended && "Recommended",
-                  o.description,
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-              })
-              .disabled(locked)
-              .on(
-                "click",
-                Msg.QuestionChoice({ key, index: i, multiple: item.multiple }),
-              )
-              .children(
-                h.span.children(
-                  o.label,
-                  o.recommended &&
-                    h.small.class("recommended-option").children("Recommended"),
+          items.length > 1 && h.small(progress),
+          h.small
+            .class("question-preview truncate")
+            .attr("aria-hidden", "true")
+            .children(item.question),
+        ),
+      h.div.class("question-content").children(
+        h.div
+          .key(key)
+          .class("question-body")
+          .children(
+            ((!factoryStage && item.header) || item.multiple) &&
+              h.div
+                .class("line")
+                .children(
+                  !factoryStage && item.header && h.small(item.header),
+                  item.multiple && h.small("Select all that apply"),
                 ),
-                o.description && h.small(o.description),
-              ),
-          ),
-          item.custom &&
-            (factoryStage || item.multiple || !answer.choices.length) &&
-            h.div
-              .class("question-custom")
-              .attrs({
-                "data-upload-owner":
-                  factoryStage || locked || m.modal ? "" : key,
-                "data-count": String(count),
-              })
-              .children(
-                shelf(h, answer.attachments, m, key),
-                h.div.class("line").children(
-                  h.textarea
-                    .attrs({
-                      rows: "2",
-                      "aria-label": "Custom answer",
-                      placeholder:
-                        factoryStage && item.options.length
-                          ? "Write your own answer or add details…"
-                          : item.options.length
-                            ? "Other answer…"
-                            : "Your answer…",
-                    })
-                    .disabled(locked)
-                    .value(answer.text)
-                    .on("input", (e) =>
-                      Msg.QuestionText({ key, text: e.value }),
-                    ),
-                  !factoryStage && picker(h, m, true),
-                ),
-              ),
-          item.custom &&
-            !factoryStage &&
-            !item.multiple &&
-            answer.choices.length > 0 &&
-            Button(h, {
-              label: "Use a custom answer",
-              variant: "plain",
-              disabled: locked,
-              onClick: Msg.QuestionChoice({
-                key,
-                index: answer.choices[0],
-                multiple: false,
-              }),
-            }),
-        ),
-      run.remote &&
-        h.small(
-          "Answers and included files go to " +
-            run.remote.name +
-            " · " +
-            run.remote.project,
-        ),
-      factoryStage &&
-        !available &&
-        h.small(
-          "The local project runner is unavailable. Check the project’s factory before answering.",
-        ),
-      changed &&
-        h.small(
-          "The project runner changed. Rerunning will use the updated blueprint and runner.",
-        ),
-      available &&
-        !runnerTrusted(project) &&
-        runnerTrust(h, project, locked || !m.online),
-      factoryStage &&
-        index === items.length - 1 &&
-        h.small(
-          "The factory will restart at Intake with your original request and answers. This may incur charges.",
-        ),
-      mode === "start" &&
-        h.small(
-          unavailable
-            ? "Finish the current work before starting another turn."
-            : "This starts another agent turn and may incur charges.",
-        ),
-      h.div
-        .key(mode + "-" + index)
-        .class("line question-actions")
-        .children(
-          index > 0 &&
-            Button(h, {
-              label: "Previous question",
-              variant: "plain",
-              onClick: page(index - 1),
-            }),
-          index < items.length - 1
-            ? Button(h, { label: "Next question", onClick: page(index + 1) })
-            : missing !== -1 && missing < index
-              ? Button(h, {
-                  label: "Answer question " + (missing + 1),
-                  onClick: page(missing),
+            h.strong.attr("aria-live", "polite").children(item.question),
+            item.detail &&
+              (item.options.length > 1
+                ? h.details
+                    .class("question-context")
+                    .children(
+                      h.summary("Show full question"),
+                      h.p(item.detail),
+                      item.header && h.small(item.header),
+                    )
+                : h.p.class("question-detail").children(item.detail)),
+            item.options.map((o, i) =>
+              h.button
+                .key(String(i))
+                .class("question-option")
+                .attrs({
+                  type: "button",
+                  "aria-pressed": String(answer.choices.includes(i)),
+                  "aria-label": o.label,
+                  "aria-description": [
+                    o.recommended && "Recommended",
+                    o.description !== o.label && o.description,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
                 })
-              : Button(h, {
-                  label,
-                  variant: "primary",
-                  disabled:
-                    locked ||
-                    !m.online ||
-                    unavailable ||
-                    pending.length > 0 ||
-                    missing !== -1,
-                  onClick: message(mode),
+                .attr("aria-keyshortcuts", i < 9 ? String(i + 1) : undefined)
+                .disabled(locked)
+                .on(
+                  "click",
+                  Msg.QuestionChoice({
+                    key,
+                    index: i,
+                    multiple: item.multiple,
+                  }),
+                )
+                .children(
+                  h.span.children(
+                    o.label,
+                    o.recommended &&
+                      h.small
+                        .class("recommended-option")
+                        .children("Recommended"),
+                  ),
+                  i < 9 &&
+                    h.kbd.attr("aria-hidden", "true").children(String(i + 1)),
+                  o.description &&
+                    o.description !== o.label &&
+                    h.small(o.description),
+                ),
+            ),
+            item.custom &&
+              (factoryStage || item.multiple || !answer.choices.length) &&
+              h.div
+                .class("question-custom")
+                .attrs({
+                  "data-upload-owner":
+                    factoryStage || locked || m.modal ? "" : key,
+                  "data-count": String(count),
+                })
+                .children(
+                  shelf(h, answer.attachments, m, key),
+                  h.div.class("line").children(
+                    h.textarea
+                      .attrs({
+                        rows: "2",
+                        "aria-label": "Custom answer",
+                        placeholder:
+                          factoryStage && item.options.length
+                            ? "Write your own answer or add details…"
+                            : item.options.length
+                              ? "Other answer…"
+                              : "Your answer…",
+                      })
+                      .disabled(locked)
+                      .value(answer.text)
+                      .on("input", (e) =>
+                        Msg.QuestionText({ key, text: e.value }),
+                      ),
+                    !factoryStage && picker(h, m, true),
+                  ),
+                ),
+            item.custom &&
+              !factoryStage &&
+              !item.multiple &&
+              answer.choices.length > 0 &&
+              Button(h, {
+                label: "Use a custom answer",
+                variant: "plain",
+                disabled: locked,
+                onClick: Msg.QuestionChoice({
+                  key,
+                  index: answer.choices[0],
+                  multiple: false,
                 }),
-        ),
+              }),
+          ),
+        run.remote &&
+          h.small(
+            "Answers and included files go to " +
+              run.remote.name +
+              " · " +
+              run.remote.project,
+          ),
+        factoryStage &&
+          !available &&
+          h.small(
+            "The local project runner is unavailable. Check the project’s factory before answering.",
+          ),
+        changed &&
+          h.small(
+            "The project runner changed. Rerunning will use the updated blueprint and runner.",
+          ),
+        available &&
+          !runnerTrusted(project) &&
+          runnerTrust(h, project, locked || !m.online),
+        factoryStage &&
+          index === items.length - 1 &&
+          h.small(
+            "The factory will restart at Intake with your original request and answers. This may incur charges.",
+          ),
+        mode === "start" &&
+          h.small(
+            unavailable
+              ? "Finish the current work before starting another turn."
+              : "This starts another agent turn and may incur charges.",
+          ),
+        h.div
+          .key(mode + "-" + index)
+          .class("line question-actions")
+          .children(
+            Button(h, {
+              label: factoryStage ? "Stop run" : "Dismiss",
+              accessibleLabel: factoryStage ? "Stop run" : "Dismiss questions",
+              variant: "plain",
+              className: "question-dismiss",
+              disabled: locked || !m.online,
+              onClick: message("dismiss"),
+            }),
+            index > 0 &&
+              Button(h, {
+                label: "Previous",
+                accessibleLabel: "Previous question",
+                className: "question-nav",
+                variant: "plain",
+                onClick: page(index - 1),
+              }),
+            index < items.length - 1
+              ? Button(h, {
+                  label: "Next",
+                  accessibleLabel: "Next question",
+                  className: "question-nav",
+                  onClick: page(index + 1),
+                })
+              : missing !== -1 && missing < index
+                ? Button(h, {
+                    label: "Answer question " + (missing + 1),
+                    className: "question-nav",
+                    onClick: page(missing),
+                  })
+                : Button(h, {
+                    label,
+                    variant: "primary",
+                    disabled:
+                      locked ||
+                      !m.online ||
+                      unavailable ||
+                      pending.length > 0 ||
+                      missing !== -1,
+                    onClick: message(mode),
+                  }),
+          ),
+      ),
     );
 }
 
@@ -301,11 +336,7 @@ export function questionPanel(h: H, m: Model, run: Run) {
   );
 
   return h.div
-    .key(
-      "questions-" +
-        run.id +
-        (sets[0].factoryStage ? "-" + (m.questionPages[sets[0].key] ?? 0) : ""),
-    )
+    .key("questions-" + run.id)
     .class(
       "question-panel scroll",
       !!sets[0].factoryStage && "factory-questions",

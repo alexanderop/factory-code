@@ -6,8 +6,9 @@
   border-radius: calc(15px * var(--corner-scale, 1));
   background: var(--card);
   overscroll-behavior: contain;
+  scroll-padding-bottom: 48px;
 }
-.question-card,
+.question-content,
 .question-body {
   display: grid;
   gap: 7px;
@@ -15,7 +16,39 @@
   overflow-wrap: anywhere;
 }
 .question-card {
-  padding: 10px 15px 13px;
+  padding-inline: 15px;
+}
+.question-content {
+  padding-block: 4px 7px;
+}
+.question-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.question-heading::-webkit-details-marker,
+.question-card[open] .question-preview {
+  display: none;
+}
+.question-heading > svg {
+  color: var(--dim);
+  flex-shrink: 0;
+}
+.question-card[open] > .question-heading > svg {
+  transform: rotate(90deg);
+}
+.question-heading > small:not(.question-preview) {
+  flex-shrink: 0;
+}
+.question-heading .question-state {
+  max-width: 65%;
+}
+.question-heading .question-preview {
+  min-width: 0;
 }
 .question-card + .question-card {
   border-top: 1px solid var(--line);
@@ -29,7 +62,7 @@
 }
 .question-option {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   justify-content: stretch;
   gap: 3px;
   text-align: left;
@@ -39,6 +72,16 @@
   padding: 8px 11px;
   color: var(--text);
   white-space: normal;
+}
+.question-option kbd {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+  color: var(--dim);
+  text-align: center;
+  width: 20px;
+}
+.question-option small {
+  grid-column: 1;
 }
 .question-option:hover {
   border-color: var(--outline);
@@ -69,13 +112,22 @@
 .question-actions {
   justify-content: flex-end;
   flex-wrap: wrap;
+  position: sticky;
+  bottom: -1px;
+  background: var(--card);
+  padding-block: 6px;
+}
+.question-dismiss {
+  margin-right: auto;
 }
 .question-panel.factory-questions {
   max-height: min(68vh, 640px);
   margin-bottom: 18px;
 }
 .factory-questions .question-card {
-  padding: 14px 18px 16px;
+  padding-inline: 18px;
+}
+.factory-questions .question-content {
   gap: 12px;
 }
 .factory-questions .question-body {
@@ -108,10 +160,4 @@
   color: var(--green);
   background: var(--green-bg);
   border-radius: calc(5px * var(--corner-scale, 1));
-}
-.factory-questions .question-actions {
-  position: sticky;
-  bottom: -1px;
-  background: var(--card);
-  padding-block: 6px;
 }

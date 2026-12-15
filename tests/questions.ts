@@ -167,9 +167,29 @@ try {
   await chooseProvider(page, "codex");
   await send("Questions please");
   await see("Waiting for your answer");
-  await field("Custom answer").fill("My unsent alternative");
-  await click("Dev");
+  const branch = page.getByLabel("Question 1 of 2 · Which branch?");
+  const answer = field("Custom answer");
+
+  await answer.fill("My unsent alternative");
+  await answer.press("1");
+  assert.equal(await button("Main").getAttribute("aria-pressed"), "false");
+  await answer.press("Backspace");
+  await branch.click();
+  await button("Dev").waitFor({ state: "hidden" });
+  await branch.press("2");
+  await branch.press("Enter");
+  await button("Dev").waitFor();
+  assert.equal(await button("Dev").getAttribute("aria-pressed"), "false");
+  assert.equal(await answer.inputValue(), "My unsent alternative");
+  await branch.press("ArrowDown");
+  assert(await button("Main").evaluate((el) => el === document.activeElement));
+  await page.keyboard.press("2");
+  await page.getByRole("button", { name: "Dev", pressed: true }).waitFor();
   await click("Next question");
+  const notes = page.getByLabel("Question 2 of 2 · What needs changing?");
+
+  await notes.waitFor();
+  assert(await notes.evaluate((el) => el === document.activeElement));
   await field("Custom answer").fill("Review the file");
   await page.getByLabel("Attach answer files", { exact: true }).setInputFiles({
     name: "spec.txt",
@@ -242,9 +262,10 @@ try {
   await chooseProvider(page, "claude-code");
   await send("Ask a multi-select question");
   await click("Tests");
-  await click("Lint");
-  await click("Tests");
-  await click("Tests");
+  await page.keyboard.press("1");
+  await page.keyboard.press("2");
+  await page.getByRole("button", { name: "Tests", pressed: false }).waitFor();
+  await page.keyboard.press("2");
   await field("Custom answer").fill("Check docs");
   await click("Send answers");
   await page.getByRole("button", { name: "Lint", pressed: false }).waitFor();

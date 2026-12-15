@@ -16,6 +16,7 @@ import { sidebarEvents, sidebarPreferences } from "./sidebar.ts";
 import { pullLinks, pullStorage } from "./pulls.ts";
 import { diffEvents, diffSettings } from "./diffs.ts";
 import { contextEvents } from "./context.ts";
+import { atHistoryEdge } from "../features/composer/history.ts";
 import { lastEdit, promptEvents } from "../features/composer/bridge.ts";
 import { uploadEvents } from "./uploads.ts";
 import { Subscription } from "@effect/ui";
@@ -345,6 +346,23 @@ export function browserEvents(state: BrowserState) {
             e.target instanceof HTMLTextAreaElement &&
             e.target.matches(".message-input")
           ) {
+            if (e.key === "Enter" && !e.shiftKey && (e.altKey || e.repeat)) {
+              e.preventDefault();
+
+              if (e.altKey && !e.repeat && !e.metaKey && !e.ctrlKey) {
+                const field = e.target;
+                field.setRangeText(
+                  "\n",
+                  field.selectionStart,
+                  field.selectionEnd,
+                  "end",
+                );
+                field.dispatchEvent(new Event("input", { bubbles: true }));
+              }
+
+              return;
+            }
+
             if (chord(e) === "mod+s") {
               e.preventDefault();
 
@@ -371,7 +389,8 @@ export function browserEvents(state: BrowserState) {
               !e.metaKey &&
               !e.shiftKey &&
               ((e.key === "ArrowUp" && (!e.target.value || recall >= 0)) ||
-                (e.key === "ArrowDown" && recall >= 0))
+                (e.key === "ArrowDown" && recall >= 0)) &&
+              atHistoryEdge(e.target, e.key === "ArrowUp")
             ) {
               e.preventDefault();
               controls.emit(Msg.Recall({ older: e.key === "ArrowUp" }));

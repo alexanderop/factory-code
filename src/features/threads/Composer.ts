@@ -319,7 +319,12 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                     .on(
                       "keydown",
                       (e) =>
-                        e.key === "Enter" && !e.shift && !e.composing && !note
+                        e.key === "Enter" &&
+                        !e.shift &&
+                        !e.alt &&
+                        !e.repeat &&
+                        !e.composing &&
+                        !note
                           ? queueing && (e.meta || e.ctrl)
                             ? Msg.Enqueue({ mode: "opposite" })
                             : !queueing && (e.meta || e.ctrl)

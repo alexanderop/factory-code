@@ -1,6 +1,10 @@
 import { customModel, chooseEffort, selection } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
-import { richComposer, readPrompt } from "./rich-composer.ts";
+import {
+  richComposer,
+  readPrompt,
+  toggleRichComposer,
+} from "./rich-composer.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -266,7 +270,11 @@ try {
   await button("Remove dropped.md").waitFor();
   await enqueue("Second task");
   await chooseEffort(page, "low");
-  await enqueue("Third task");
+
+  const thirdTask =
+    "Third task\n" + "Keep this wrapped text intact. ".repeat(10).trim();
+
+  await enqueue(thirdTask);
   await enqueue("Remove me");
   await click("Remove queued message 3");
   await page
@@ -304,7 +312,7 @@ try {
   await page.reload();
   await button("Resume queue").waitFor();
   await see("Final task");
-  await see("Third task");
+  await see(thirdTask);
   await queue
     .getByText("Codex · queue-model · High", { exact: true })
     .waitFor();
@@ -355,7 +363,35 @@ try {
   await value("Final task");
   await button("Remove edited.txt").waitFor();
   await message.press("ArrowUp");
-  await value("Third task");
+  await value(thirdTask);
+
+  for (const plain of [false, true]) {
+    if (plain) await toggleRichComposer(page);
+    await message.press("ControlOrMeta+a");
+    await message.press("ArrowRight");
+    await message.press("ArrowUp");
+    assert.equal(await readPrompt(message), thirdTask);
+    await message.press("ArrowDown");
+    assert.equal(await readPrompt(message), thirdTask);
+    await message.press("ControlOrMeta+a");
+    await message.press("ArrowLeft");
+    await message.press("ArrowDown");
+    assert.equal(await readPrompt(message), thirdTask);
+    await message.press("ControlOrMeta+a");
+    await message.press("ArrowUp");
+    assert.equal(await readPrompt(message), thirdTask);
+    await message.press("ControlOrMeta+a");
+    await message.press("ArrowRight");
+    await message.press("ArrowDown");
+    assert.equal(await readPrompt(message), "Final task");
+    await message.press("ArrowUp");
+    assert.equal(await readPrompt(message), thirdTask);
+
+    if (plain) await toggleRichComposer(page);
+  }
+
+  await message.press("ControlOrMeta+a");
+  await message.press("ArrowRight");
   await message.press("ArrowDown");
   await value("Final task");
   await message.press("ArrowDown");

@@ -10,6 +10,21 @@ export function readPrompt(field: Locator) {
   );
 }
 
+export async function toggleRichComposer(page: Page) {
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+
+  await click("Settings");
+  await click("Chat");
+  const control = page.getByRole("switch", { name: "Rich text composer" });
+  const was = await control.isChecked();
+  await control.click();
+  await page
+    .getByRole("switch", { name: "Rich text composer", checked: !was })
+    .waitFor();
+  await page.keyboard.press("Escape");
+}
+
 export async function richComposer(page: Page) {
   const field = page.getByRole("textbox", { name: "Message", exact: true });
   const press = (key: string) => field.press(key);
@@ -17,21 +32,20 @@ export async function richComposer(page: Page) {
   const check = async (text: string) =>
     assert.equal(await readPrompt(field), text);
 
-  const click = (name: string) =>
-    page.getByRole("button", { name, exact: true }).click();
-
-  const toggle = async () => {
-    await click("Settings");
-    await click("Chat");
-    const control = page.getByRole("switch", { name: "Rich text composer" });
-    const was = await control.isChecked();
-    await control.click();
-    await page
-      .getByRole("switch", { name: "Rich text composer", checked: !was })
-      .waitFor();
-    await page.keyboard.press("Escape");
-  };
-
+  await field.fill("one");
+  await press("Alt+Enter");
+  await check("one\n");
+  await field.dispatchEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    repeat: true,
+  });
+  await field.dispatchEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    keyCode: 229,
+  });
+  await check("one\n");
   await field.fill("- [x] ship");
   await press("Shift+Enter");
   await check("- [x] ship\n- [ ] ");
@@ -88,14 +102,22 @@ export async function richComposer(page: Page) {
 
   if (process.env.MARKDOWN_SCREENSHOT)
     await page.screenshot({ path: process.env.MARKDOWN_SCREENSHOT });
-  await toggle();
+  await toggleRichComposer(page);
   assert.equal(await field.inputValue(), formatted);
+  await field.fill("one");
+  await press("Alt+Enter");
+  await field.dispatchEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    repeat: true,
+  });
+  assert.equal(await field.inputValue(), "one\n");
   await field.fill("- stay plain");
   await press("Shift+Enter");
   assert.equal(await field.inputValue(), "- stay plain\n");
   await page.reload();
   assert.equal(await field.inputValue(), "- stay plain\n");
-  await toggle();
+  await toggleRichComposer(page);
   await check("- stay plain\n");
   await field.fill("");
 }

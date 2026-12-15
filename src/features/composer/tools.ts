@@ -19,7 +19,7 @@ export function completion(text: string, r?: Run) {
 
   const queries =
     r?.entries
-      .slice(-60)
+      .slice(Math.max(r.sideChat?.start ?? 0, r.entries.length - 60))
       .flatMap((e) => (e.kind === "request" ? [e.text] : []))
       .reverse() ?? [];
 

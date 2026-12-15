@@ -84,7 +84,12 @@ export function createPrompt(
   ];
 
   function keydown(event: KeyboardEvent, view: EditorView) {
-    if (event.isComposing || view.composing || view.state.readOnly)
+    if (
+      event.isComposing ||
+      event.keyCode === 229 ||
+      view.composing ||
+      view.state.readOnly
+    )
       return false;
     const { key, shiftKey, ctrlKey, metaKey, altKey } = event;
     const { state } = view;
@@ -93,13 +98,17 @@ export function createPrompt(
     leaveTab = key === "Escape";
 
     if (key === "Enter") {
+      if (event.repeat && !shiftKey && !altKey && !current.queue) return true;
+
+      if (altKey) return newline(view, true);
+
       if (
         (metaKey || ctrlKey) &&
         !shiftKey &&
         current.queueing &&
         !current.queue
       ) {
-        if (!event.repeat) send(Msg.Enqueue({ mode: "opposite" }));
+        send(Msg.Enqueue({ mode: "opposite" }));
 
         return true;
       }
@@ -110,7 +119,7 @@ export function createPrompt(
         !current.queue &&
         !current.queueing
       ) {
-        if (!event.repeat) send(Msg.Submit({ background: true }));
+        send(Msg.Submit({ background: true }));
 
         return true;
       }
@@ -144,6 +153,7 @@ export function createPrompt(
       }
 
       if (
+        main.empty &&
         !altKey &&
         !metaKey &&
         !ctrlKey &&
@@ -151,7 +161,26 @@ export function createPrompt(
         ((key === "ArrowUp" && (!state.doc.length || current.recalling)) ||
           (key === "ArrowDown" && current.recalling))
       ) {
-        send(Msg.Recall({ older: key === "ArrowUp" }));
+        const older = key === "ArrowUp";
+        const edge = older ? 0 : state.doc.length;
+
+        if (main.head !== edge) {
+          // A soft wrap has two visual positions at the same offset. Favor
+          // normal arrow movement at that boundary, in either direction.
+          const side = older ? 1 : -1;
+          const caret = view.coordsAtPos(main.head, side);
+          const limit = view.coordsAtPos(edge, side);
+
+          if (
+            !caret ||
+            !limit ||
+            caret.bottom <= limit.top ||
+            caret.top >= limit.bottom
+          )
+            return false;
+        }
+
+        send(Msg.Recall({ older }));
 
         return true;
       }
@@ -323,6 +352,8 @@ export function createPrompt(
         try {
           if (!next.text || next.recalling || previous.recalling) {
             view.setState(fresh(next.text));
+
+            if (next.recalling) view.dispatch({ scrollIntoView: true });
             measure(view);
           } else {
             view.dispatch({

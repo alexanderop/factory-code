@@ -3,6 +3,7 @@ import {
   sessionCommand,
   compactCommand,
 } from "../../../shared/sessions.ts";
+import { stepPrompt } from "../composer/history.ts";
 import { afterSteer, steerDraft } from "./steering.ts";
 import { modelOptions } from "../../../shared/models.ts";
 import { effortIssue } from "../models/catalog.ts";
@@ -194,26 +195,23 @@ export const composerUpdates = {
   Recall: Workspace.update("Recall", ($, { older }) => {
     const m = $.model;
 
-    const history =
-      selected(m)
-        ?.entries.filter((e) => e.kind === "request" || e.kind === "steer")
-        .reverse() ?? [];
+    const run = selected(m);
 
     if (
-      !history.length ||
+      !run ||
       uploading(m) ||
       ((m.draft || m.attachments.length) && m.recall < 0)
     )
       return m;
 
-    const recall = Math.max(
-      -1,
-      Math.min(history.length - 1, m.recall + (older ? 1 : -1)),
-    );
+    const recall = stepPrompt(run, m.recall, older);
+
+    if (recall === m.recall) return m;
+    const prompt = run.entries[recall];
 
     return $.evolve({
-      draft: history[recall]?.text ?? "",
-      attachments: history[recall]?.attachments ?? [],
+      draft: prompt?.text ?? "",
+      attachments: prompt?.attachments ?? [],
       recall,
     });
   }),

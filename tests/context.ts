@@ -31,6 +31,9 @@ writeFileSync(join(repo, "docs/foo bar.md"), "Original document");
 
 writeFileSync(join(repo, "docs/foo2.md"), "Second document");
 
+for (let i = 0; i < 15; i++)
+  writeFileSync(join(repo, "docs/guide-" + i + ".md"), "Guide");
+
 git(repo, "add", ".");
 
 git(
@@ -145,6 +148,32 @@ try {
     await message.press("ControlOrMeta+End");
   };
 
+  const files = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/context",
+    async (route) => {
+      await files.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await message.fill("@");
+
+  try {
+    await option(/Prior work.*thread/).waitFor();
+    await message.press("ArrowDown");
+    await page
+      .getByRole("option", { name: /plain.*project/, selected: true })
+      .waitFor();
+  } finally {
+    files.resolve();
+  }
+
+  await option(/foo bar/).waitFor();
+  await page
+    .getByRole("option", { name: /plain.*project/, selected: true })
+    .waitFor();
+  await message.fill("");
   await type("Check @foo");
   await option(/foo bar/).waitFor();
 
@@ -247,6 +276,25 @@ try {
     .waitFor();
   await page.keyboard.press("Escape");
   assert((await message.inputValue()).includes("@thread(" + id + ")"));
+  await page.setViewportSize({ width: 390, height: 840 });
+  await message.fill("@guide");
+  const last = option(/guide-9\.md/);
+  await last.waitFor();
+  await message.press("ArrowUp");
+  await page
+    .getByRole("option", { name: /guide-9\.md/, selected: true })
+    .waitFor();
+  assert(
+    await last.evaluate(
+      (el) =>
+        el.getBoundingClientRect().bottom <=
+        el.parentElement!.getBoundingClientRect().bottom,
+    ),
+  );
+  await message.press("ArrowDown");
+  await last.click();
+  assert.equal(await message.inputValue(), '@file("docs/guide-9.md") ');
+  await page.setViewportSize({ width: 1360, height: 875 });
   await message.fill("@foo");
   await option(/foo bar/).click();
   assert.equal(await message.inputValue(), '@file("docs/foo bar.md") ');

@@ -14,6 +14,7 @@
   padding: 5px;
   max-height: 40vh;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 .queue-context .context-menu {
   position: static;
@@ -52,13 +53,13 @@
   text-transform: capitalize;
 }
 @media (max-width: 570px) {
-  .context-menu:is([data-raw^="/"], [data-raw^="$"]) button {
+  .context-menu button {
     display: grid;
     grid-template-columns: 14px minmax(0, 1fr) auto;
     row-gap: 2px;
     min-height: 46px;
   }
-  .context-menu:is([data-raw^="/"], [data-raw^="$"]) small.truncate {
+  .context-menu small.truncate {
     grid-area: 2 / 2 / 3 / -1;
     white-space: normal;
     overflow-wrap: anywhere;

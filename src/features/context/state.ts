@@ -16,7 +16,7 @@ export type Trigger = typeof Trigger.Type;
 
 export const ContextState = S.Struct({
   trigger: S.NullOr(Trigger),
-  index: S.Int,
+  index: S.NullOr(S.Int),
   query: S.NullOr(ContextRequest),
   result: S.NullOr(ContextResult),
   error: S.String,
@@ -26,7 +26,7 @@ export const ContextState = S.Struct({
 
 export const initialContext: typeof ContextState.Type = {
   trigger: null,
-  index: 0,
+  index: null,
   query: null,
   result: null,
   error: "",

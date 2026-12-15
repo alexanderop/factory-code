@@ -4,6 +4,7 @@ import { Workspace } from "../../app/definition.ts";
 import { LookupContext } from "../../app/ports.ts";
 import { owner } from "../attachments/update.ts";
 import { initialContext } from "./state.ts";
+import { suggestions } from "./choices.ts";
 
 export const contextUpdates = {
   OpenCommand: Workspace.update("OpenCommand", ($, { value }) => {
@@ -60,7 +61,7 @@ export const contextUpdates = {
       m.context.query.target?.provider === target?.provider &&
       m.context.query.target?.environment === target?.environment
     )
-      return $.evolve({ context: { ...m.context, trigger, index: 0 } });
+      return $.evolve({ context: { ...m.context, trigger, index: null } });
 
     const lookup = {
       project: m.project,
@@ -120,14 +121,19 @@ export const contextUpdates = {
       )
         return $.model;
 
-      return $.evolve({
-        context: {
-          ...context,
-          result,
-          error,
-          index: query.source === "skills" ? context.index : 0,
-        },
-      });
+      const { trigger, index } = context;
+      const next = { ...context, result, error };
+
+      // Only pin a choice after keyboard navigation. Otherwise let the best
+      // match become active when files or skills finish loading.
+      if (trigger && index !== null) {
+        const selected = suggestions($.model, trigger)[index]?.value;
+        const rows = suggestions({ ...$.model, context: next }, trigger);
+        const position = rows.findIndex((item) => item.value === selected);
+        next.index = position < 0 ? null : position;
+      }
+
+      return $.evolve({ context: next });
     },
   ),
 };

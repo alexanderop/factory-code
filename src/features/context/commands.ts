@@ -1,6 +1,7 @@
 import { canChooseModels } from "../models/catalog.ts";
 import { emptyPicker } from "../projects/state.ts";
 import { canGoal } from "../../../shared/goals.ts";
+import { matchRank } from "../../../shared/projectPicker.ts";
 import { canClear, contextCommand } from "../../../shared/sessions.ts";
 import { canAsk } from "../../../shared/sideChats.ts";
 import { type SkillTarget } from "../../../shared/skills.ts";
@@ -55,17 +56,29 @@ export type MenuItem = {
   open: boolean;
 };
 
+function rank(name: string, description: string, word: string) {
+  const score = matchRank(name, word);
+
+  if (score < 3) return score;
+
+  if (description.toLowerCase().includes(word)) return 3;
+
+  return score === 3 ? 4 : Infinity;
+}
+
 export function commands(m: Model, trigger: Trigger, queue: boolean) {
   const run = selected(m);
   const slash = trigger.raw.startsWith("/");
   const word = trigger.raw.slice(1).toLowerCase();
-  const rows: MenuItem[] = [];
+  const rows: (MenuItem & { score: number })[] = [];
   const text = queue ? m.queueText : m.draft;
   const standalone = text.trim() === trigger.raw;
 
   function add(value: string, detail: string, open = true) {
-    if (value.slice(1).startsWith(word))
-      rows.push({ value, label: value, detail, open, kind: "command" });
+    const score = rank(value.slice(1), detail, word);
+
+    if (Number.isFinite(score))
+      rows.push({ value, label: value, detail, open, kind: "command", score });
   }
 
   if (slash) {
@@ -123,35 +136,20 @@ export function commands(m: Model, trigger: Trigger, queue: boolean) {
   const target = skillTarget(m, trigger);
   const active = m.context.query?.target;
 
-  if (
-    !target ||
-    target.provider !== active?.provider ||
-    target.environment !== active.environment
-  )
-    return rows;
+  const skills =
+    target &&
+    target.provider === active?.provider &&
+    target.environment === active.environment
+      ? m.context.result?.skills
+      : undefined;
 
-  const matches = (m.context.result?.skills ?? []).filter(
-    (skill) =>
-      skill.name.toLowerCase().includes(word) ||
-      skill.description.toLowerCase().includes(word),
-  );
+  const query = slash ? word.replace(/^skill(?::|$)/, "") : word;
 
-  function rank(name: string) {
-    const lower = name.toLowerCase();
-
-    return lower === word
-      ? 0
-      : lower.startsWith(word)
-        ? 1
-        : lower.includes(word)
-          ? 2
-          : 3;
-  }
-
-  for (const skill of matches.sort(
-    (a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name),
-  )) {
+  for (const skill of skills ?? []) {
     const value = "$" + skill.name;
+    const score = rank(skill.name, skill.description, query);
+
+    if (!Number.isFinite(score)) continue;
 
     if (
       skill.name === "setup-factory" &&
@@ -161,6 +159,7 @@ export function commands(m: Model, trigger: Trigger, queue: boolean) {
     )
       continue;
     rows.push({
+      score,
       kind: "skill",
       label: value,
       value,
@@ -175,7 +174,12 @@ export function commands(m: Model, trigger: Trigger, queue: boolean) {
     });
   }
 
-  return rows;
+  return rows.sort(
+    (a, b) =>
+      a.score - b.score ||
+      a.kind.localeCompare(b.kind) ||
+      (a.kind === "skill" ? a.label.localeCompare(b.label) : 0),
+  );
 }
 
 export function openCommand(m: Model, value: string, draft = ""): Model {

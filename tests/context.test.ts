@@ -186,6 +186,33 @@ it("ranks linked PRs first and searches names or numbers within this project", (
   expect(search("@first:codex")).toEqual(["first"]);
 });
 
+it("ranks exact file mentions before prefixes and accepts relative paths and initials", () => {
+  const paths = [
+    "src/editor.tsx",
+    "src/editor.ts",
+    "editor.ts",
+    "src/ComposerCommandMenu.tsx",
+  ];
+
+  const search = (raw: string) =>
+    choices({
+      ...initial,
+      context: {
+        ...initial.context,
+        trigger: { owner: "project", from: 0, raw },
+        result: { paths, text: "", pulls: [] },
+      },
+    }).map((row) => row.ref.value);
+
+  expect(search("@editor.ts")).toEqual([
+    "editor.ts",
+    "src/editor.ts",
+    "src/editor.tsx",
+  ]);
+  expect(search("@./src/editor.ts")[0]).toBe("src/editor.ts");
+  expect(search("@CCM")).toEqual(["src/ComposerCommandMenu.tsx"]);
+});
+
 it("uses tracked HEAD blobs for a new thread and checks worktree ownership", async () => {
   const path = mkdtempSync(join(tmpdir(), "factory-code-context-"));
 

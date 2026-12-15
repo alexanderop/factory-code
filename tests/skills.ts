@@ -143,12 +143,20 @@ try {
   const menu = page.getByRole("listbox", { name: "Commands and skills" });
   const option = (name: RegExp) => menu.getByRole("option", { name });
 
+  await message.fill("/limits");
+  await menu
+    .getByRole("option", { name: /usage-limits/, selected: true })
+    .waitFor();
+  await message.fill("/reasoning");
+  await option(/\/model/).waitFor();
   await message.fill("Keep this draft\n/mod");
   await option(/\/model/).waitFor();
   await message.press("Enter");
   await field("Search models").waitFor();
   await page.keyboard.press("Escape");
   assert.equal((await message.innerText()).trim(), "Keep this draft");
+  await message.fill("Try /skill:adt");
+  await option(/audit-all/).waitFor();
   await message.fill("Try /aud");
   await option(/audit-all/).waitFor();
   assert.equal(await option(/hidden/).count(), 0);

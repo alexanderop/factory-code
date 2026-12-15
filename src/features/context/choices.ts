@@ -1,8 +1,11 @@
 import { workspaces } from "../../../shared/contracts.ts";
 import { linkedPulls, pullUrl } from "../../../shared/linkedPulls.ts";
+import { matchRank } from "../../../shared/projectPicker.ts";
 import { catalog } from "../models/catalog.ts";
-import type { Reference } from "../../../shared/context.ts";
+import { referenceText, type Reference } from "../../../shared/context.ts";
 import type { Model } from "../../app/model.ts";
+import { commands } from "./commands.ts";
+import type { Trigger } from "./state.ts";
 
 type Choice = { ref: Reference; label: string; detail: string };
 
@@ -41,7 +44,11 @@ function pulls(m: Model, word: string) {
 
 export function choices(m: Model): Choice[] {
   const raw = m.context.trigger?.raw ?? "";
-  const word = raw.slice(1).toLowerCase();
+
+  const word = raw
+    .slice(1)
+    .toLowerCase()
+    .replace(/^\.?\//, "");
 
   if (raw.startsWith("#")) return pulls(m, word);
 
@@ -86,10 +93,10 @@ export function choices(m: Model): Choice[] {
   }
 
   for (const path of m.context.result?.paths ?? []) {
-    if (word && !path.toLowerCase().includes(word)) continue;
+    if (word && !Number.isFinite(matchRank(path, word))) continue;
     files.push({
       ref: { kind: "file", value: path },
-      label: path.split("/").at(-1) ?? path,
+      label: path.slice(path.lastIndexOf("/") + 1),
       detail: path,
     });
 
@@ -100,15 +107,30 @@ export function choices(m: Model): Choice[] {
     return Array.from({ length: 30 }, (_, i) =>
       groups.flatMap((g) => g.slice(i, i + 1)),
     ).flat();
-  const ranked: Choice[][] = [[], [], []];
+  const ranked: Choice[][] = [[], [], [], [], [], []];
 
   for (const row of groups.flat()) {
-    const label = row.label.toLowerCase();
+    const name = matchRank(row.label, word);
+    const value = row.ref.value.toLowerCase();
 
-    if (label.startsWith(word)) ranked[0].push(row);
-    else if (label.includes(word)) ranked[1].push(row);
-    else if (row.ref.value.toLowerCase().includes(word)) ranked[2].push(row);
+    if (value === word) ranked[0].push(row);
+    else if (name < 3) ranked[name + 1].push(row);
+    else if (value.includes(word)) ranked[4].push(row);
+    else if (name === 3 || row.ref.kind === "file") ranked[5].push(row);
   }
 
   return ranked.flat().slice(0, 100);
+}
+
+export function suggestions(m: Model, trigger: Trigger) {
+  if (/^[$/]/.test(trigger.raw))
+    return commands(m, trigger, trigger.owner.startsWith("queue/"));
+
+  return choices(m).map(({ ref, label, detail }) => ({
+    value: referenceText(ref),
+    label,
+    detail,
+    kind: ref.kind,
+    open: false,
+  }));
 }

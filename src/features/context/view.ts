@@ -4,7 +4,6 @@ import { parsePull } from "../../../shared/linkedPulls.ts";
 import { togglePull } from "../pulls/linked.ts";
 import { openPull } from "../pulls/view.ts";
 import {
-  referenceText,
   chipLabel,
   references,
   threadIds,
@@ -14,8 +13,7 @@ import { Msg, type Model } from "../../app/model.ts";
 import type { H } from "../../app/ui.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import { owner } from "../attachments/update.ts";
-import { commands } from "./commands.ts";
-import { choices } from "./choices.ts";
+import { suggestions } from "./choices.ts";
 
 const reveal = Mount.make("RevealCommand", {}, (node: HTMLElement) =>
   Effect.sync(() => {
@@ -72,23 +70,11 @@ export function menu(h: H, m: Model, queue = false) {
     return false;
   const actions = /^[$/]/.test(trigger.raw);
 
-  const rows = actions
-    ? commands(m, trigger, queue)
-    : choices(m).map(({ ref, label, detail }) => ({
-        value: referenceText(ref),
-        label,
-        detail,
-        kind: ref.kind,
-        open: false,
-      }));
+  const rows = suggestions(m, trigger);
 
   if (actions && !rows.length && result && trigger.raw.startsWith("/"))
     return false;
-  const active = index % Math.max(1, rows.length);
-
-  const start = actions
-    ? 0
-    : Math.max(0, Math.min(active - 3, rows.length - 7));
+  const active = index !== null && index < rows.length ? index : 0;
 
   return h.div
     .class("context-menu")
@@ -101,29 +87,27 @@ export function menu(h: H, m: Model, queue = false) {
       "data-raw": trigger.raw,
     })
     .children(
-      rows
-        .slice(start, actions ? rows.length : start + 7)
-        .map(({ value, label, detail, kind, open }, i) =>
-          (actions && active === i
-            ? h.button.key("active" + kind + value).onMount(reveal({}))
-            : h.button.key(kind + value)
-          )
-            .attrs({
-              type: "button",
-              role: "option",
-              "aria-selected": String(active === start + i),
-              "data-insert-context": value,
-              "data-open-command": open ? "true" : undefined,
-              tabindex: "-1",
-              title: detail,
-            })
-            .children(
-              Icon(h, icons[kind], 14),
-              h.span.class("truncate").children(label),
-              h.small.class("truncate").children(detail),
-              h.small(kind),
-            ),
-        ),
+      rows.map(({ value, label, detail, kind, open }, i) =>
+        (active === i
+          ? h.button.key("active" + i + kind + value).onMount(reveal({}))
+          : h.button.key(kind + value)
+        )
+          .attrs({
+            type: "button",
+            role: "option",
+            "aria-selected": String(active === i),
+            "data-insert-context": value,
+            "data-open-command": open ? "true" : undefined,
+            tabindex: "-1",
+            title: detail,
+          })
+          .children(
+            Icon(h, icons[kind], 14),
+            h.span.class("truncate").children(label),
+            h.small.class("truncate").children(detail),
+            h.small(kind),
+          ),
+      ),
       (!rows.length || !result) &&
         h.small
           .class("context-status")

@@ -590,7 +590,11 @@ export const update = Workspace.update({
       case "modelFilter":
         return { ...next, query: "", effortTarget: "" };
       case "query":
-        if (next.modal === "Search" || next.modal === "Run history")
+        if (
+          next.modal === "Search" ||
+          next.modal === "Run history" ||
+          next.modal === "Switch branch"
+        )
           return { ...next, pickerIndex: -1 };
 
         return next.modal === "Command palette"
@@ -749,7 +753,8 @@ export const update = Workspace.update({
 
     return $.evolve({
       modal: branches ? "Switch branch" : "Commit",
-      query: "",
+      query: branches && m.modal === "Switch branch" ? m.query : "",
+      pickerIndex: -1,
       git: null,
       busy: true,
       error: "",

@@ -248,12 +248,27 @@ try {
   await details();
   await panel.getByRole("button", { name: "Open in Zed" }).waitFor();
   await panel.getByText("No running servers").waitFor();
+  git(cwd, "branch", "topic/fix-login");
+  git(cwd, "branch", "another/topic/fix");
+  git(cwd, "branch", "main-copy");
   await panel.getByRole("button", { name: original, exact: true }).click();
   await page.getByText(/Commit or stash local changes/).waitFor();
+  const dialog = page.getByRole("dialog");
+
+  const search = dialog.getByRole("textbox", {
+    name: "Search or create a branch",
+  });
+
+  await search.and(page.locator(":focus")).waitFor();
+  await search.fill("topic");
+  assert(await button("Create and switch to topic").isDisabled());
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await search.press("Escape");
+  assert.equal(await search.inputValue(), "");
   await page.keyboard.press("Escape");
   await details();
   await button("Commit").click();
-  const dialog = page.getByRole("dialog");
   await button("Stage src/todos.mjs").click();
   await button("Unstage src/todos.mjs").waitFor();
   await button("Stage src/todos.test.mjs").click();
@@ -268,10 +283,47 @@ try {
   await details();
   await panel.getByRole("button", { name: original, exact: true }).click();
 
-  const search = dialog.getByRole("textbox", {
-    name: "Search or create a branch",
-  });
+  const selectedBranch = dialog
+    .getByRole("button")
+    .and(page.locator('[aria-current="true"]'));
 
+  await button("Copy branch name").click();
+  await button("Branch name copied").waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    original,
+  );
+  await search.fill("main");
+  assert(
+    await dialog.getByRole("button", { name: /^main In use/ }).isDisabled(),
+  );
+  await search.press("Enter");
+  assert.equal(await selectedBranch.count(), 0);
+  await search.fill("MAIN");
+  assert.equal(await selectedBranch.count(), 0);
+  await search.fill("topic");
+  await selectedBranch.getByText("topic/fix-login").waitFor();
+  await search.press("ArrowDown");
+  await selectedBranch.getByText("another/topic/fix").waitFor();
+  await search.press("ArrowDown");
+  await selectedBranch.getByText("topic/fix-login").waitFor();
+  await search.press("ArrowUp");
+  await selectedBranch.getByText("another/topic/fix").waitFor();
+  await search.fill("tfxlg");
+  await selectedBranch.getByText("topic/fix-login").waitFor();
+  await search.fill("topic/fix login");
+  await selectedBranch.getByText("topic/fix-login").waitFor();
+  assert.equal(
+    await dialog.getByRole("button", { name: /Create and switch/ }).count(),
+    0,
+  );
+  git(cwd, "branch", "topic/fast-reload");
+  await search.fill("topic/fast reload");
+  await dialog.getByText("No matching local branches.").waitFor();
+  await button("Create and switch to topic/fast-reload").waitFor();
+  await dialog.getByRole("button", { name: "Refresh", exact: true }).click();
+  await selectedBranch.getByText("topic/fast-reload").waitFor();
+  assert.equal(await search.inputValue(), "topic/fast reload");
   await search.fill("topic/fast");
   await button("Create and switch to topic/fast").click();
   await details();
@@ -305,9 +357,8 @@ try {
   await details();
   await panel.getByRole("button", { name: "topic/fast", exact: true }).click();
   await search.fill(original);
-  await dialog
-    .getByRole("button", { name: new RegExp("^" + original) })
-    .click();
+  await selectedBranch.getByText(original, { exact: true }).waitFor();
+  await search.press("Enter");
   await details();
   await panel.getByRole("button", { name: original, exact: true }).waitFor();
   assert.equal(git(cwd, "branch", "--show-current").trim(), original);

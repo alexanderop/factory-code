@@ -50,7 +50,9 @@ Factory workflows start with **Factory** selected on wide screens. An orange dot
 
 In the desktop app, **Open in VS Code** opens the selected thread’s checkout. Use **Choose editor** to pick another detected editor. The app remembers the last successful choice on this device. On macOS, Factory Code checks Applications and your personal Applications folder for VS Code, VS Code Insiders, Cursor, Zed, Windsurf, WebStorm, IntelliJ IDEA, Sublime Text and Xcode. On Linux it checks standard executable locations. The shortcut appears when an editor is available.
 
-In a local Git thread, select the branch name to search local branches or enter a new name to create one at HEAD. Close terminals and project actions, finish active runs and commit or stash changes first. Branches in use by another worktree and dedicated PR checkouts are protected. Switching updates all threads sharing the checkout, starts a new diff at the selected commit, pauses queued follow-ups and clears the native session binding. The conversation remains available.
+In a local Git thread, select the branch name to search local branches or enter a new name to create one at HEAD. Type part of a name, use ↑ or ↓ to select an available branch, and press Enter to switch. Esc clears the search first. Creating a branch requires clicking **Create and switch**. Use **Copy branch name** beside the current branch in the switch or commit dialog.
+
+Close terminals and project actions, finish active runs and commit or stash changes first. Branches in use by another worktree and dedicated PR checkouts are protected. Switching updates all threads sharing the checkout, starts a new diff at the selected commit, pauses queued follow-ups and clears the native session binding. The conversation remains available.
 
 Select **Commit** to stage files, unstage them or commit with a message. The same dialog offers publication, pull, push and GitHub PR controls when the remote supports them. Each publication opens a separate review step.
 

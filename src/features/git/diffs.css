@@ -111,3 +111,8 @@
 .quick-files .rail-row > small {
   flex-shrink: 0;
 }
+.quick-files .branch-highlight {
+  box-shadow: inset 3px 0 var(--blue);
+  background: var(--hover);
+  color: var(--text);
+}

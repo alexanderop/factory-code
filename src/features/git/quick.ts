@@ -2,13 +2,9 @@ import { Action, type Run } from "../../../shared/contracts.ts";
 import { occupant, sameWorkspace } from "../../../shared/forks.ts";
 import { GitRequest, type GitReview } from "../../../shared/git.ts";
 import { type Model, Msg, send, set } from "../../app/model.ts";
-import { active, type H, TextInput } from "../../app/ui.ts";
-import {
-  Button,
-  Icon,
-  inputStyle,
-  Property,
-} from "../../components/controls.ts";
+import { active, type H } from "../../app/ui.ts";
+import { branchPicker } from "./branchPicker.ts";
+import { Button, inputStyle, Property } from "../../components/controls.ts";
 
 function command(id: string, request: GitRequest) {
   return send(Action.cases.Git.make({ id, request }));
@@ -70,21 +66,25 @@ export function quickGit(h: H, m: Model, run: Run) {
           " first."
         : "";
 
-  const header = h.div
-    .class("line apart")
-    .children(
-      h.code.class("truncate").children(git.branch || "Detached HEAD"),
-      refresh,
-    );
+  const copyKey = "branch/" + git.branch;
+  const copied = m.copiedText === copyKey;
+
+  const header = h.div.class("line apart").children(
+    h.code
+      .class("truncate tw:flex-1")
+      .attr("title", git.branch)
+      .children(git.branch || "Detached HEAD"),
+    git.branch &&
+      Button(h, {
+        label: copied ? "Branch name copied" : "Copy branch name",
+        icon: copied ? "Check" : "Copy",
+        variant: "icon",
+        onClick: Msg.CopyText({ key: copyKey, text: git.branch }),
+      }),
+    refresh,
+  );
 
   if (branches) {
-    const query = m.query.trim();
-    const list = git.branches ?? [];
-
-    const matches = list.filter((b) =>
-      b.name.toLowerCase().includes(query.toLowerCase()),
-    );
-
     const blocked =
       reason ||
       (files.length
@@ -108,47 +108,21 @@ export function quickGit(h: H, m: Model, run: Run) {
         GitRequest.cases.SwitchBranch.make({ name, target, revision }),
       );
 
-    return h.div.class("quick-git").children(
-      header,
-      blocked
-        ? h.p(blocked)
-        : h.p(
-            "Switching updates " +
-              (peers.length > 1
-                ? "all " + peers.length + " threads sharing this checkout"
-                : "this thread") +
-              " and starts a new diff at the selected commit.",
-          ),
-      TextInput(h, "query", "Search or create a branch", m.query),
-      query &&
-        !list.some((b) => b.name === query) &&
-        Button(h, {
-          label: "Create and switch to " + query,
-          icon: "Plus",
-          disabled: busy || !!blocked,
-          onClick: change(query, null),
-        }),
-      h.div.class("quick-files scroll").children(
-        matches.map((b) =>
-          h.button
-            .class("rail-row")
-            .attr("title", b.name)
-            .disabled(busy || !!blocked || b.occupied)
-            .on("click", change(b.name, b.sha))
-            .children(
-              Icon(h, b.name === git.branch ? "Check" : "GitBranch"),
-              h.span.class("truncate").children(b.name),
-              h.small(
-                b.occupied
-                  ? b.name === git.branch
-                    ? "Current"
-                    : "In use"
-                  : b.sha.slice(0, 7),
-              ),
+    return h.div
+      .class("quick-git")
+      .children(
+        header,
+        blocked
+          ? h.p(blocked)
+          : h.p(
+              "Switching updates " +
+                (peers.length > 1
+                  ? "all " + peers.length + " threads sharing this checkout"
+                  : "this thread") +
+                " and starts a new diff at the selected commit.",
             ),
-        ),
-      ),
-    );
+        branchPicker(h, m, git, busy || !!blocked, change),
+      );
   }
 
   const staged = files.some((f) => f.index !== " ");

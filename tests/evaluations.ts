@@ -359,6 +359,12 @@ try {
     await click("Confirm paid run");
     await button("Cancel evaluation").waitFor();
     await shot("running");
+    await click("Close evaluations");
+    await click("Agent activity");
+    await page
+      .getByRole("region", { name: "Agent activity" })
+      .getByRole("button", { name: /of 6 trials.*Checkout regressions/ })
+      .click();
     await button("Inspect regression").waitFor({ timeout: 35000 });
     await button("Cancel evaluation").waitFor({ state: "detached" });
     assert.equal(await page.locator(".ev-cell.Passed").count(), 4);

@@ -1,3 +1,4 @@
+import { Task } from "../../shared/tasks.ts";
 import { restoreDraftFocus } from "./picker.ts";
 import { projectPanel } from "../features/projects/management.ts";
 import { Evaluations } from "../features/evaluations/view.ts";
@@ -1118,6 +1119,13 @@ export function dialog(h: H, m: Model) {
                 name: p?.name ?? "No project",
                 draft: m.edits.find((d) => d.id === p?.id)?.source ?? "",
                 capture: modal === "Add to benchmark",
+                target:
+                  m.data.tasks?.find(
+                    (t) =>
+                      t.id === m.taskTarget &&
+                      t.project === p?.id &&
+                      Task.guards.Evaluation(t),
+                  )?.id ?? "",
                 title: r?.title ?? "",
                 prompt:
                   r?.entries.find((e) => e.kind === "request")?.text ?? "",

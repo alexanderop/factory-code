@@ -42,6 +42,7 @@ import {
 import {
   requestLayer,
   steerLayer,
+  dismissTaskLayer,
   cancelTransferLayer,
   snapshots,
 } from "./adapters/http.ts";
@@ -93,6 +94,7 @@ const app = workspace(browserModel(), {
       previewLayer,
       requestLayer,
       steerLayer,
+      dismissTaskLayer,
       cancelTransferLayer,
       nativeLayer,
       windowLayer,

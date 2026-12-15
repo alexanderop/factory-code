@@ -69,6 +69,11 @@ export class NotificationCommand extends Command.Service<NotificationCommand>()(
   },
 ) {}
 
+export class DismissTask extends Command.Service<DismissTask>()(
+  "FactoryCode.dismissTask",
+  { args: { id: Schema.String }, success: Msg, mode: "concurrent" },
+) {}
+
 export class CancelTransfer extends Command.Service<CancelTransfer>()(
   "FactoryCode.cancelTransfer",
   { args: { token: Schema.String }, success: Msg, mode: "concurrent" },

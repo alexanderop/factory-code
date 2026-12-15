@@ -6,7 +6,12 @@ import { FileRequest } from "../../shared/files.ts";
 import { Action, Reply, State } from "../../shared/contracts.ts";
 import { Msg } from "../app/model.ts";
 import { RunnerTransfers } from "../../shared/uploads.ts";
-import { Request, SteerRequest, CancelTransfer } from "../app/ports.ts";
+import {
+  Request,
+  SteerRequest,
+  DismissTask,
+  CancelTransfer,
+} from "../app/ports.ts";
 
 async function perform(action: Action, signal: AbortSignal) {
   const res = await fetch("/api/action", {
@@ -25,6 +30,30 @@ async function perform(action: Action, signal: AbortSignal) {
 
   return S.decodeUnknownSync(Reply)(data);
 }
+
+export const dismissTaskLayer = DismissTask.toLayer(
+  Effect.succeed(({ id }) =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        const response = await fetch("/api/dismiss-task", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Factory-Code": "1",
+          },
+          signal,
+          body: JSON.stringify(id),
+        });
+
+        if (!response.ok) throw Error();
+
+        return Msg.TaskDismissed({ error: "" });
+      },
+      catch: () =>
+        Msg.TaskDismissed({ error: "Could not dismiss this task. Try again." }),
+    }).pipe(Effect.catch((msg) => Effect.succeed(msg))),
+  ),
+);
 
 export const cancelTransferLayer = CancelTransfer.toLayer(
   Effect.succeed(({ token }) =>

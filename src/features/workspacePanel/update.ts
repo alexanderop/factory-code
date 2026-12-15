@@ -1,9 +1,12 @@
+import { Task } from "../../../shared/tasks.ts";
 import { blankDraft } from "../drafts/sessions.ts";
 import { Workspace } from "../../app/definition.ts";
-import { SaveTerminal } from "../../app/ports.ts";
+import { projectOf, fresh } from "../../app/model.ts";
+import { DismissTask, SaveTerminal } from "../../app/ports.ts";
 import { arrange, layoutOf } from "../terminal/layout.ts";
 import { savedLayout } from "../terminal/update.ts";
 import {
+  availability,
   panelOf,
   openSurface,
   changePanel,
@@ -12,6 +15,35 @@ import {
 } from "./state.ts";
 
 export const panelUpdates = {
+  OpenTask: Workspace.update("OpenTask", ($, { id }) => {
+    const m = $.model;
+    const task = m.data.tasks?.find((t) => t.id === id);
+
+    if (!task || !m.data.projects.some((p) => p.id === task.project)) return m;
+
+    const same =
+      projectOf(m)?.id === task.project &&
+      (Task.guards.Evaluation(task) || availability(m).Design);
+
+    const base = same ? m : fresh(m, task.project);
+
+    const next = {
+      ...base,
+      taskNotice: "",
+      taskTarget: id,
+      taskVisit: m.taskVisit + 1,
+    };
+
+    return Task.guards.Design(task)
+      ? openSurface(next, "Design")
+      : { ...next, modal: "Evaluations" };
+  }),
+  DismissTask: Workspace.update("DismissTask", ($, { id }) =>
+    $.evolve({}).run(DismissTask.make({ id })),
+  ),
+  TaskDismissed: Workspace.update("TaskDismissed", ($, { error }) =>
+    error ? $.evolve({ error }) : $.model,
+  ),
   ImplementDesign: Workspace.update(
     "ImplementDesign",
     ($, { project, text }) => {
@@ -64,7 +96,7 @@ export const panelUpdates = {
   ),
   OpenSurface: Workspace.update("OpenSurface", ($, { tab, add }) => {
     const m = $.model;
-    const next = openSurface(m, tab);
+    const next = openSurface(m.taskTarget ? { ...m, taskTarget: "" } : m, tab);
 
     if (!add || next === m || !panelOf(m).tabs.includes(tab)) return next;
 

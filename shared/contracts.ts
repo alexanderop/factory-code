@@ -1,3 +1,4 @@
+import { Task } from "./tasks.ts";
 import { ProjectProfile } from "./projectManagement.ts";
 import { Cursor } from "./recovery.ts";
 import { RewindDraft, RewindPlan } from "./rewind.ts";
@@ -595,6 +596,7 @@ export const Run = S.Struct({
 export type Run = typeof Run.Type;
 
 export const State = S.Struct({
+  tasks: S.optionalKey(S.Array(Task)),
   machine: S.optionalKey(S.String),
   daily: S.optionalKey(Daily),
   approvals: S.optionalKey(S.Array(Approval)),

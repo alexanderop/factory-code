@@ -25,6 +25,8 @@ import type {
 import type { RunnerRequest } from "../shared/runner.ts";
 
 export interface Store {
+  readonly saveTask: (task: import("../shared/tasks.ts").Task) => void;
+  readonly dismissTask: (id: string) => void;
   readonly designBook: (project: string) => import("../shared/design.ts").Book;
   readonly saveDesign: (
     project: string,

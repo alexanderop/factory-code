@@ -12,3 +12,12 @@ unsupported manifests clearly so a project never silently skips its factory.
 
 Keep existing user data and external repositories intact unless the user
 explicitly asks to change them.
+
+## Background agent work
+
+Keep user-initiated agent work visible in Agent activity across projects,
+threads, panel changes and reloads. Let users continue unrelated work and
+disable only conflicting actions. Show observable progress, offer cancellation
+when supported and keep results or recovery actions discoverable without
+stealing focus. Test leaving the originating view, doing other work and
+returning after completion or failure.

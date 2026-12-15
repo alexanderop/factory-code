@@ -1,3 +1,4 @@
+import { taskAction, taskTitle } from "../../../shared/tasks.ts";
 import { Action, type Run } from "../../../shared/contracts.ts";
 import { markable, unread, visit } from "../../../shared/attention.ts";
 import { Button, Switch, Actions, Icon } from "../../components/controls.ts";
@@ -122,12 +123,49 @@ export function notificationSettings(h: H, m: Model) {
 }
 
 export function banners(h: H, m: Model) {
-  if (!m.alerts.notices.length) return;
+  const task = m.data.tasks?.find((t) => t.id === m.taskNotice);
+
+  if (!m.alerts.notices.length && !task) return;
 
   return h.div
     .class("thread-notices")
     .attr("aria-live", "polite")
     .children(
+      task &&
+        h.div
+          .key(task.id)
+          .class("thread-notice", task.status)
+          .children(
+            Icon(
+              h,
+              task.status === "completed" ? "CircleCheck" : "CircleAlert",
+              18,
+            ),
+            h.button
+              .class("notice-title")
+              .on("click", Msg.OpenTask({ id: task.id }))
+              .children(
+                h.strong(
+                  taskTitle(task) +
+                    (task.status === "completed"
+                      ? " · Ready"
+                      : " · Needs attention"),
+                ),
+                h.span
+                  .class("truncate")
+                  .children(
+                    m.data.projects.find((p) => p.id === task.project)?.name ??
+                      "",
+                  ),
+                h.small(taskAction(task)),
+              ),
+            Button(h, {
+              icon: "X",
+              variant: "icon",
+              label: "Hide task notification",
+              onClick: Msg.HideTaskNotice({ id: task.id }),
+            }),
+          ),
       m.alerts.notices.map((n) => {
         const r = m.data.runs.find((r) => r.id === n.id);
 

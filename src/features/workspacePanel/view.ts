@@ -1,4 +1,5 @@
 import { formatKey } from "../shortcuts/shortcuts.ts";
+import { Task } from "../../../shared/tasks.ts";
 import { DesignPanel } from "../design/view.ts";
 import { CloudWatch } from "../aws/view.ts";
 import { Component, Mount } from "@effect/ui";
@@ -151,12 +152,18 @@ function content(
       return DesignPanel(h, {
         key: p.id,
         props: {
+          tasks: (m.data.tasks ?? [])
+            .filter(Task.guards.Design)
+            .filter((t) => t.project === p.id),
+          target: m.taskTarget,
+          visit: m.taskVisit,
           project: p.id,
           name: p.name,
           codex: m.data.providers.includes("codex"),
           claude: m.data.providers.includes("claude-code"),
         },
         onEmit: {
+          Dismiss: ({ id }) => Msg.DismissTask({ id }),
           Implement: ({ text }) => Msg.ImplementDesign({ project: p.id, text }),
         },
       });
@@ -280,6 +287,17 @@ export function workspacePanel(
                             .onMount(revealTab({}))
                             .children(tab)
                         : h.span(tab),
+                      tab === "Design" &&
+                        m.data.tasks?.some(
+                          (t) =>
+                            t.project === projectOf(m).id &&
+                            Task.guards.Design(t) &&
+                            t.status === "running",
+                        ) &&
+                        h.i.class("gate-badge task-design-dot").attrs({
+                          title: "Design agent working",
+                          "aria-label": "Design agent working",
+                        }),
                       tab === "Factory" &&
                         waiting &&
                         h.i.class("gate-badge").attrs({

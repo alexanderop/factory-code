@@ -111,8 +111,8 @@ export const DesignAction = S.TaggedUnion({
   Review: { provider: Designer },
   Apply: {},
   Dismiss: {},
-  Stop: {},
-  Wait: {},
+  Stop: { id: S.String },
+  Wait: { id: S.String },
   Research: { provider: Designer },
   Guidance: { text: notes },
   Create: { provider: Designer, brief: notes, base: S.String, pair: S.Boolean },
@@ -132,7 +132,7 @@ export const DesignRequest = S.Struct({
 export const DesignReply = S.Struct({
   book: Book,
   changed: S.Array(S.String),
-  pending: S.optionalKey(S.Literals(["Research", "Create", "Review"])),
+  pending: S.optionalKey(S.String),
 });
 
 export type DesignReply = typeof DesignReply.Type;

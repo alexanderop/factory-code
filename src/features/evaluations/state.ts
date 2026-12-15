@@ -21,6 +21,7 @@ export const Props = S.Struct({
   base: S.String,
   title: S.String,
   capture: S.Boolean,
+  target: S.optionalKey(S.String),
 });
 
 export type Props = typeof Props.Type;
@@ -329,11 +330,22 @@ export function update(m: Panel, e: Event, p: Props): Panel {
         m.request &&
         EvalAction.isAnyOf(["Start", "Calibrate", "Sandbox"])(m.request);
 
-      const id = (captured ? f.target : f.suite) || catalog.suites[0]?.id || "";
+      const target =
+        !m.catalog && !p.capture
+          ? catalog.runs.find((r) => r.id === (p.target || catalog.active))
+          : undefined;
 
-      const run = catalog.runs.find(
-        (r) => r.suite.id === id && (launched || !f.run || r.id === f.run),
-      );
+      const id =
+        target?.suite.id ||
+        (captured ? f.target : f.suite) ||
+        catalog.suites[0]?.id ||
+        "";
+
+      const run =
+        target ??
+        catalog.runs.find(
+          (r) => r.suite.id === id && (launched || !f.run || r.id === f.run),
+        );
 
       return {
         ...m,

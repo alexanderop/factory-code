@@ -1,0 +1,5 @@
+interface:
+  display_name: "Verify Factory Code"
+  short_description: "Exercise the local Factory Code UI and keep Playwright evidence"
+policy:
+  allow_implicit_invocation: false

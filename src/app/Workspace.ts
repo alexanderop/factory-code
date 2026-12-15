@@ -106,6 +106,24 @@ export function workspace(initial: Model, inputs: WorkspaceInputs) {
       inputs.alerts?.(model),
       inputs.panelSync?.(model),
       serverDiscovery(model),
+      model.taskNotice
+        ? Subscription.direct<string, Msg>(
+            "task-notice-" + model.taskNotice,
+            undefined,
+            model.taskNotice,
+            (_, controls) => {
+              const timer = setTimeout(
+                () =>
+                  controls.enter(() =>
+                    controls.emit(Msg.HideTaskNotice({ id: model.taskNotice })),
+                  ),
+                7000,
+              );
+
+              return () => clearTimeout(timer);
+            },
+          )
+        : undefined,
       model.copiedText
         ? Subscription.direct<string, Msg>(
             "copied-" + model.copiedText,

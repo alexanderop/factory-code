@@ -47,9 +47,9 @@ if [ "$turn" = "0" ]; then echo "Original" > note.txt; fi
 cat > "$FACTORY_CODE_HOME/message-$turn.tmp"
 mv "$FACTORY_CODE_HOME/message-$turn.tmp" "$FACTORY_CODE_HOME/message-$turn"
 echo "$@" > "$FACTORY_CODE_HOME/args-$turn"
-if [ "$turn" = "1" ]; then
+if [ "$turn" = "1" ] || [ "$turn" = "2" ]; then
   n=0
-  while [ ! -f "$FACTORY_CODE_HOME/release" ] && [ "$n" -lt 250 ]; do
+  while [ ! -f "$FACTORY_CODE_HOME/release-$turn" ] && [ "$n" -lt 250 ]; do
     n=$((n+1))
     sleep 0.1
   done
@@ -125,6 +125,12 @@ try {
   await message.fill("/side Inspect detail");
   await click("Ask in side chat");
   await click("Send question");
+  await click("Agent activity");
+  const tasks = page.getByRole("region", { name: "Agent activity" });
+  await tasks.getByRole("button", { name: /Side chat.*Running/ }).waitFor();
+  await tasks.getByRole("button", { name: /Thread.*Running/ }).waitFor();
+  await click("Agent activity");
+  writeFileSync(join(home, "release-2"), "");
   await panel.getByText("Reply number 2").waitFor();
   assert.match(
     read("message-2"),
@@ -132,7 +138,7 @@ try {
   );
   assert.doesNotMatch(read("message-2"), /Work in background|\/side/);
   await button("Queue follow-up").waitFor();
-  writeFileSync(join(home, "release"), "");
+  writeFileSync(join(home, "release-1"), "");
   await see("Reply number 1");
   await click("Close side chat");
   assert.doesNotMatch(

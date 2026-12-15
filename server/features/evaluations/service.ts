@@ -1,3 +1,4 @@
+import { Task } from "../../../shared/tasks.ts";
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import {
@@ -291,6 +292,38 @@ export function evaluations(
     };
   }
 
+  function publish(record: Evaluation, stopped = false) {
+    const total = record.trials.length;
+    const done = record.trials.filter((t) => !pending(t)).length;
+
+    const failed = record.trials.some(
+      (t) => t.status === "Error" || t.status === "Unscored",
+    );
+
+    store.saveTask(
+      Task.cases.Evaluation.make({
+        id: record.id,
+        project: record.project,
+        suite: record.suite.id,
+        name: record.suite.name,
+        started: record.created,
+        status: stopped
+          ? "stopped"
+          : done < total
+            ? "running"
+            : failed
+              ? "failed"
+              : "completed",
+        error:
+          !stopped && done === total && failed
+            ? "Some trials could not be scored."
+            : "",
+        done,
+        total,
+      }),
+    );
+  }
+
   function launch(
     p: Project,
     data: Benchmarks,
@@ -308,6 +341,7 @@ export function evaluations(
       if (closed || signal.aborted) return;
       job.record = { ...job.record, trials: job.record.trials.with(i, trial) };
       db.save(job.record);
+      publish(job.record);
     };
 
     async function trial(i: number) {
@@ -491,6 +525,7 @@ export function evaluations(
 
     db.save(record);
     active.set(p.id, job);
+    publish(record);
 
     const work = Effect.forEach(
       record.trials,
@@ -533,6 +568,7 @@ export function evaluations(
       ),
     });
     active.delete(id);
+    publish(job.record, true);
   }
 
   function request({ project: id, action: a }: EvalRequest): Catalog {

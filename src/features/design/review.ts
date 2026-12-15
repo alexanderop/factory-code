@@ -67,6 +67,7 @@ export function review(h: H, m: Model, kit: System, project: string) {
           ),
         Button(h, {
           label: changes.length ? "Discard update" : "Dismiss review",
+          disabled: !!m.request,
           variant: "plain",
           onClick: Event.Request({
             action: DesignAction.cases.Dismiss.make({}),
@@ -85,6 +86,7 @@ export function review(h: H, m: Model, kit: System, project: string) {
           h.div.class("ds-row").children(
             Button(h, {
               label: "Apply update",
+              disabled: !!m.request,
               variant: "primary",
               icon: "Check",
               onClick: Event.Request({

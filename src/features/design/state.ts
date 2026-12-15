@@ -1,3 +1,4 @@
+import { Task, type DesignTask } from "../../../shared/tasks.ts";
 import { UiSchema } from "@effect/ui";
 import { Schema as S } from "effect";
 import {
@@ -24,6 +25,8 @@ const Field = S.Literals([
 ]);
 
 export const Model = S.Struct({
+  focus: S.String,
+  follow: S.Boolean,
   book: Book,
   changed: S.Array(S.String),
   provider: Designer,
@@ -49,6 +52,8 @@ export const Model = S.Struct({
 export type Model = typeof Model.Type;
 
 export const initial: Model = {
+  focus: "",
+  follow: true,
   book: emptyBook,
   provider: "codex",
   changed: [],
@@ -71,7 +76,10 @@ export const initial: Model = {
   error: "",
 };
 
-export const Draft = UiSchema.TaggedEnum({ Implement: { text: S.String } });
+export const Draft = UiSchema.TaggedEnum({
+  Dismiss: { id: S.String },
+  Implement: { text: S.String },
+});
 
 export const Event = UiSchema.TaggedEnum({
   Tab: { tab: Tab },
@@ -84,7 +92,9 @@ export const Event = UiSchema.TaggedEnum({
   Source: {},
   Implement: { text: S.String },
   Request: { action: DesignAction },
-  Cancel: {},
+  Cancel: { id: S.String },
+  Inspect: { task: Task.cases.Design },
+  Dismiss: { id: S.String },
   Loaded: { attempt: S.Int, reply: S.NullOr(DesignReply), error: S.String },
 });
 
@@ -108,14 +118,78 @@ export function implementation(version: Version) {
   );
 }
 
-export function update(m: Model, event: Event): Model {
+function inspect(m: Model, task: DesignTask): Model {
+  const action = task.action;
+
+  const next = {
+    ...m,
+    focus: task.id,
+    provider: action.provider,
+    confirm: "",
+    error: "",
+  };
+
+  if (!DesignAction.guards.Create(action))
+    return { ...next, tab: "System", search: "", group: "All" };
+
+  if (task.status === "running") return { ...next, tab: "Prototypes" };
+
+  if (task.status !== "completed") {
+    const base = m.book.versions.find((v) => v.id === action.base);
+
+    return {
+      ...next,
+      tab: "Prototypes",
+      brief: action.brief,
+      pair: action.pair,
+      selected: base?.id ?? "",
+      mode: base ? "Revise" : "Create",
+      error:
+        action.base && !base
+          ? "The starting version was deleted. Review the brief before creating a new prototype."
+          : "",
+    };
+  }
+
+  const ids = task.versions.filter((id) =>
+    m.book.versions.some((v) => v.id === id),
+  );
+
+  if (!ids.length)
+    return {
+      ...next,
+      tab: "Prototypes",
+      error: "These versions are no longer available.",
+    };
+
+  return {
+    ...next,
+    tab: "Prototypes",
+    selected: ids[0],
+    compare: ids[1] ?? "",
+    source: false,
+    mode: "Browse",
+  };
+}
+
+export function update(m: Model, event: Event, task?: DesignTask): Model {
   return Event.match(event, {
-    Tab: ({ tab }) => ({ ...m, tab, confirm: "" }),
+    Inspect: ({ task }) => inspect(m, task),
+    Dismiss: () => m,
+    Tab: ({ tab }) => ({ ...m, tab, follow: false, confirm: "" }),
     Provider: ({ provider }) => ({ ...m, provider }),
-    Field: ({ name, value }) => ({ ...m, [name]: value }),
-    Mode: ({ mode }) => ({ ...m, mode, confirm: "", source: false, error: "" }),
+    Field: ({ name, value }) => ({ ...m, [name]: value, follow: false }),
+    Mode: ({ mode }) => ({
+      ...m,
+      follow: false,
+      mode,
+      confirm: "",
+      source: false,
+      error: "",
+    }),
     Choose: ({ id }): Model => ({
       ...m,
+      follow: false,
       selected: id,
       compare: m.compare === id ? "" : m.compare,
       confirm: "",
@@ -123,22 +197,27 @@ export function update(m: Model, event: Event): Model {
       source: false,
     }),
     Pair: () => ({ ...m, pair: !m.pair }),
-    Phone: () => ({ ...m, phone: !m.phone }),
-    Source: () => ({ ...m, source: !m.source }),
-    Request: ({ action }) =>
+    Phone: () => ({ ...m, follow: false, phone: !m.phone }),
+    Source: () => ({ ...m, follow: false, source: !m.source }),
+    Request: ({ action }): Model =>
       m.request
         ? m
         : {
             ...m,
             request: action,
+            focus: "",
+            follow: !DesignAction.guards.Wait(action),
+            ...(DesignAction.guards.Create(action)
+              ? { mode: "Browse" as const, selected: selected(m)?.id ?? "" }
+              : undefined),
             attempt: m.attempt + 1,
             error: "",
             confirm: "",
           },
-    Cancel: () => ({
+    Cancel: ({ id }) => ({
       ...m,
       attempt: m.attempt + 1,
-      request: DesignAction.cases.Stop.make({}),
+      request: DesignAction.cases.Stop.make({ id }),
     }),
     Implement: () => m,
     Loaded: ({ attempt, reply, error }): Model => {
@@ -146,57 +225,71 @@ export function update(m: Model, event: Event): Model {
       const action = m.request;
       const base = { ...m, request: null, error };
 
-      if (!reply || !action) return base;
+      if (!reply || !action) {
+        if (task && task.status !== "running" && error === task.error)
+          return { ...base, error: "" };
+
+        return base;
+      }
+
       const { book, changed } = reply;
       const is = DesignAction.guards;
       const next = { ...base, book, changed };
+      const loading = is.Load(action);
+
+      if (loading || is.Guidance(action)) {
+        next.guidance = book.guidance;
+        next.provider = book.kit?.provider ?? m.provider;
+      }
 
       if (reply.pending)
         return {
           ...next,
           attempt: m.attempt + 1,
-          request: DesignAction.cases.Wait.make({}),
-          guidance: book.guidance,
-          tab: reply.pending === "Create" ? "Prototypes" : "System",
+          request: DesignAction.cases.Wait.make({ id: reply.pending }),
+          selected: selected(next)?.id ?? "",
+          tab: !m.follow
+            ? m.tab
+            : task && DesignAction.guards.Create(task.action)
+              ? "Prototypes"
+              : "System",
         };
 
-      if (is.Wait(action) && book.versions.length > m.book.versions.length)
-        return {
-          ...next,
-          tab: "Prototypes",
-          selected: book.versions[0].id,
-          compare:
-            book.versions.length > m.book.versions.length + 1
-              ? book.versions[1].id
-              : "",
-        };
+      if (loading && task && task.status !== "running" && m.follow)
+        return inspect(next, task);
+
+      if (is.Create(action) || is.Wait(action)) {
+        if (!m.follow) return next;
+        const added = book.versions.length - m.book.versions.length;
+
+        if (added > 0)
+          return {
+            ...next,
+            tab: "Prototypes",
+            mode: "Browse",
+            source: false,
+            brief: "",
+            selected: book.versions[0].id,
+            compare: added > 1 ? book.versions[1].id : "",
+          };
+      }
 
       if (
-        is.Load(action) ||
-        is.Guidance(action) ||
-        is.Wait(action) ||
-        is.Stop(action)
+        (is.Research(action) || is.Apply(action) || is.Review(action)) &&
+        m.follow
       )
-        return {
-          ...next,
-          guidance: book.guidance,
-          provider: book.kit?.provider ?? m.provider,
-        };
-
-      if (is.Research(action) || is.Apply(action) || is.Review(action))
         return { ...next, tab: "System", search: "", group: "All" };
 
-      if (is.Save(action) || is.Create(action))
+      if (is.Save(action))
         return {
           ...next,
           tab: "Prototypes",
           mode: "Browse",
-          brief: "",
           title: "",
           html: "",
           source: false,
           selected: book.versions[0].id,
-          compare: is.Create(action) && action.pair ? book.versions[1].id : "",
+          compare: "",
         };
 
       if (is.Delete(action))

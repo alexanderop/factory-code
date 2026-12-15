@@ -1,4 +1,5 @@
-import { Book, emptyBook } from "../../shared/design.ts";
+import { Task } from "../../shared/tasks.ts";
+import { Book, DesignAction, emptyBook } from "../../shared/design.ts";
 import { IssueSnapshot } from "../../shared/issues.ts";
 import type { SnapshotWrite } from "../features/runs/linkedIssues.ts";
 import { PermissionMode } from "../../shared/permissions.ts";
@@ -66,6 +67,9 @@ export function openStore(home: string, providers: readonly string[]) {
  PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, path TEXT UNIQUE, doc TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS project_profiles(project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, doc TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS agent_tasks(id TEXT PRIMARY KEY, project TEXT REFERENCES projects(id) ON DELETE CASCADE, doc TEXT NOT NULL);
+ UPDATE agent_tasks SET doc=json_set(doc,'$.status','interrupted','$.error','The workspace server restarted before this task finished.')
+ WHERE json_extract(doc,'$.status')='running';
  CREATE TABLE IF NOT EXISTS design_books(project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, doc TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, updated INTEGER, doc TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS issue_snapshots(run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, url TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY(run,url));
@@ -232,8 +236,19 @@ export function openStore(home: string, providers: readonly string[]) {
     ",",
   ).map((mode) => Schema.decodeUnknownSync(PermissionMode)(mode.trim()));
 
+  const decodeTask = Schema.decodeUnknownSync(Schema.fromJsonString(Task));
+  const encodeTask = Schema.encodeSync(Schema.fromJsonString(Task));
+
+  function tasks() {
+    return db
+      .prepare("SELECT doc FROM agent_tasks ORDER BY rowid DESC")
+      .all()
+      .map((row) => decodeTask(row.doc));
+  }
+
   function state(): State {
     return (cached ??= {
+      tasks: tasks(),
       starter,
       pstack,
       scratch,
@@ -527,6 +542,47 @@ export function openStore(home: string, providers: readonly string[]) {
       );
       projects = undefined;
       changed();
+    },
+    saveTask(task: Task) {
+      // Late results must not resurrect removed projects.
+      const saved = db
+        .prepare(
+          `INSERT INTO agent_tasks
+        SELECT ?,id,? FROM projects WHERE id=?
+        ON CONFLICT(id) DO UPDATE SET doc=excluded.doc WHERE doc<>excluded.doc`,
+        )
+        .run(task.id, encodeTask(task), task.project);
+
+      if (!saved.changes) return;
+
+      // Reviews and research replace a single project catalog. Only the current
+      // result is addressable. Prototype tasks point at independent versions.
+      if (
+        Task.guards.Design(task) &&
+        task.status === "completed" &&
+        !DesignAction.guards.Create(task.action)
+      )
+        db.prepare(
+          `DELETE FROM agent_tasks WHERE project=? AND id<>?
+          AND json_extract(doc,'$.status')='completed'
+          AND json_extract(doc,'$.action._tag') IN ('Research','Review')`,
+        ).run(task.project, task.id);
+
+      if (Task.guards.Evaluation(task) && task.done === 0)
+        db.prepare(
+          `DELETE FROM agent_tasks WHERE id IN (SELECT id FROM agent_tasks
+          WHERE project=? AND json_extract(doc,'$._tag')='Evaluation' ORDER BY rowid DESC LIMIT -1 OFFSET 25)`,
+        ).run(task.project);
+      changed();
+    },
+    dismissTask(id: string) {
+      const result = db
+        .prepare(
+          "DELETE FROM agent_tasks WHERE id=? AND json_extract(doc,'$.status')<>'running'",
+        )
+        .run(id);
+
+      if (result.changes) changed();
     },
     designBook(project: string) {
       const row = db

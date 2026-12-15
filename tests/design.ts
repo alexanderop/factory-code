@@ -75,6 +75,11 @@ cat <<'PATCH'
 {"report":"Checked styles and components.","tokens":[],"components":[],"patterns":[],"remove":{"tokens":[],"components":[],"patterns":[]}}
 PATCH
 elif printf '%s' "$input" | grep -q 'genuinely different'; then
+while test -e "$(dirname "$0")/hold"; do sleep 0.05; done
+if printf '%s' "$input" | grep -q 'Unfinished idea'; then
+  echo 'Provider unavailable' >&2
+  exit 1
+fi
 cat <<'PAIR'
 ${JSON.stringify(pair)}
 PAIR
@@ -153,17 +158,112 @@ try {
   await click("Prototypes");
   await click("New prototype");
   await field("Describe a screen or interaction").fill("Choose a template");
+  const hold = join(home, "hold");
+  writeFileSync(hold, "");
   await click("Generate prototypes");
+  await button("Stop generation").waitFor();
+  await click("Guidance");
+  assert.equal(
+    await field("Design guidance").inputValue(),
+    "Always use a single primary action.",
+  );
+  await click("Close Design tab");
+  await field("Message").fill("Keep this draft");
+  await click("Agent activity");
+  const tasks = page.getByRole("region", { name: "Agent activity" });
+
+  const prototypeTask = tasks.getByRole("button", {
+    name: /Generate 2 prototypes.*Inspect/,
+  });
+
+  await prototypeTask.click();
+  await button("Stop generation").waitFor();
+  await click("System");
+  await page.getByText("#123456", { exact: true }).waitFor();
+  await page.getByText("Generate 2 prototypes · Working").waitFor();
+  await click("Close Design tab");
+  rmSync(hold);
+  await button("Hide task notification").waitFor();
+  await click("Agent activity");
+  await tasks
+    .getByRole("button", { name: /Generate 2 prototypes.*Compare prototypes/ })
+    .click();
+  assert.equal(await readPrompt(field("Message")), "Keep this draft");
   const preview = page.frameLocator('iframe[title="Quick picker"]');
   await preview.getByRole("button", { name: "Pick" }).click();
   await preview.getByText("Picked").waitFor();
   await page.frameLocator('iframe[title="Menu"]').getByText("Pick").waitFor();
+  await click("New prototype");
+  await field("Describe a screen or interaction").fill("Unfinished idea");
+  writeFileSync(hold, "");
+  await click("Generate prototypes");
+  await button("Stop generation").waitFor();
+  await preview.getByRole("button", { name: "Pick" }).waitFor();
+  await click("Close Design tab");
+  rmSync(hold);
+  await click("Agent activity");
+  await tasks
+    .getByRole("button", { name: /Generate 2 prototypes.*Edit brief/ })
+    .waitFor();
+  await page.reload();
+  await click("Agent activity");
+  await tasks
+    .getByRole("button", { name: /Generate 2 prototypes.*Edit brief/ })
+    .click();
+  await page.getByText("Provider unavailable", { exact: true }).waitFor();
+  assert.equal(
+    await field("Describe a screen or interaction").inputValue(),
+    "Unfinished idea",
+  );
+  writeFileSync(hold, "");
+  await click("Retry");
+  await button("Stop generation").waitFor();
+  await click("Stop generation");
+  await page.getByText("Generate 2 prototypes · Stopped").waitFor();
+  rmSync(hold);
+  await click("Dismiss design update");
+  await page
+    .getByText("Generate 2 prototypes · Stopped")
+    .waitFor({ state: "detached" });
+  await click("Dismiss design update");
+  await button("Compare prototypes").waitFor();
+  await click("Compare prototypes");
   await click("Favorite");
+  await button("Remove favorite").waitFor();
+  // Returning through the activity menu must not keep following the job once
+  // someone has started editing in another section.
+  await click("New prototype");
+  await field("Describe a screen or interaction").fill("Second direction");
+  writeFileSync(hold, "");
+  await click("Generate prototypes");
+  await button("Stop generation").waitFor();
+  await click("Close Design tab");
+  await click("Agent activity");
+  await prototypeTask.click();
+  await button("Stop generation").waitFor();
+  await click("Guidance");
+  await field("Design guidance").fill("Unsaved work");
+  rmSync(hold);
+  await page.getByText("Generate 2 prototypes · Ready").waitFor();
+  await page
+    .getByRole("button", { name: "Save guidance", disabled: false })
+    .waitFor();
+  assert.equal(await field("Design guidance").inputValue(), "Unsaved work");
+  await click("Agent activity");
+  await tasks
+    .getByRole("button", { name: /Choose a template.*Compare prototypes/ })
+    .click();
   await button("Remove favorite").waitFor();
   await click("Phone width");
   await page.reload();
   await click("Project design");
   await click("Prototypes");
+  await button("Favorite").waitFor();
+  await click("Close Design tab");
+  await click("Agent activity");
+  await tasks
+    .getByRole("button", { name: /Choose a template.*Compare prototypes/ })
+    .click();
   await button("Remove favorite").waitFor();
   await click("Implement in new draft");
   const text = await readPrompt(field("Message"));

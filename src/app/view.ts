@@ -1,3 +1,4 @@
+import { taskMenu } from "../features/tasks/view.ts";
 import { promptIndex } from "../features/threads/promptIndex.ts";
 import { historyTarget } from "../features/threads/history.ts";
 import { formatKey } from "../features/shortcuts/shortcuts.ts";
@@ -207,6 +208,7 @@ export function view(h: H, m: Model) {
                     icon: "Settings2",
                     variant: "plain",
                   }),
+                taskMenu(h, m),
                 issues?.length && r ? issueButton(h, r, !!issue) : false,
                 r &&
                   m.section === "Activity" &&

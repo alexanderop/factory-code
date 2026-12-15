@@ -342,3 +342,39 @@
 .ds-review button svg {
   color: inherit;
 }
+.ds-task {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--ds-round);
+  border: 1px solid var(--edge);
+  background: var(--card);
+}
+.ds-task.ds-working {
+  border-color: var(--blue-edge);
+  background: var(--blue-bg);
+}
+.ds-working svg {
+  color: var(--blue);
+}
+.ds-task.ds-failed {
+  border-color: var(--orange-edge);
+}
+.ds-task .ds-task-error {
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow: auto;
+  color: var(--orange);
+}
+.surface-tab .task-design-dot {
+  border: 0;
+  box-shadow: none;
+  min-width: 7px;
+  padding: 0;
+  background: var(--blue);
+}
+.ds-task small {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}

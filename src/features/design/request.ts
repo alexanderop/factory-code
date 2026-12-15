@@ -1,6 +1,10 @@
 import { Mount } from "@effect/ui";
 import { Effect, Schema as S, Stream } from "effect";
-import { DesignRequest, DesignReply } from "../../../shared/design.ts";
+import {
+  DesignRequest,
+  DesignReply,
+  DesignAction,
+} from "../../../shared/design.ts";
 import { Event } from "./state.ts";
 
 export const request = Mount.makeStream(
@@ -17,7 +21,16 @@ export const request = Mount.makeStream(
               "X-Factory-Code": "1",
             },
             body: JSON.stringify(input),
-            signal,
+            // Send a submitted brief even when its surface closes immediately.
+            // Only explicit Stop cancels work accepted by the workspace server.
+            signal: DesignAction.isAnyOf([
+              "Create",
+              "Research",
+              "Review",
+              "Stop",
+            ])(input.action)
+              ? null
+              : signal,
           });
 
           const data: unknown = await response.json();

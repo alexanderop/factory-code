@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { it, expect } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Task } from "../shared/tasks.ts";
 import { DesignAction, emptyBook, type Research } from "../shared/design.ts";
 import { openStore } from "../server/adapters/sqlite.ts";
 import { inspect } from "../server/adapters/workspace.ts";
@@ -231,18 +232,80 @@ it("reconnects to one in-flight job and stops it without losing the previous sys
       jobs.run({ project, revision: 0, action });
 
     const running = run(a.Research.make({ provider: "codex" }));
-    expect((await run(a.Load.make({}))).pending).toBe("Research");
-    const watching = run(a.Wait.make({}));
+    const id = store.state().tasks?.[0]?.id ?? "";
+    expect(id).toBeTruthy();
+    expect((await run(a.Load.make({}))).pending).toBe(id);
+    await expect(run(a.Stop.make({ id: "old" }))).rejects.toThrow(/changed/);
+    store.dismissTask(id);
+    expect(store.state().tasks?.[0]?.status).toBe("running");
+    const watching = run(a.Wait.make({ id }));
     await expect(run(a.Research.make({ provider: "codex" }))).rejects.toThrow(
       /running/,
     );
     const outcome = Promise.allSettled([running, watching]);
-    expect((await run(a.Stop.make({}))).book).toEqual(prior);
+    expect((await run(a.Stop.make({ id }))).book).toEqual(prior);
     expect((await outcome).map((x) => x.status)).toEqual([
       "rejected",
       "rejected",
     ]);
+    expect(store.state().tasks?.[0]?.status).toBe("stopped");
+    store.dismissTask(id);
+    expect(store.state().tasks).toEqual([]);
     jobs.close();
+  } finally {
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("recovers interrupted briefs on restart without re-running or crossing projects", () => {
+  const root = mkdtempSync(join(tmpdir(), "factory-interrupt-"));
+  let store = openStore(root, []);
+
+  try {
+    for (const project of ["a", "b"]) {
+      const dir = join(root, project);
+      mkdirSync(dir);
+      store.put(inspect(project, dir, false, true));
+      store.saveTask(
+        Task.cases.Design.make({
+          project,
+          id: project,
+          started: 1,
+          status: "running",
+          versions: [],
+          error: "",
+          action: DesignAction.cases.Create.make({
+            brief: "Request for " + project,
+            provider: "claude-code",
+            base: "v1",
+            pair: false,
+          }),
+        }),
+      );
+    }
+
+    store.close();
+    store = openStore(root, []);
+    expect(store.state().tasks).toMatchObject([
+      {
+        project: "b",
+        status: "interrupted",
+        action: {
+          brief: "Request for b",
+          provider: "claude-code",
+          base: "v1",
+          pair: false,
+        },
+      },
+      {
+        project: "a",
+        status: "interrupted",
+        action: { brief: "Request for a" },
+      },
+    ]);
+    store.remove("a");
+    expect(store.state().tasks?.map((t) => t.project)).toEqual(["b"]);
   } finally {
     store.close();
     rmSync(root, { recursive: true, force: true });

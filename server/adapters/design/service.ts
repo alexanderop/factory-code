@@ -1,3 +1,5 @@
+import { Task } from "../../../shared/tasks.ts";
+import { explain } from "../../domain/errors.ts";
 import { designChanges } from "../../../shared/designChanges.ts";
 import { readReview, reviewTask } from "./review.ts";
 import { randomUUID } from "node:crypto";
@@ -25,14 +27,18 @@ export function designJobs(store: Store, generate = designAgent) {
     {
       controller: AbortController;
       result: Promise<DesignReply>;
-      kind: "Research" | "Create" | "Review";
+      id: string;
     }
   >();
 
   const is = DesignAction.guards;
 
+  let closed = false;
+
   return {
     close() {
+      closed = true;
+
       for (const job of jobs.values()) job.controller.abort();
     },
     async run(request: typeof DesignRequest.Type): Promise<DesignReply> {
@@ -40,6 +46,9 @@ export function designJobs(store: Store, generate = designAgent) {
       const job = jobs.get(project);
 
       if (job) {
+        if ((is.Stop(action) || is.Wait(action)) && action.id !== job.id)
+          throw Error("The design task changed. Reload before continuing.");
+
         if (is.Stop(action)) {
           job.controller.abort();
           await job.result.catch(() => undefined);
@@ -48,24 +57,50 @@ export function designJobs(store: Store, generate = designAgent) {
           return {
             book: store.designBook(project),
             changed: [],
-            pending: job.kind,
+            pending: job.id,
           };
         else throw Error("Another design request is running for this project.");
       }
 
       const controller = new AbortController();
-      const result = designRequest(store, request, controller.signal, generate);
 
       if (!is.Research(action) && !is.Create(action) && !is.Review(action))
-        return result;
-      jobs.set(project, {
-        controller,
-        result,
-        kind: action._tag,
+        return designRequest(store, request, controller.signal, generate);
+
+      const task = Task.cases.Design.make({
+        project,
+        id: randomUUID(),
+        started: Date.now(),
+        action,
+        versions: [],
+        status: "running",
+        error: "",
       });
 
+      store.saveTask(task);
+      const result = designRequest(store, request, controller.signal, generate);
+      jobs.set(project, { controller, result, id: task.id });
+
       try {
-        return await result;
+        const reply = await result;
+
+        const versions = is.Create(action)
+          ? reply.book.versions.slice(0, action.pair ? 2 : 1).map((v) => v.id)
+          : [];
+
+        if (!closed) store.saveTask({ ...task, versions, status: "completed" });
+
+        return reply;
+      } catch (error) {
+        const stopped = controller.signal.aborted;
+
+        if (!closed)
+          store.saveTask({
+            ...task,
+            status: stopped ? "stopped" : "failed",
+            error: stopped ? "" : explain(error).slice(0, 1800),
+          });
+        throw error;
       } finally {
         jobs.delete(project);
       }

@@ -405,6 +405,9 @@ export const Model = S.Struct({
   receipts: S.Array(Receipt),
   layout: SidebarLayout,
   limits: S.Record(S.String, S.Int),
+  taskNotice: S.String,
+  taskTarget: S.String,
+  taskVisit: S.Int,
   sidebarNow: S.Number,
   sidebarQuery: S.String,
   sidebarIndex: S.Int,
@@ -594,6 +597,9 @@ export const initial: Model = {
   receipts: [],
   layout: defaultLayout,
   limits: {},
+  taskNotice: "",
+  taskTarget: "",
+  taskVisit: 0,
   sidebarNow: 0,
   sidebarQuery: "",
   sidebarIndex: 0,
@@ -718,6 +724,10 @@ export const initial: Model = {
 };
 
 export const Msg = UiSchema.TaggedEnum({
+  HideTaskNotice: { id: S.String },
+  OpenTask: { id: S.String },
+  DismissTask: { id: S.String },
+  TaskDismissed: { error: S.String },
   ImplementDesign: { project: S.String, text: S.String },
   AwsQuote: { id: S.String, text: S.String },
   ShowIssue: { url: S.String },
@@ -1276,6 +1286,7 @@ export function choose(
   return syncSurface({
     ...m,
     overlayOpen: false,
+    taskTarget: "",
     detailsOpen: false,
     sidebarQuery: "",
     sidebarIndex: 0,

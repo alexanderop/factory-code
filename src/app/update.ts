@@ -1,3 +1,4 @@
+import { Task } from "../../shared/tasks.ts";
 import { isSettingsPage } from "../features/settings/search.ts";
 import { toggleSidebar } from "../features/threads/width.ts";
 import { panelUpdates } from "../features/workspacePanel/update.ts";
@@ -245,6 +246,8 @@ export const update = Workspace.update({
 
     return $.evolve({ streaming });
   },
+  HideTaskNotice: ($, { id }) =>
+    $.model.taskNotice === id ? $.evolve({ taskNotice: "" }) : $.model,
   Live: ($, { state, stored }) => {
     const m = {
       ...$.model,
@@ -264,6 +267,24 @@ export const update = Workspace.update({
     };
 
     if ($.model.loaded && $.model.data.database === state.database) {
+      const previousTasks = $.model.data.tasks ?? [];
+
+      const finished = state.tasks?.find(
+        (task) =>
+          task.status !== "running" &&
+          task.status !== "stopped" &&
+          previousTasks.some((t) => t.id === task.id && t.status === "running"),
+      );
+
+      if (
+        finished &&
+        (projectOf(m)?.id !== finished.project ||
+          (Task.guards.Design(finished)
+            ? currentSurface(m) !== "Design"
+            : m.modal !== "Evaluations"))
+      )
+        m.taskNotice = finished.id;
+
       const remaining = new Set(state.projects.map((p) => p.id));
 
       for (const p of $.model.data.projects) {
@@ -736,6 +757,7 @@ export const update = Workspace.update({
                 ? $.evolve({ recording: "", error: "" })
                 : $.evolve({
                     modal: "",
+                    taskTarget: "",
                     settingTarget: "",
                     marked: [],
                     heading: "",

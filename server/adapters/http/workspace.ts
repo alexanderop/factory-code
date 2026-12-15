@@ -376,6 +376,7 @@ export function listener(
             "/api/terminal",
             "/api/evaluations",
             "/api/design",
+            "/api/dismiss-task",
             "/api/aws",
             "/api/agent-aws",
             "/api/browser",
@@ -412,6 +413,12 @@ export function listener(
               res,
               benchmarks.request(Schema.decodeUnknownSync(EvalRequest)(data)),
             );
+          }
+
+          if (url === "/api/dismiss-task") {
+            store.dismissTask(Schema.decodeUnknownSync(Schema.String)(data));
+
+            return send(res, null);
           }
 
           if (url === "/api/design") {

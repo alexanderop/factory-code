@@ -1,3 +1,12 @@
+import { Mount } from "@effect/ui";
+import { Stream } from "effect";
+import {
+  Task,
+  designTitle,
+  taskAction,
+  type DesignTask,
+} from "../../../shared/tasks.ts";
+import { elapsed } from "../tasks/view.ts";
 import { Html } from "@effect/ui/html";
 import { Schema as S } from "effect";
 import {
@@ -28,6 +37,9 @@ import "./design.css";
 
 const props = S.Struct({
   project: S.String,
+  tasks: S.Array(Task.cases.Design),
+  target: S.String,
+  visit: S.Int,
   name: S.String,
   codex: S.Boolean,
   claude: S.Boolean,
@@ -222,6 +234,7 @@ function system(h: H, m: Model, kit: System) {
         provider(h, m),
         Button(h, {
           label: "Check for updates",
+          disabled: !!m.request,
           variant: "primary",
           icon: "RefreshCw",
           onClick: send(actions.Review.make({ provider: m.provider })),
@@ -393,7 +406,7 @@ function create(h: H, m: Model) {
         ? Button(h, {
             label: "Save prototype",
             variant: "primary",
-            disabled: !m.title.trim() || !m.html.trim(),
+            disabled: !!m.request || !m.title.trim() || !m.html.trim(),
             onClick: send(
               actions.Save.make({
                 base: "",
@@ -407,7 +420,7 @@ function create(h: H, m: Model) {
             label: base ? "Generate revision" : "Generate prototypes",
             icon: "Sparkle",
             variant: "primary",
-            disabled: !m.brief.trim(),
+            disabled: !!m.request || !m.brief.trim(),
             onClick: send(
               actions.Create.make({
                 provider: m.provider,
@@ -441,6 +454,7 @@ function frame(h: H, m: Model, v: Version) {
               icon: "Star",
               selected: v.favorite,
               variant: "icon",
+              disabled: !!m.request,
               onClick: send(actions.Favorite.make({ id: v.id })),
             })
           : Button(h, {
@@ -580,6 +594,7 @@ function prototypes(h: H, m: Model) {
             }),
             Button(h, {
               label: "Delete version",
+              disabled: !!m.request,
               variant: "icon",
               icon: "Trash2",
               onClick: field("confirm", current.id),
@@ -590,6 +605,7 @@ function prototypes(h: H, m: Model) {
               h.strong("Delete this version permanently?"),
               Button(h, {
                 label: "Delete permanently",
+                disabled: !!m.request,
                 onClick: send(actions.Delete.make({ id: current.id })),
               }),
               Button(h, {
@@ -604,6 +620,107 @@ function prototypes(h: H, m: Model) {
   );
 }
 
+const inspectTarget = Mount.makeStream(
+  "InspectDesignTask",
+  { args: { task: Task.cases.Design } },
+  (_node: HTMLElement, { task }) => Stream.make(Event.Inspect({ task })),
+);
+
+const watch = Mount.makeStream(
+  "WatchDesignTask",
+  { args: { id: S.String } },
+  (_node: HTMLElement, { id }) => Stream.make(send(actions.Wait.make({ id }))),
+);
+
+function currentTask(tasks: readonly DesignTask[], focus: string) {
+  return (
+    tasks.find((t) => t.status === "running") ??
+    tasks.find((t) => t.id === focus) ??
+    tasks[0]
+  );
+}
+
+function taskStatus(h: H, m: Model, task: DesignTask) {
+  const running = task.status === "running";
+  const failed = task.status === "failed" || task.status === "interrupted";
+  const action = task.action;
+  const title = designTitle(action);
+
+  const label = running
+    ? "Working"
+    : failed
+      ? "Failed"
+      : task.status === "stopped"
+        ? "Stopped"
+        : "Ready";
+
+  const missing =
+    DesignAction.guards.Create(action) &&
+    action.base &&
+    !m.book.versions.some((v) => v.id === action.base);
+
+  return h.div
+    .key(task.id)
+    .class("ds-task", running && "ds-working", failed && "ds-failed")
+    .children(
+      h.div.class("ds-between").children(
+        h.div
+          .class("ds-row")
+          .attr("role", "status")
+          .children(
+            Icon(
+              h,
+              running
+                ? "LoaderCircle"
+                : failed
+                  ? "CircleAlert"
+                  : task.status === "stopped"
+                    ? "Square"
+                    : "CircleCheck",
+              16,
+            ),
+            h.strong(title + " · " + label),
+            h.small(action.provider === "codex" ? "Codex" : "Claude Code"),
+            running && h.small.onMount(elapsed({ started: task.started })),
+          ),
+        running
+          ? Button(h, {
+              label: "Stop generation",
+              disabled: !!m.request && DesignAction.guards.Stop(m.request),
+              onClick: Event.Cancel({ id: task.id }),
+            })
+          : Button(h, {
+              label: "Dismiss design update",
+              variant: "icon",
+              icon: "X",
+              onClick: Event.Dismiss({ id: task.id }),
+            }),
+      ),
+      DesignAction.guards.Create(action) &&
+        h.small.class("truncate").children(action.brief),
+      running &&
+        h.small(
+          "Keep working here or switch threads. You’ll find the result in Agent activity.",
+        ),
+      task.error && h.p.class("ds-task-error").children(task.error),
+      !running &&
+        h.div.class("ds-row").children(
+          Button(h, {
+            label: taskAction(task),
+            disabled: !!m.request,
+            onClick: Event.Inspect({ task }),
+          }),
+          task.status !== "completed" &&
+            !missing &&
+            Button(h, {
+              label: "Retry",
+              disabled: !!m.request,
+              onClick: send(action),
+            }),
+        ),
+    );
+}
+
 export const DesignPanel = Html.component({
   name: "ProjectDesign",
   props,
@@ -615,17 +732,22 @@ export const DesignPanel = Html.component({
   update: ($, e) =>
     Event.guards.Implement(e)
       ? $.emit(Draft.Implement({ text: e.text }))
-      : update($.model, e),
+      : Event.guards.Dismiss(e)
+        ? $.emit(Draft.Dismiss({ id: e.id }))
+        : update(
+            $.model,
+            e,
+            currentTask($.props.tasks, $.model.focus || $.props.target),
+          ),
   view: (h, m) => {
     const kit = m.book.kit;
     const action = m.request;
 
-    const busy =
-      action &&
-      (DesignAction.guards.Wait(action) ||
-        DesignAction.guards.Create(action) ||
-        DesignAction.guards.Review(action) ||
-        DesignAction.guards.Research(action));
+    const task = currentTask(h.props.tasks, m.focus);
+    const target = h.props.tasks.find((t) => t.id === h.props.target);
+
+    const starting =
+      action && DesignAction.isAnyOf(["Research", "Create", "Review"])(action);
 
     return h.div.class("ds-panel scroll").children(
       h.div.class("ds-body").children(
@@ -651,44 +773,40 @@ export const DesignPanel = Html.component({
                 onClick: send(actions.Load.make({})),
               }),
             ),
-        action
+        action &&
+          h.div
+            .key("request-" + m.attempt)
+            .attr("hidden", "")
+            .onMount(
+              request({
+                input: {
+                  project: h.props.project,
+                  revision: m.book.revision,
+                  action,
+                },
+                attempt: m.attempt,
+              }),
+            ),
+        target &&
+          h.div
+            .key("target-" + h.props.visit)
+            .attr("hidden", "")
+            .onMount(inspectTarget({ task: target })),
+        !action &&
+          !m.error &&
+          task?.status === "running" &&
+          h.div
+            .key("watch-" + task.id)
+            .attr("hidden", "")
+            .onMount(watch({ id: task.id })),
+        task && taskStatus(h, m, task),
+        starting &&
+          task?.status !== "running" &&
+          h.small.attr("role", "status").children("Starting design agent…"),
+        action && DesignAction.guards.Load(action)
           ? h.div
-              .key("request-" + m.attempt)
-              .class("ds-start")
               .attr("role", "status")
-              .onMount(
-                request({
-                  input: {
-                    project: h.props.project,
-                    revision: m.book.revision,
-                    action,
-                  },
-                  attempt: m.attempt,
-                }),
-              )
-              .children(
-                h.div.class("ds-progress"),
-                h.strong(
-                  busy
-                    ? DesignAction.guards.Create(action) ||
-                      (DesignAction.guards.Wait(action) &&
-                        m.tab === "Prototypes")
-                      ? "Building interactive prototypes…"
-                      : DesignAction.guards.Review(action)
-                        ? "Checking for design changes…"
-                        : "Researching project sources…"
-                    : "Loading design…",
-                ),
-                busy &&
-                  h.small(
-                    "You can switch tabs or threads. The result will be saved here when the agent finishes.",
-                  ),
-                busy &&
-                  Button(h, {
-                    label: "Stop generation",
-                    onClick: Event.Cancel(),
-                  }),
-              )
+              .children(h.div.class("ds-progress"), "Loading design…")
           : m.tab === "System"
             ? !kit || m.confirm === "refresh"
               ? research(h, m)
@@ -704,7 +822,7 @@ export const DesignPanel = Html.component({
                   Button(h, {
                     label: "Save guidance",
                     variant: "primary",
-                    disabled: m.guidance === m.book.guidance,
+                    disabled: !!m.request || m.guidance === m.book.guidance,
                     onClick: send(actions.Guidance.make({ text: m.guidance })),
                   }),
                 ),

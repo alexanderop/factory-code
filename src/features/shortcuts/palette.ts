@@ -217,6 +217,8 @@ const icons: Record<CommandId, IconName> = {
   design: "Workflow",
   defaults: "SlidersHorizontal",
   nextUnread: "Mail",
+  back: "ArrowLeft",
+  forward: "ArrowRight",
   previous: "ArrowUp",
   next: "ArrowDown",
   undoSidebar: "RotateCcw",

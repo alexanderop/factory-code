@@ -1,4 +1,5 @@
 import { Msg, type Model } from "../../app/model.ts";
+import { reveal } from "../../app/picker.ts";
 import type { H } from "../../app/ui.ts";
 import { ProjectMark } from "../../components/ThreadItem.ts";
 import { Button, Icon } from "../../components/controls.ts";
@@ -28,7 +29,7 @@ export function draftList(
       drafts.map(({ key, current, title, count, project, profile, group }) => {
         const location = group ? project + " · " + group : project;
 
-        return h.div
+        const row = h.div
           .key(key)
           .attr("data-draft-menu", key)
           .class(
@@ -61,6 +62,8 @@ export function draftList(
               ),
             discardButton(h, m, key, title),
           );
+
+        return current ? row.onMount(reveal({})) : row;
       }),
     );
 }

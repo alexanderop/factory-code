@@ -23,7 +23,11 @@ import { settlement, timers } from "../server/features/runs/settlement.ts";
 import { append, entry } from "../server/features/runs/events.ts";
 import { followUp } from "../server/features/runs/queue.ts";
 import { findThreads } from "../src/features/threads/search.ts";
-import { initial } from "../src/app/model.ts";
+import { choose, initial } from "../src/app/model.ts";
+import {
+  navigateHistory,
+  historyTarget,
+} from "../src/features/threads/history.ts";
 
 const ref = { repo: "acme/app", number: 3 };
 
@@ -45,6 +49,32 @@ const run = Run.make({
   factory: chatFactory("codex"),
   entries: [],
   pullLinks: { items: [ref], dismissed: [] },
+});
+
+it("revisits threads in visit order, skipping unavailable chats and clearing forward on a new path", () => {
+  const runs = ["a", "b", "c", "d"].map((id) => ({ ...run, id }));
+  const start = { ...initial, data: { ...initial.data, runs } };
+
+  const last = ["a", "c", "b", "d", "d"].reduce(
+    (m, id) => choose(m, id),
+    choose(start, "a"),
+  );
+
+  const previous = navigateHistory(
+    {
+      ...last,
+      data: {
+        ...last.data,
+        runs: runs.map((r) => ({ ...r, archived: r.id === "b" })),
+      },
+    },
+    "back",
+  );
+
+  expect(previous.thread).toBe("c");
+  expect(historyTarget(previous, "back")).toBe("a");
+  expect(navigateHistory(previous, "forward").thread).toBe("d");
+  expect(historyTarget(choose(previous, "a"), "forward")).toBeUndefined();
 });
 
 const cleanup: (() => void)[] = [];

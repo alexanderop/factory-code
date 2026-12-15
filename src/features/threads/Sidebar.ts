@@ -1,7 +1,7 @@
 import { canOpenPulls, openPulls } from "../pulls/view.ts";
 import { draftList } from "../drafts/view.ts";
 import { visibleDrafts } from "../drafts/sessions.ts";
-import { workspaces } from "../../../shared/contracts.ts";
+import { workspaces, type Run } from "../../../shared/contracts.ts";
 import { needsReview, unread } from "../../../shared/attention.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import { ThreadList } from "./ThreadList.ts";
@@ -49,6 +49,17 @@ function shelf(h: H, m: Model, lists: Heading[], part: string) {
   const closed = shelfClosed(m, part);
   const key = "shelf/" + part;
 
+  let current: Run | undefined;
+
+  if (closed && m.thread)
+    for (const group of members) {
+      current = group.rows.find((row) => row.id === m.thread);
+
+      if (current) break;
+    }
+
+  const hint = current ? "Current thread · " + current.title : undefined;
+
   return h.section
     .key(key)
     .class("shelf")
@@ -60,9 +71,15 @@ function shelf(h: H, m: Model, lists: Heading[], part: string) {
             "aria-expanded": String(!closed),
             "aria-label": part + " (" + count + ")",
           })
+          .attr("aria-description", hint)
+          .attr("title", hint)
           .on("click", Msg.Fold({ key, collapsed: !closed }))
           .children(
             part,
+            current &&
+              h.small
+                .class("truncate tw:text-fg tw:text-[12px]")
+                .children(current.title),
             h.span(String(count)),
             Icon(h, closed ? "ChevronRight" : "ChevronDown", 12),
           ),
@@ -94,7 +111,7 @@ export function Sidebar(h: H, m: Model, width: number) {
       )
     : [];
 
-  const { field, results } = sidebarSearch(h, m, matches);
+  const { field, results } = sidebarSearch(h, m, matches, drafts);
 
   const waiting = m.data.runs.filter(
     (r) => !r.sideChat && needsReview(r, m.data.approvals),

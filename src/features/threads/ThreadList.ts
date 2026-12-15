@@ -8,6 +8,7 @@ import { watching } from "../../../shared/watches.ts";
 import { linkedPulls, localThread } from "../../../shared/linkedPulls.ts";
 import { ThreadItem } from "../../components/ThreadItem.ts";
 import { Msg, type Model } from "../../app/model.ts";
+import { reveal } from "../../app/picker.ts";
 import { statusLabel, type H } from "../../app/ui.ts";
 
 function age(updated: number, now: number) {
@@ -170,26 +171,27 @@ export function ThreadList(
       },
     });
 
-    if (r.archived) return item;
-
-    return h.div
+    const row = h.div
       .key(r.id)
-      .class("sidebar-row")
-      .attr("data-row", r.id)
+      .class(!r.archived && "sidebar-row")
+      .attr("data-row", r.archived ? undefined : r.id)
       .attr("role", "group")
       .attr("aria-label", r.title)
       .children(
         item,
-        m.arranging
-          ? rowArrows(
-              h,
-              m,
-              group,
-              r,
-              group.collapsed ? group.rows.indexOf(r) : index,
-              true,
-            )
-          : quickButton(h, m, r),
+        !r.archived &&
+          (m.arranging
+            ? rowArrows(
+                h,
+                m,
+                group,
+                r,
+                group.collapsed ? group.rows.indexOf(r) : index,
+                true,
+              )
+            : quickButton(h, m, r)),
       );
+
+    return m.thread === r.id ? row.onMount(reveal({})) : row;
   });
 }

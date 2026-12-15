@@ -28,6 +28,8 @@ In a new thread, click the project name above the message box to switch projects
 
 Older installs hide the automatically created example and its demo runs. Files and worktrees stay on disk. If you started a real thread in that repository, it remains in your project list. You can also add the folder again yourself.
 
+Use the back and forward arrows on wide screens or press Cmd/Ctrl + [ and ] to revisit threads and saved drafts in the order you opened them. This history lasts until you reload or close the window. It skips blank composers, discarded drafts and archived threads.
+
 Narrowing the window closes the sidebar. Widen it again to restore your previous desktop layout.
 
 **Approvals** filters the sidebar by pending gates. **Inbox** also shows unread results and interruptions. **Run history** includes archived threads. Use Cmd/Ctrl + K to search commands and thread titles or Cmd/Ctrl + F to search messages.
@@ -77,6 +79,7 @@ Open **Settings → Keyboard shortcuts** with Cmd/Ctrl + /. Search for an action
 | Jump to one of the first nine visible drafts or threads | Cmd/Ctrl + 1 through 9 |
 | Undo a recent sidebar change outside text editors | Cmd/Ctrl + Z |
 | Snooze or wake the current thread | Cmd/Ctrl + Alt + S |
+| Go back or forward through visited threads and drafts | Cmd/Ctrl + [ or ] |
 | Previous or next visible draft or thread | Cmd/Ctrl + Shift + [ or ] |
 | Toggle sidebar or right panel | Cmd/Ctrl + B or Cmd/Ctrl + Alt + B |
 | Browse workspace files | Cmd/Ctrl + Alt + P |
@@ -224,7 +227,7 @@ Notifications start off. Under **Settings → Notifications**, choose system not
 
 ### Arrange the sidebar
 
-Type in **Search** to find threads in the current view, including collapsed sections and groups. Use ↑ and ↓ to choose a match, Enter to open it and Escape to clear the search. Click the magnifying glass to open the full search dialog.
+Type in **Search** to find threads in the current view, including collapsed sections and groups. Sidebar search also matches saved drafts by text, attachment name, project and group. Use ↑ and ↓ to choose a match, Enter to open it and Escape to clear the search. Click the magnifying glass to open the full search dialog.
 
 Drag the right edge to resize the sidebar. Drag past the minimum to hide it, then click or drag the left edge of the window to bring it back. Double-click the divider to reset the width. With the divider focused, Left and Right resize, Shift takes larger steps, Enter toggles visibility, and Home and End collapse or expand. Escape cancels a drag. Width is saved on this device. Narrow screens use a fixed overlay.
 
@@ -241,7 +244,7 @@ Settled lists show ten entries at a time. **Show more** expands the list. The op
 
 Cmd/Ctrl-click rows to select several threads or Shift-click for a range. Right-click a selected row or choose **Organize selected** to group, move, pin, settle, snooze or archive the selection. The counts in the menu show how many threads qualify.
 
-- Click a group heading to collapse it. The selected thread remains visible. This browser remembers the setting separately for each section. The Working, Snoozed and Settled sections start collapsed. Expanding one shows its groups and threads without changing your filter.
+- Click a group heading to collapse it. The selected thread remains visible. This browser remembers the setting separately for each section. The Working, Snoozed and Settled sections start collapsed. When one contains the current thread, its heading shows the thread title. Expanding one shows its groups and threads without changing your filter.
 - Open the heading’s **…** menu or right-click it. **New thread in group** opens a separate draft for the selected project. The new thread joins the group on launch. Members keep their positions as work proceeds.
 - Pin, settle, reopen, snooze and wake apply to eligible members under that heading. Renaming or ungrouping applies to all unarchived members. **Unpin group** in Pinned includes snoozed members and members in other projects.
 - A thread joining a fully snoozed group inherits its latest wake time, except when waiting for approval. A name belonging only to settled threads creates a separate group.

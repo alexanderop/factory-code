@@ -359,6 +359,10 @@ export const Model = S.Struct({
   originalProfile: ProjectProfile,
   projectReview: S.String,
   issue: IssuePanel,
+  chatHistory: S.Struct({
+    back: S.Array(S.String),
+    forward: S.Array(S.String),
+  }),
   recentThreads: S.Array(S.Struct({ id: S.String, at: S.Number })),
   pickerIndex: S.Int,
   pickerTrail: S.Array(
@@ -555,6 +559,7 @@ export const initial: Model = {
   originalProfile: defaultProfile,
   projectReview: "",
   issue: closedIssue,
+  chatHistory: { back: [], forward: [] },
   recentThreads: [],
   ...emptyPicker,
   actionEditor: emptyEditor,
@@ -1231,6 +1236,16 @@ export function currentDrafts(
   return drafts;
 }
 
+// Empty composers are transient. Leaving one should not add an extra stop.
+export function rememberChat(m: Model, stack: readonly string[]) {
+  const key = activeDraft(m);
+
+  return (m.thread || m.draft.trim() || m.attachments.length) &&
+    key !== stack[0]
+    ? [key, ...stack.slice(0, 49)]
+    : stack;
+}
+
 export function choose(
   m: Model,
   id: string,
@@ -1240,7 +1255,8 @@ export function choose(
 ): Model {
   const run = m.data.runs.find((r) => r.id === id);
   const drafts = currentDrafts(m);
-  const pending = drafts[id || draftId(newProject, draftGroup, draftSlot)];
+  const destination = id || draftId(newProject, draftGroup, draftSlot);
+  const pending = drafts[destination];
 
   const agent =
     run && !run.remote && !run.cloud && run.provider !== "example"
@@ -1273,6 +1289,10 @@ export function choose(
     delegateModel: "",
     sideSeed: "",
     opened: m.opened + 1,
+    chatHistory:
+      destination === activeDraft(m)
+        ? m.chatHistory
+        : { back: rememberChat(m, m.chatHistory.back), forward: [] },
     recentThreads:
       run && !run.sideChat && !run.archived && id !== m.thread
         ? [

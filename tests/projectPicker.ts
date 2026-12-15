@@ -80,6 +80,10 @@ try {
 
   await page.goto(url);
   await button("Approve & continue").waitFor();
+  const back = button("Go back in chats");
+  const forward = button("Go forward in chats");
+  assert(await back.isDisabled());
+  assert(await forward.isDisabled());
 
   const palette = dialog.getByRole("textbox", {
     name: "Search commands and threads",
@@ -194,6 +198,17 @@ try {
     .waitFor();
   await page.keyboard.type("An orchard draft");
   await message.getByText("An orchard draft").waitFor();
+
+  await message.press("Control+[");
+  await message.getByText("Keep the original draft").waitFor();
+  await back.click();
+  await button("Approve & continue").waitFor();
+  assert(await back.isDisabled());
+  await page.keyboard.press("Control+]");
+  await message.getByText("Keep the original draft").waitFor();
+  await forward.click();
+  await message.getByText("An orchard draft").waitFor();
+  assert(await forward.isDisabled());
 
   await page
     .getByRole("complementary")
@@ -321,6 +336,20 @@ try {
   assert.equal(await row("sample-project").count(), 0);
   await row("orchard-demo").waitFor();
   await search.press("Escape");
+  // An existing shortcut takes priority over a newly introduced default.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "factory-code.shortcuts.v1",
+      JSON.stringify({ keys: "mod+[" }),
+    ),
+  );
+  await page.reload();
+  await page.getByRole("main").waitFor();
+  await page.keyboard.press("Control+[");
+  await dialog
+    .getByRole("textbox", { name: "Search shortcuts" })
+    .fill("go back in chats");
+  await row("Change Go back in chats").getByText("Unassigned").waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Command palette, project shortcuts, saved pins, draft switching, folder browsing and creation passed.",

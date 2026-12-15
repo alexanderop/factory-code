@@ -1,3 +1,4 @@
+import { historyTarget } from "../threads/history.ts";
 import { currentSurface } from "../workspacePanel/state.ts";
 import { canChooseModels } from "../models/catalog.ts";
 import { canOpenTerminal } from "../terminal/layout.ts";
@@ -57,6 +58,8 @@ export const shortcuts = [
   ["design", "Design with agent", "mod+alt+e", "Factory"],
   ["defaults", "Global defaults", "mod+alt+g", "Factory"],
   ["nextUnread", "Next unread thread", "mod+alt+u", "Threads and projects"],
+  ["back", "Go back in chats", "mod+[", "Threads and projects"],
+  ["forward", "Go forward in chats", "mod+]", "Threads and projects"],
   ["previous", "Previous thread", "mod+shift+[", "Threads and projects"],
   ["next", "Next thread", "mod+shift+]", "Threads and projects"],
   ["undoSidebar", "Undo sidebar action", "mod+z", "Threads and projects"],
@@ -72,6 +75,8 @@ export const shortcuts = [
 export type CommandId = (typeof shortcuts)[number][0];
 
 export const aliases: Partial<Record<CommandId, string>> = {
+  back: "thread draft navigation history",
+  forward: "thread draft navigation history",
   newHere: "chat create draft current project",
   new: "choose pick select project",
   scratch: "no project scratch chat",
@@ -151,6 +156,8 @@ export function availableCommands(m: Model) {
     m.data.projects[0];
 
   return shortcuts.filter(([id]) => {
+    if (id === "back" || id === "forward") return !!historyTarget(m, id);
+
     if (id === "permissions") return canChooseMode(m);
 
     if (id === "sendQueued") return !!firstQueued(m);

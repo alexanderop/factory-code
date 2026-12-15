@@ -499,6 +499,14 @@
   gap: 8px;
   font-size: 14px;
 }
+.chat-history {
+  display: flex;
+  flex: none;
+}
+.chat-history .icon-only {
+  width: 28px;
+  height: 32px;
+}
 .topbar strong {
   font-weight: 500;
 }

@@ -3,16 +3,18 @@ import { matchRank } from "../../../shared/projectPicker.ts";
 import { workspaces, type Run } from "../../../shared/contracts.ts";
 import { linkedPulls, pullKey, pullUrl } from "../../../shared/linkedPulls.ts";
 import { Msg, type Model } from "../../app/model.ts";
+import type { visibleDrafts } from "../drafts/sessions.ts";
+
+export interface SearchExcerpt {
+  source: string;
+  before: string;
+  query: string;
+  after: string;
+}
 
 export interface ThreadMatch {
   run: Run;
-  excerpt?: {
-    entry: number;
-    source: string;
-    before: string;
-    query: string;
-    after: string;
-  };
+  excerpt?: SearchExcerpt & { entry: number };
 }
 
 export function selectMatch({ run, excerpt }: ThreadMatch) {
@@ -22,6 +24,20 @@ export function selectMatch({ run, excerpt }: ThreadMatch) {
   });
 }
 
+function snippet(text: string, term: string) {
+  const start = text.toLowerCase().indexOf(term);
+
+  if (start < 0) return;
+  const end = start + term.length;
+
+  return {
+    before:
+      (start > 16 ? "…" : "") + text.slice(Math.max(0, start - 16), start),
+    query: text.slice(start, end),
+    after: text.slice(end, end + 72) + (text.length > end + 72 ? "…" : ""),
+  };
+}
+
 function excerptAt(run: Run, term: string): ThreadMatch["excerpt"] {
   for (
     let entry = run.sideChat?.start ?? 0;
@@ -29,10 +45,9 @@ function excerptAt(run: Run, term: string): ThreadMatch["excerpt"] {
     entry++
   ) {
     const { kind, text } = run.entries[entry];
-    const start = text.toLowerCase().indexOf(term);
+    const hit = snippet(text, term);
 
-    if (start < 0) continue;
-    const end = start + term.length;
+    if (!hit) continue;
 
     return {
       entry,
@@ -42,12 +57,50 @@ function excerptAt(run: Run, term: string): ThreadMatch["excerpt"] {
           : kind === "result"
             ? "Agent"
             : "Activity",
-      before:
-        (start > 16 ? "…" : "") + text.slice(Math.max(0, start - 16), start),
-      query: text.slice(start, end),
-      after: text.slice(end, end + 72) + (text.length > end + 72 ? "…" : ""),
+      ...hit,
     };
   }
+}
+
+function termsOf(query: string) {
+  return Array.from(
+    query.toLowerCase().matchAll(/"([^"]+)"|([^\s"]+)/g),
+    (match) => match[1] ?? match[2],
+  );
+}
+
+export function matchDrafts(
+  drafts: ReturnType<typeof visibleDrafts>,
+  query: string,
+) {
+  const terms = termsOf(query);
+  const fuzzy = !query.includes('"');
+
+  return drafts.flatMap((draft) => {
+    const fields = [draft.title, draft.project, draft.group ?? ""].map((s) =>
+      s.toLowerCase(),
+    );
+
+    let excerpt: SearchExcerpt | undefined;
+
+    for (const term of terms) {
+      if (fields.some((s) => s.includes(term))) continue;
+
+      const file = draft.files?.find((f) =>
+        f.name.toLowerCase().includes(term),
+      );
+
+      const hit = snippet(file?.name ?? draft.text, term);
+
+      if (hit) {
+        excerpt ??= { source: file ? "File" : "Draft", ...hit };
+      } else if (!fuzzy || !Number.isFinite(matchRank(draft.title, term))) {
+        return [];
+      }
+    }
+
+    return [{ draft, excerpt }];
+  });
 }
 
 export function findThreads(m: Model) {
@@ -65,10 +118,7 @@ export function matchThreads(
   query: string,
   allowFuzzy: boolean,
 ): ThreadMatch[] {
-  const terms = Array.from(
-    query.toLowerCase().matchAll(/"([^"]+)"|([^\s"]+)/g),
-    (match) => match[1] ?? match[2],
-  );
+  const terms = termsOf(query);
 
   if (!terms.length) return runs.map((run) => ({ run }));
   const fuzzy = allowFuzzy && !query.includes('"');

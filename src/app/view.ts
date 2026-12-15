@@ -1,3 +1,4 @@
+import { historyTarget } from "../features/threads/history.ts";
 import { formatKey } from "../features/shortcuts/shortcuts.ts";
 import { issueButton, issuePanel } from "../features/issues/view.ts";
 import { panelOf, visibleIssue } from "../features/workspacePanel/state.ts";
@@ -116,6 +117,25 @@ export function view(h: H, m: Model) {
                 icon: "PanelLeft",
                 variant: "icon",
               }),
+            !m.narrow &&
+              h.div.class("chat-history").children(
+                Button(h, {
+                  label: "Go back in chats",
+                  shortcut: formatKey(m.mac, m.keys.back),
+                  icon: "ArrowLeft",
+                  variant: "icon",
+                  disabled: m.busy || !historyTarget(m, "back"),
+                  onClick: Msg.Shortcut({ command: "back" }),
+                }),
+                Button(h, {
+                  label: "Go forward in chats",
+                  shortcut: formatKey(m.mac, m.keys.forward),
+                  icon: "ArrowRight",
+                  variant: "icon",
+                  disabled: m.busy || !historyTarget(m, "forward"),
+                  onClick: Msg.Shortcut({ command: "forward" }),
+                }),
+              ),
             h.button
               .class("plain project-name")
               .attr("data-project-menu", p.id === scratchId ? undefined : p.id)

@@ -1,3 +1,4 @@
+import { navigateHistory } from "../threads/history.ts";
 import {
   togglePanel,
   toggleSurface,
@@ -127,6 +128,9 @@ export function execute(m: Model, command: string): Model {
       return next ? choose({ ...base, filter: "Threads" }, next.id) : base;
     }
 
+    case "back":
+    case "forward":
+      return navigateHistory(base, id);
     case "previous":
     case "next": {
       if (!keys.length) return base;

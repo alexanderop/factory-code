@@ -147,6 +147,22 @@ try {
   await page.reload();
   await value(beta);
   assert.equal((await selection(page)).model, "beta");
+  const search = page.getByRole("combobox", { name: "Search threads" });
+  await search.fill('plain "outline.txt"');
+  await page
+    .getByRole("option", {
+      selected: true,
+      name: /Plan release.*File.*outline.txt.*Draft.*plain/,
+    })
+    .waitFor();
+  await search.press("Enter");
+  await value(alpha);
+  await button("Remove outline.txt").waitFor();
+  assert.equal(await search.inputValue(), "");
+  await search.fill("plain");
+  await page.getByRole("option", { name: /Check docs.*Draft.*plain/ }).click();
+  await value(beta);
+  assert.equal((await selection(page)).model, "beta");
 
   const intercepted = page.waitForEvent("request", (r) =>
     r.url().endsWith("/api/uploads"),
@@ -230,12 +246,23 @@ try {
   await message.fill(alpha);
   await otherMessage.getByText(alpha, { exact: true }).waitFor();
   await other.close();
+  const longDraft = alpha + " details".repeat(16) + " launch checklist";
+  await message.fill(longDraft);
   await page.setViewportSize({ width: 390, height: 810 });
   await click("Show sidebar");
   await draft("Other tab").click();
   await value("Other tab");
   await click("Show sidebar");
-  await draft(alpha).click();
+  await search.fill('plain "launch checklist"');
+  await page
+    .getByRole("option", { name: /Plan release.*launch checklist/ })
+    .click();
+  await button("Show sidebar").waitFor();
+  await value(longDraft);
+  await page.waitForFunction(() =>
+    document.activeElement?.matches(".message-input"),
+  );
+  await message.fill(alpha);
   await value(alpha);
   const sendPosition = await button("Send request").boundingBox();
   assert(sendPosition && sendPosition.x > 300);

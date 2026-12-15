@@ -108,6 +108,18 @@ try {
   const rail = page.getByRole("complementary");
   const settled = button("Settled (12)");
 
+  async function assertVisible(name: string) {
+    const visible = await row(name).evaluate((item) => {
+      const { left, top, width, height } = item.getBoundingClientRect();
+
+      return item.contains(
+        document.elementFromPoint(left + width / 2, top + height / 2),
+      );
+    });
+
+    assert.ok(visible, name + " should be in view without scrolling");
+  }
+
   async function assertSettledAboveFooter() {
     const bottom = await settled.boundingBox();
     const footer = await button("Settings").boundingBox();
@@ -127,6 +139,11 @@ try {
   await page.setViewportSize({ width: 1280, height: 400 });
   await row("Echo").scrollIntoViewIfNeeded();
   await assertSettledAboveFooter();
+  await page.keyboard.press("Control+5");
+  await row("Echo").and(page.locator('[aria-current="true"]')).waitFor();
+  await page.keyboard.press("Control+1");
+  await row("Alpha").and(page.locator('[aria-current="true"]')).waitFor();
+  await assertVisible("Alpha");
   await page.setViewportSize({ width: 1280, height: 720 });
   await click("Hide sidebar");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -237,6 +254,8 @@ try {
   await search.press("Enter");
   await settled.waitFor();
   assert.equal(await search.inputValue(), "");
+  await settled.getByText("History entry 2", { exact: true }).waitFor();
+  assert.equal(await settled.getAttribute("aria-expanded"), "false");
   await settled.click();
   assert.equal(
     await row("History entry 2 ").getAttribute("aria-current"),
@@ -255,7 +274,15 @@ try {
   await settled.click();
   await row("History entry 2 ").waitFor({ state: "hidden" });
   assert.equal(await row("History entry").count(), 0);
+  await search.fill('"History entry 12"');
+  await search.press("Enter");
+  await settled.getByText("History entry 12", { exact: true }).waitFor();
+  await settled.click();
+  await row("History entry 12 ").waitFor();
+  await assertVisible("History entry 12 ");
+  await settled.click();
   await row("Alpha").click();
+  assert.equal(await settled.getAttribute("aria-description"), null);
   await row("Alpha").click({ modifiers: ["ControlOrMeta"] });
   await row("Charlie").click({ modifiers: ["Shift"] });
   await button("Organize selected (3)").waitFor();

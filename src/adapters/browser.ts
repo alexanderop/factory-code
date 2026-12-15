@@ -50,11 +50,15 @@ function bindings(): Record<string, string> {
   try {
     const saved = parseBindings(localStorage.getItem(storage) ?? "{}");
 
+    // A new default must never take over an existing custom binding.
+    const claimed = new Set(Object.keys(defaultKeys).map((id) => saved[id]));
+
     return Object.fromEntries(
-      Object.entries(defaultKeys).map(([id, key]) => [
-        id,
-        Predicate.isString(saved[id]) ? saved[id] : key,
-      ]),
+      Object.entries(defaultKeys).map(([id, key]) => {
+        if (Predicate.isString(saved[id])) return [id, saved[id]];
+
+        return [id, claimed.has(key) ? "" : key];
+      }),
     );
   } catch {
     return defaultKeys;

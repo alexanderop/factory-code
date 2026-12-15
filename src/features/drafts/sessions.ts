@@ -48,6 +48,8 @@ export function visibleDrafts(m: Model) {
           project: project.name,
           profile: project.profile,
           group: groupName(m, address.group),
+          text,
+          files,
           title:
             text.trim().slice(0, 100).replace(/\s+/g, " ") ||
             files?.[0]?.name ||

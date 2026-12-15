@@ -1,4 +1,8 @@
 import { expect, it } from "vitest";
+import {
+  navigateHistory,
+  historyTarget,
+} from "../src/features/threads/history.ts";
 import { Project } from "../shared/contracts.ts";
 import {
   activeDraft,
@@ -41,6 +45,19 @@ const start = fresh(
 
 const primary = activeDraft(start);
 const remote = { text: "Written elsewhere", note: "", commit: "", created: 23 };
+
+it("walks saved drafts across slots and skips discarded or empty ones", () => {
+  const second = blankDraft({ ...start, draft: "First" }, project.id);
+  const third = blankDraft({ ...second, draft: "Second" }, project.id);
+  const next = fresh(third, "other");
+  expect(historyTarget(next, "back")).toBe(activeDraft(second));
+
+  const remaining = discard(next, activeDraft(second));
+  const previous = navigateHistory({ ...remaining, draft: "Third" }, "back");
+  expect(previous.draft).toBe("First");
+  expect(historyTarget(previous, "back")).toBeUndefined();
+  expect(navigateHistory(previous, "forward").draft).toBe("Third");
+});
 
 it("keeps numbered navigation stable during typing and respects project filters", () => {
   const first = { ...start, draft: "Primary", draftCreated: 10 };

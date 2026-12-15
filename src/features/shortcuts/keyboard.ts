@@ -138,7 +138,7 @@ export function keyboard(h: H, m: Model) {
         h.h4(group),
         rows.map(({ label, key, id, reset }) => {
           const recording = m.recording === id;
-          const formatted = formatKey(m.mac, key);
+          const formatted = formatKey(m.mac, key) || "Unassigned";
 
           const conflict =
             reset && shortcuts.find(([other]) => m.keys[other] === reset);

@@ -168,6 +168,16 @@ try {
   await button("Permissions")
     .filter({ hasText: "Default permissions" })
     .waitFor();
+  await page.keyboard.press("Control+k");
+  const commands = field("Search commands and threads");
+  await commands.fill("full access");
+  await commands.press("Enter");
+  await button("Full access").waitFor();
+  assert.equal(
+    await button("Factory default").getAttribute("aria-pressed"),
+    "true",
+  );
+  await page.keyboard.press("Escape");
   await chooseProvider(page, "codex");
   await message.and(page.locator(":focus")).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });

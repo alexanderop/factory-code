@@ -364,6 +364,7 @@ export const Model = S.Struct({
     forward: S.Array(S.String),
   }),
   recentThreads: S.Array(S.Struct({ id: S.String, at: S.Number })),
+  settingTarget: S.String,
   pickerIndex: S.Int,
   pickerTrail: S.Array(
     S.Struct({
@@ -562,6 +563,7 @@ export const initial: Model = {
   issue: closedIssue,
   chatHistory: { back: [], forward: [] },
   recentThreads: [],
+  settingTarget: "",
   ...emptyPicker,
   actionEditor: emptyEditor,
   markdownRaw: "",
@@ -852,7 +854,11 @@ export const Msg = UiSchema.TaggedEnum({
   SyncOutbox: { items: Outbox },
   OutboxSaved: { items: Outbox, error: S.String },
   DailyForm: { values: S.Record(S.String, S.String) },
-  Set: { key: S.Literals(fields), value: S.String },
+  Set: {
+    key: S.Literals(fields),
+    value: S.String,
+    settingTarget: S.optionalKey(S.String),
+  },
   Discover: { refresh: S.Boolean, acp: S.optionalKey(AcpLookup) },
   Discovered: {
     acp: S.optionalKey(AcpLookup),

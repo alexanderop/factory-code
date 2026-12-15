@@ -1,3 +1,4 @@
+import { isSettingsPage } from "../features/settings/search.ts";
 import { toggleSidebar } from "../features/threads/width.ts";
 import { panelUpdates } from "../features/workspacePanel/update.ts";
 import {
@@ -579,7 +580,7 @@ export const update = Workspace.update({
       DesktopWindow.make({ kind, id: $.model.thread }),
     ),
   DailyForm: ($, { values }) => $.evolve({ dailyForm: values }),
-  Set: ($, { key, value }) => {
+  Set: ($, { key, value, settingTarget }) => {
     const next = { ...$.model, [key]: value };
 
     switch (key) {
@@ -594,9 +595,10 @@ export const update = Workspace.update({
           next.modal === "Search" ||
           next.modal === "Run history" ||
           next.modal === "Switch branch" ||
-          next.modal === "Prompt stash"
+          next.modal === "Prompt stash" ||
+          isSettingsPage(next.modal)
         )
-          return { ...next, pickerIndex: -1 };
+          return { ...next, pickerIndex: -1, settingTarget: "" };
 
         return next.modal === "Command palette"
           ? { ...next, ...emptyResults, path: pathQuery(value) ? value : "" }
@@ -648,8 +650,13 @@ export const update = Workspace.update({
           detail: "",
         });
       case "modal": {
+        // Finding a second control in the same page must preserve unsaved edits.
+        if (settingTarget && $.model.modal === value)
+          return { ...next, settingTarget, query: "", pickerIndex: -1 };
+
         const modal = {
           ...next,
+          settingTarget: settingTarget ?? "",
           managedProject: "",
           ...(value === "Add project" ||
           ($.model.modal === "Command palette" && value === "New thread in")
@@ -729,6 +736,7 @@ export const update = Workspace.update({
                 ? $.evolve({ recording: "", error: "" })
                 : $.evolve({
                     modal: "",
+                    settingTarget: "",
                     marked: [],
                     heading: "",
                     anchor: "",

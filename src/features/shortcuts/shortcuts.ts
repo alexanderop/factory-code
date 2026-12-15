@@ -76,6 +76,7 @@ export const shortcuts = [
 export type CommandId = (typeof shortcuts)[number][0];
 
 export const aliases: Partial<Record<CommandId, string>> = {
+  permissions: "full access sandbox approvals this thread",
   reopenTab: "restore undo last right panel surface",
   back: "thread draft navigation history",
   forward: "thread draft navigation history",

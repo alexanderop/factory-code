@@ -58,6 +58,10 @@ Select **Commit** to stage files, unstage them or commit with a message. The sam
 
 Hover over a sent prompt or tab to **Copy message** to copy its original text. Hover over a reply or tab into its header to reveal actions such as **Show source** and **Copy Markdown**. On touchscreens these controls stay visible. To adjust the provider, model or reasoning on a phone, tap the model name beside the send button.
 
+## Find a setting
+
+Open **Settings** and search for a feature or control, such as `full access` or `terminal font size`. Press ↑ or ↓ and Enter to jump to a result. Press Esc to clear the search. Use Cmd/Ctrl + F to focus search, or press / outside a text field. On the Keyboard shortcuts page, Cmd/Ctrl + F searches bindings.
+
 ## Keyboard shortcuts
 
 Open **Settings → Keyboard shortcuts** with Cmd/Ctrl + /. Search for an action, a key combination such as `Ctrl+D`, or `custom` to see your changes. Click a shortcut to change it. Use the reset arrow beside a changed shortcut to restore just that binding, or clear the search and choose **Reset shortcuts** to restore them all. Changes persist in the current app or browser profile. Some operating systems and browsers reserve combinations. Use the command palette if a shortcut is unavailable.
@@ -339,7 +343,7 @@ Usage comes from new Codex and Claude Code invocations that return valid measure
 
 ## Choose agent permissions
 
-In a new chat, click **Default permissions** beside the model and choose **Full access** before sending your first message. The open lock and **Full access** label confirm your choice for this thread and its follow-ups. Only use Full access with trusted code. If a different mode is already selected, click its name to see the available choices. You can also press **Cmd/Ctrl + Shift + A**.
+In a new chat, click **Default permissions** beside the model and choose **Full access** before sending your first message. The open lock and **Full access** label confirm your choice for this thread and its follow-ups. Only use Full access with trusted code. If a different mode is already selected, click its name to see the available choices. You can also press **Cmd/Ctrl + Shift + A**, or open **Cmd/Ctrl + K**, type `full access` and select **Permissions**. Opening the picker leaves the current mode unchanged.
 
 You can change permissions later with an empty queue. Switching the sandbox mode during a local turn stops that turn. Send another message to continue. For a live change without stopping, choose **Apply rules**, **Always ask** or **Deny requests** for incoming tool requests. **Settings → Threads → New local threads** sets a local default and an optional override for the selected project. Switching to a runner starts at **Factory default**. Check the mode in **Review remote run** before starting.
 

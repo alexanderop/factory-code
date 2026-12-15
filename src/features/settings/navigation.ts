@@ -1,146 +1,215 @@
-import { scratchId } from "../../../shared/contracts.ts";
-import { Msg, projectOf, set, type Model } from "../../app/model.ts";
-import { type H } from "../../app/ui.ts";
-import { Icon, type IconName } from "../../components/controls.ts";
+import { Component, Mount } from "@effect/ui";
+import { Effect, Schema } from "effect";
+import { Msg, set, type Model } from "../../app/model.ts";
+import { movePicker, reveal } from "../../app/picker.ts";
+import { focus, type H } from "../../app/ui.ts";
+import { Icon } from "../../components/controls.ts";
+import {
+  groups,
+  openSection,
+  providerDetail,
+  searchSettings,
+  sectionTitle,
+} from "./search.ts";
 
-const groups = [
-  [
-    "Preferences",
-    [
-      ["Settings", "Settings2", "general storage connection"],
-      ["Appearance", "Sun", "theme color font motion"],
-      ["Chat", "MessageSquare", "rich text composer"],
-      ["Threads", "Moon", "sidebar settle snooze"],
-      ["Notifications", "Bell", "sounds alerts"],
-      ["Keyboard shortcuts", "SlidersHorizontal", "keybindings commands"],
-    ],
-  ],
-  [
-    "Development",
-    [
-      [
-        "Providers",
-        "Terminal",
-        "agents models accounts tools codex claude mcp",
-      ],
-      ["Environments", "Server", "local remote"],
-      ["Connected workspaces", "Globe", "access offline queue diagnostics"],
-      [
-        "Projects",
-        "Folder",
-        "rename edit archive remove delete icon setup scripts actions",
-      ],
-      ["Worktrees", "GitBranch", "branches folders previews"],
-      ["Diffs & pull requests", "GitPullRequest", "split unified review"],
-    ],
-  ],
-  [
-    "Factory",
-    [
-      ["Global defaults", "Workflow", "blueprint instructions claude.md"],
-      ["Automations", "History", "scheduled runs"],
-      ["Maintenance", "Settings2", "context idle cleanup"],
-    ],
-  ],
-] as const satisfies readonly (readonly [
-  string,
-  readonly (readonly [string, IconName, string])[],
-])[];
+export { isSettingsPage, providerDetail } from "./search.ts";
 
-const title = (modal: string) => (modal === "Settings" ? "General" : modal);
+const findSettings = Mount.make("FindSettings", {}, (nav: HTMLElement) =>
+  Effect.gen(function* () {
+    const doc = nav.ownerDocument;
 
-export const providerDetail = (modal: string) =>
-  modal === "Models" || modal === "Accounts and tools";
+    function find(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return;
+      const modifier = event.ctrlKey || event.metaKey;
 
-export const isSettingsPage = (modal: string) =>
-  providerDetail(modal) ||
-  groups.some(([, items]) => items.some(([id]) => id === modal));
+      if (modifier ? event.key.toLowerCase() !== "f" : event.key !== "/")
+        return;
+      const dialog = nav.closest(".settings-dialog");
 
-export function settingsNav(h: H, m: Model) {
-  const p = projectOf(m);
-  const query = m.query.trim().toLowerCase();
+      if (!dialog || dialog.querySelector('[data-recording="true"]')) return;
 
-  const sections = groups.flatMap(([group, items]) => {
-    const links = items.filter(([id, , terms]) =>
-      (title(id) + " " + terms).toLowerCase().includes(query),
+      if (modifier && dialog.querySelector(".key-search")) return;
+
+      if (
+        !modifier &&
+        event.target instanceof HTMLElement &&
+        event.target.closest("input,textarea,select,[contenteditable=true]")
+      )
+        return;
+
+      event.preventDefault();
+      const input = nav.querySelector("input");
+      input?.focus();
+      input?.select();
+    }
+
+    doc.addEventListener("keydown", find);
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => doc.removeEventListener("keydown", find)),
     );
 
-    return links.length ? [{ group, links }] : [];
-  });
+    return Component.noop;
+  }),
+);
 
-  const open = (id: string) =>
-    id === "Projects"
-      ? Msg.ManageProject({
-          id:
-            p.id === scratchId
-              ? ((
-                  m.data.projects.find((item) => !item.profile?.archived) ??
-                  m.data.projects[0]
-                )?.id ?? "")
-              : p.id,
-          page: "Projects",
-        })
-      : set("modal", id);
+const showSetting = Mount.make(
+  "ShowSetting",
+  { args: { target: Schema.String } },
+  (node: HTMLElement, { target }) =>
+    Effect.sync(() => {
+      // Let the page finish mounting its controls and any initial focus first.
+      requestAnimationFrame(() => {
+        const body = node
+          .closest(".settings-layout")
+          ?.querySelector(".dialog-body");
 
-  const first = sections[0]?.links[0];
+        const control = Array.from(
+          body?.querySelectorAll<HTMLElement>("[aria-label]") ?? [],
+        ).find((el) => el.getAttribute("aria-label") === target);
+
+        if (!control) return;
+        const details = control.closest("details");
+
+        if (details) details.open = true;
+        control.focus({ preventScroll: true });
+        control.scrollIntoView({ block: "center" });
+      });
+
+      return Component.noop;
+    }),
+);
+
+export function settingsNav(h: H, m: Model) {
+  const searching = !!m.query.trim();
+  const results = searchSettings(m, m.query);
+  const active = Math.min(Math.max(m.pickerIndex, 0), results.length - 1);
+  const clear = set("query", "");
+
+  const input = h.input
+    .attrs({
+      type: "text",
+      placeholder: "Search settings",
+      id: "settings-search",
+      "aria-label": "Search settings",
+      autocomplete: "off",
+      spellcheck: "false",
+    })
+    .attr("aria-controls", searching ? "settings-results" : undefined)
+    .attr(
+      "aria-activedescendant",
+      active >= 0 ? "settings-match-" + active : undefined,
+    )
+    .value(m.query)
+    .on("input", (e) => set("query", e.value))
+    .on(
+      "keydown",
+      (e) => {
+        if (e.composing || e.ctrl || e.meta || e.alt || e.shift) return;
+
+        if (e.key === "Escape" && m.query) return clear;
+
+        if (active < 0) return;
+
+        if (e.key === "Enter") return results[active].message;
+
+        if (e.key === "ArrowUp" || e.key === "ArrowDown")
+          return Msg.FocusPicker({
+            index: movePicker(active, results.length, e.key === "ArrowUp"),
+          });
+      },
+      { preventDefault: true },
+    );
 
   return h.nav
     .class("settings-nav scroll")
     .attr("aria-label", "Settings sections")
+    .onMount(findSettings({}))
     .children(
-      h.form
+      h.div
         .key(m.modal)
         .class("settings-search")
-        .on("submit", first ? open(first[0]) : set("query", m.query), {
-          preventDefault: true,
-        })
         .children(
           h.label
             .attr("for", "settings-search")
             .children(Icon(h, "Search", 16)),
-          h.input
-            .attrs({
-              type: "text",
-              placeholder: "Search",
-              id: "settings-search",
-              "aria-label": "Search settings",
-            })
-            .value(m.query)
-            .on("input", (e) => set("query", e.value)),
+          m.modal === "Settings" && !m.narrow
+            ? input.onMount(focus({}))
+            : input,
           !!m.query &&
             h.button
               .attrs({ type: "button", "aria-label": "Clear settings search" })
-              .on("click", set("query", ""))
+              .on("mousedown", () => clear, { preventDefault: true })
+              .on("click", clear)
               .children(Icon(h, "X", 14)),
         ),
-      !first && h.small("No settings found"),
-      sections.map(({ group, links }) =>
-        h.div
-          .key(group)
-          .attrs({ role: "group", "aria-label": group })
-          .children(
-            h.h4(group),
-            links.map(([id, icon]) =>
-              h.button
-                .key(id)
-                .attrs({
-                  type: "button",
-                  title: title(id),
-                  "aria-label": title(id),
-                })
-                .attr(
-                  "aria-current",
-                  m.modal === id
-                    ? "page"
-                    : id === "Providers" && providerDetail(m.modal)
-                      ? "location"
-                      : undefined,
-                )
-                .class("settings-link")
-                .on("click", m.modal === id ? set("query", "") : open(id))
-                .children(Icon(h, icon, 16), h.span(title(id))),
-            ),
+      !!m.settingTarget &&
+        h.span
+          .key(m.settingTarget)
+          .attr("hidden", "")
+          .onMount(showSetting({ target: m.settingTarget })),
+      searching
+        ? h.div
+            .attrs({
+              id: "settings-results",
+              role: "listbox",
+              "aria-label": "Matching settings",
+            })
+            .children(
+              !results.length &&
+                h.small.attr("role", "status").children("No settings found"),
+              results.map(({ label, detail, icon, message }, index) => {
+                const item = h.button
+                  .key(detail + "/" + label)
+                  .class("settings-link settings-match")
+                  .attrs({
+                    type: "button",
+                    role: "option",
+                    id: "settings-match-" + index,
+                    "aria-selected": String(active === index),
+                    tabindex: "-1",
+                  })
+                  .on("click", message)
+                  .children(
+                    Icon(h, icon, 16),
+                    h.span(label, detail && h.small(detail)),
+                  );
+
+                return index === active ? item.onMount(reveal({})) : item;
+              }),
+            )
+        : groups.map(([group, links]) =>
+            h.div
+              .key(group)
+              .attrs({ role: "group", "aria-label": group })
+              .children(
+                h.h4(group),
+                links.map(([id, icon]) =>
+                  h.button
+                    .key(id)
+                    .attrs({
+                      type: "button",
+                      title: sectionTitle(id),
+                      "aria-label": sectionTitle(id),
+                    })
+                    .attr(
+                      "aria-current",
+                      m.modal === id
+                        ? "page"
+                        : id === "Providers" && providerDetail(m.modal)
+                          ? "location"
+                          : undefined,
+                    )
+                    .class("settings-link")
+                    .on("click", openSection(m, id))
+                    .children(Icon(h, icon, 16), h.span(sectionTitle(id))),
+                ),
+              ),
           ),
-      ),
     );
 }

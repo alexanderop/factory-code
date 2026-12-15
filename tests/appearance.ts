@@ -76,6 +76,79 @@ try {
   await button("Approve & continue").waitFor();
   await appearance("dark", "graphite");
 
+  const settings = page.getByRole("dialog");
+  const find = settings.getByRole("textbox", { name: "Search settings" });
+  const focused = page.locator(":focus");
+  const selected = settings.getByRole("option", { selected: true });
+
+  await page.keyboard.press("Control+,");
+  await find.and(focused).waitFor();
+  await find.fill("nothing-should-match");
+  await settings.getByText("No settings found").waitFor();
+  await find.press("Escape");
+  assert.equal(await find.inputValue(), "");
+  await find.fill("screen reader");
+  await selected.filter({ hasText: "Screen reader announcements" }).waitFor();
+  await find.press("ArrowUp");
+  await selected.filter({ hasText: "Screen reader window title" }).waitFor();
+  await find.press("ArrowDown");
+  await find.press("Enter");
+  await settings
+    .getByRole("combobox", { name: "Screen reader announcements" })
+    .and(focused)
+    .waitFor();
+  await page.keyboard.press("Control+f");
+  await find.and(focused).waitFor();
+  await find.fill("full access");
+  await screenshot("settings-results");
+  await find.press("Enter");
+
+  const permissions = settings.getByRole("combobox", {
+    name: "Default permissions",
+  });
+
+  await permissions.and(focused).waitFor();
+  assert.equal(await permissions.inputValue(), "standard");
+  const days = settings.getByLabel("Inactive days");
+  await days.fill("32");
+  await find.fill("default permissions");
+  await settings.getByRole("option", { name: /Default permissions/ }).click();
+  await permissions.and(focused).waitFor();
+  assert.equal(await permissions.inputValue(), "standard");
+  assert.equal(await days.inputValue(), "32");
+  await escape();
+  await page.keyboard.press("Control+k");
+
+  const commands = settings.getByRole("textbox", {
+    name: "Search commands and threads",
+  });
+
+  await commands.fill("terminal font size");
+  await commands.press("Enter");
+  await settings
+    .getByRole("combobox", { name: "Terminal size" })
+    .and(focused)
+    .waitFor();
+  await page.setViewportSize({ width: 390, height: 810 });
+  await settings
+    .getByRole("button", { name: "Appearance", exact: true })
+    .focus();
+  await page.keyboard.press("/");
+  await find.and(focused).waitFor();
+  await find.fill("custom css");
+  await find.press("Enter");
+  await settings
+    .getByRole("textbox", { name: "Custom CSS" })
+    .and(focused)
+    .waitFor();
+  assert.ok(
+    await settings
+      .getByRole("navigation", { name: "Settings sections" })
+      .evaluate((nav) => nav.clientWidth < 80),
+  );
+  await escape();
+  await page.setViewportSize({ width: 1360, height: 875 });
+
   const tools = page.getByRole("region", { name: "Right panel" });
   await tools.getByRole("button", { name: "Open Factory Studio" }).waitFor();
   await click("Toggle right panel");

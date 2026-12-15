@@ -1,3 +1,4 @@
+import { searchSettings } from "../settings/search.ts";
 import { availability } from "../workspacePanel/state.ts";
 import { matchingProjects } from "../projects/state.ts";
 import { available, launchRequest } from "../actions/state.ts";
@@ -296,20 +297,6 @@ function actions(m: Model) {
   return items.concat(extraActions(m));
 }
 
-const settings = [
-  ["Appearance", "Sun", "theme fonts motion"],
-  ["Notifications", "Bell", "sound alerts"],
-  ["Providers", "Terminal", "agents models accounts"],
-  ["Chat", "MessageSquare", "composer markdown"],
-  ["Connected workspaces", "Globe", "access diagnostics"],
-  ["Automations", "Workflow", "scheduled runs"],
-  ["Worktrees", "GitBranch", "branches setup previews"],
-  ["Maintenance", "Settings2", "cleanup"],
-  ["Threads", "Moon", "sidebar settlement"],
-  ["Diffs & pull requests", "GitPullRequest", "git review"],
-  ["Environments", "Server", "connections remote"],
-] as const;
-
 export function paletteRank(label: string, query: string, aliases = "") {
   const text = label.toLowerCase();
 
@@ -424,15 +411,18 @@ export function paletteGroups(m: Model): PaletteGroup[] {
       })),
       6,
     );
-    group(
-      "Settings",
-      settings.map(([label, icon, aliases]) => ({
-        label,
-        icon,
-        aliases,
-        message: set("modal", label),
-      })),
+
+    const settings = searchSettings(m, query).filter(
+      (item) =>
+        item.label !== "Keyboard shortcuts" && item.label !== "Global defaults",
     );
+
+    if (settings.length)
+      groups.push({
+        label: "Settings",
+        score: settings[0].score,
+        items: settings,
+      });
   }
 
   return groups.sort((a, b) => a.score - b.score);

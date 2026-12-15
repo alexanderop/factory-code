@@ -48,7 +48,7 @@ In a local Git thread, select the branch name to search local branches or enter 
 
 Select **Commit** to stage files, unstage them or commit with a message. The same dialog offers publication, pull, push and GitHub PR controls when the remote supports them. Each publication opens a separate review step.
 
-Hover over a reply or tab into its header to reveal actions such as **Show source** and **Copy Markdown**. On touchscreens these controls stay visible. To adjust the provider, model or reasoning on a phone, tap the model name beside the send button.
+Hover over a sent prompt or tab to **Copy message** to copy its original text. Hover over a reply or tab into its header to reveal actions such as **Show source** and **Copy Markdown**. On touchscreens these controls stay visible. To adjust the provider, model or reasoning on a phone, tap the model name beside the send button.
 
 ## Keyboard shortcuts
 
@@ -373,6 +373,8 @@ Factory Code exposes the non-blocking `ask_user` tool to local CLI workers, incl
 ## Inspect agent activity
 
 Expand a **tool calls** group to see the commands, edits and searches reported by an agent. Expand a call for its input, status, exit code and available output. The display updates when the CLI supplies a new snapshot. Some tools only report on completion. **Open file diff** filters the saved turn diff to the files named by the tool. A file can include other edits from the same turn. Choose **Show entire turn** to remove the filter.
+
+Scroll up to read earlier messages without following new output. This tab remembers where you stopped reading when you switch threads. Choose **Scroll to end** to return to the latest reply and follow incoming text again. Older messages show the day alongside the time. Hover over a timestamp for the full date and time.
 
 Use **Thread options → Find in thread** or Cmd/Ctrl + Shift + F. Find includes intermediate messages and tool details hidden by your current display settings. Each matching message or tool counts once. Press Enter or Shift + Enter to move between matches and Escape to close.
 

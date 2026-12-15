@@ -196,3 +196,32 @@
     opacity: 0;
   }
 }
+.scroll-end {
+  position: sticky;
+  bottom: 10px;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 2;
+}
+.scroll-end button {
+  pointer-events: auto;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  box-shadow: 0 2px 10px #0003;
+  color: var(--subtle);
+  font-size: 12px;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: calc(20px * var(--corner-scale, 1));
+}
+.scroll-end button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.scroll-end button[hidden],
+.activity-search ~ .scroll-end {
+  display: none;
+}

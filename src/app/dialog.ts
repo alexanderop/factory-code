@@ -1,3 +1,4 @@
+import { restoreDraftFocus } from "./picker.ts";
 import { projectPanel } from "../features/projects/management.ts";
 import { Evaluations } from "../features/evaluations/view.ts";
 import { modelPicker } from "../features/models/picker.ts";
@@ -1101,14 +1102,24 @@ export function dialog(h: H, m: Model) {
 
   const draftPermissions = modal === "Permissions" && !m.thread;
 
-  const content = () =>
-    h.div
+  const content = () => {
+    const panel = h.div
       .key(modal)
       .class("scroll dialog-body")
       .children(
         body(),
         m.error && !m.recording && h.p.class("error").children(m.error),
       );
+
+    return [
+      "Permissions",
+      "Pick reasoning",
+      "Prompt tools",
+      "Prompt stash",
+    ].includes(modal)
+      ? panel.onMount(restoreDraftFocus({}))
+      : panel;
+  };
 
   return h.div.class("backdrop").children(
     h.button

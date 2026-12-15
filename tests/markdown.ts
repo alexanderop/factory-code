@@ -174,6 +174,45 @@ try {
   const heading = page.getByRole("heading", { name: "Ship today" });
   await heading.waitFor();
   await see("Explain **this**");
+  const feed = page.locator(".feed");
+  const end = button("Scroll to end");
+
+  await page.waitForFunction(() => {
+    const node = document.querySelector(".feed");
+
+    return (
+      node &&
+      node.scrollTop > 0 &&
+      node.scrollHeight - node.clientHeight - node.scrollTop < 2
+    );
+  });
+  assert.equal(await end.count(), 0);
+  await feed.evaluate((node) => {
+    node.scrollTop = 90;
+  });
+  await end.waitFor();
+  await page.keyboard.press("Control+Alt+n");
+  await heading.waitFor({ state: "hidden" });
+  await page
+    .getByRole("button", { name: /Explain .*this/ })
+    .first()
+    .click();
+  await heading.waitFor();
+  await end.waitFor();
+  assert.ok(Math.abs((await feed.evaluate((node) => node.scrollTop)) - 90) < 2);
+  await click("Scroll to end");
+  await end.waitFor({ state: "hidden" });
+  assert.ok(
+    await feed.evaluate(
+      (node) => node.scrollHeight - node.clientHeight - node.scrollTop < 2,
+    ),
+  );
+  await click("Copy message");
+  await button("Copied").waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    "Explain **this**",
+  );
   await click("Preview theme");
   assert.equal(await page.getByLabel("Theme name").inputValue(), "Agent sky");
   await page
@@ -259,7 +298,9 @@ try {
   await page.keyboard.press("Control+Shift+f");
   await field("Find in thread").fill("**today**");
   await see("**today**");
+  assert.equal(await end.count(), 0);
   await page.keyboard.press("Escape");
+  await message.and(page.locator(":focus")).waitFor();
   await heading.waitFor();
   await page.reload();
   await page.locator(".katex").nth(3).waitFor();

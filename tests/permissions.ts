@@ -1,3 +1,4 @@
+import { readPrompt } from "./rich-composer.ts";
 import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { factoryClient } from "../shared/client.ts";
@@ -168,8 +169,11 @@ try {
     .filter({ hasText: "Default permissions" })
     .waitFor();
   await chooseProvider(page, "codex");
+  await message.and(page.locator(":focus")).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
-  await message.fill("First request");
+  await message.fill("First requet");
+  await message.press("End");
+  await message.press("ArrowLeft");
   await click("Permissions");
   assert.equal(
     await button("Factory default").getAttribute("aria-pressed"),
@@ -199,6 +203,9 @@ try {
   );
   await full.click();
   await button("Permissions").filter({ hasText: "Full access" }).waitFor();
+  await message.and(page.locator(":focus")).waitFor();
+  await page.keyboard.type("s");
+  assert.equal(await readPrompt(message), "First request");
   await click("Send request");
   await see("Full access requested");
   await page.setViewportSize({ width: 1360, height: 875 });

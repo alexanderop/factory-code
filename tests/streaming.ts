@@ -59,7 +59,13 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
     const item={id:"a",type:"agentMessage",phase:"final_answer",text:""};
     notify("thread/tokenUsage/updated",{tokenUsage:{last:{inputTokens:80},modelContextWindow:200,total:{inputTokens:110,cachedInputTokens:10,outputTokens:20,reasoningOutputTokens:5}}});
     reply(item,"**"+name+"** partial");
+    let chunk=0;
     const timer=setInterval(()=>{
+      if(name==="Main" && fs.existsSync(home+"/release-chunk-"+(chunk+1))){
+        chunk++;
+        const delta="\\n\\n"+("Streaming paragraph.\\n\\n").repeat(35)+"Chunk "+chunk;
+        notify("item/agentMessage/delta",{itemId:item.id,delta});
+      }
       if(!fs.existsSync(home+"/release-"+name))return;
       clearInterval(timer);
       if(!fail){
@@ -188,6 +194,38 @@ try {
   await panel.getByText("Side complete", { exact: true }).waitFor();
   await click("Close side chat");
   await partial.waitFor();
+  const feed = page.locator(".feed");
+  const jump = button("Scroll to end");
+
+  const atEnd = () =>
+    page.waitForFunction(() => {
+      const node = document.querySelector(".feed");
+
+      return (
+        node &&
+        node.scrollTop > 0 &&
+        node.scrollHeight - node.clientHeight - node.scrollTop < 2
+      );
+    });
+
+  release("chunk-1");
+  await see("Chunk 1");
+  await atEnd();
+  await feed.evaluate((node) => {
+    node.scrollTop = 100;
+  });
+  await jump.waitFor();
+  release("chunk-2");
+  await see("Chunk 2");
+  await jump.click({ trial: true });
+  assert.equal(await feed.evaluate((node) => node.scrollTop), 100);
+  await jump.click();
+  await atEnd();
+  release("chunk-3");
+  await see("Chunk 3");
+  await atEnd();
+  await jump.waitFor({ state: "hidden" });
+
   release("Main");
   await see("Main complete");
   await see("Run completed");

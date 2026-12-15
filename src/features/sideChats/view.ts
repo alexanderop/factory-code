@@ -1,3 +1,4 @@
+import { scrollToEnd } from "../threads/scroll.ts";
 import { approvalCards } from "../permissions/view.ts";
 import { questionPanel } from "../questions/view.ts";
 import { previewFor, liveReply, incomplete } from "../activity/replies.ts";
@@ -22,7 +23,7 @@ import {
 import { accessFields } from "../../../shared/context.ts";
 import { attachmentFields } from "../../../shared/uploads.ts";
 import { Msg, send, set, type Model } from "../../app/model.ts";
-import { type H, focus, follow, statusLabel, active } from "../../app/ui.ts";
+import { type H, focus, statusLabel, active } from "../../app/ui.ts";
 import { Actions, Button, Icon, Property } from "../../components/controls.ts";
 import { accessNote } from "../context/view.ts";
 import { panelChat, sideRequest } from "./update.ts";
@@ -291,15 +292,8 @@ export function sidePanel(h: H, m: Model, parent: Run, chat: Run) {
               .children(item.title),
           ),
         ),
-      h.div
-        .class("side-feed scroll")
-        .onMount(
-          follow({
-            entries: chat.entries.length,
-            preview: preview?.text.length ?? 0,
-          }),
-        )
-        .children(
+      h.div.class("side-feed scroll").children(
+        h.div.class("side-stream").children(
           !rows.length &&
             h.div
               .class("side-welcome")
@@ -365,6 +359,8 @@ export function sidePanel(h: H, m: Model, parent: Run, chat: Run) {
               "Open in the main view to check the folder or move the parent thread.",
             ),
         ),
+        scrollToEnd(h, "side/" + chat.id),
+      ),
       h.div.class("side-compose").children(
         approvalCards(h, m, chat),
         questionPanel(h, m, chat),

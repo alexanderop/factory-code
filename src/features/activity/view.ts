@@ -1,3 +1,4 @@
+import { restoreDraftFocus } from "../../app/picker.ts";
 import { Component, Mount } from "@effect/ui";
 import { Effect, Schema as S } from "effect";
 import { Action, type Run } from "../../../shared/contracts.ts";
@@ -386,7 +387,11 @@ export function findActivity(h: H, m: Model, log: Timeline) {
       },
     });
 
-  return h.div.class("activity-search line").children(
+  const bar = h.div
+    .class("activity-search line")
+    .onMount(restoreDraftFocus({}));
+
+  return bar.children(
     h.input
       .class(inputStyle)
       .attrs({

@@ -1,3 +1,4 @@
+import { restoreDraftFocus } from "../../app/picker.ts";
 import { ProviderMark } from "../../components/ProviderMark.ts";
 import { Component, Mount } from "@effect/ui";
 import { Effect, Schema } from "effect";
@@ -404,6 +405,7 @@ export function modelPicker(h: H, m: Model) {
   return h.div
     .key("model-picker")
     .class("backdrop model-backdrop")
+    .onMount(restoreDraftFocus({}))
     .children(
       h.button
         .class("dismiss")

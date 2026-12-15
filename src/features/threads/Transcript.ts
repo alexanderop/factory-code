@@ -51,7 +51,9 @@ import {
 } from "../../../shared/contracts.ts";
 import { cloudCard } from "../cloud/view.ts";
 import { preview as cardPreview } from "./preview.ts";
-import { type H, stageIcon, follow } from "../../app/ui.ts";
+import { messageTime } from "./timestamps.ts";
+import { scrollToEnd } from "./scroll.ts";
+import { type H, stageIcon } from "../../app/ui.ts";
 
 const eventIcons = {
   error: "CircleAlert",
@@ -62,12 +64,6 @@ const eventIcons = {
   html: "GitBranch",
   route: "GitBranch",
 } as const;
-
-const clock = (time: number) =>
-  new Date(time).toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
 function changedFiles(h: H, files: ReturnType<typeof diffFiles>) {
   const title =
@@ -111,6 +107,12 @@ export function Transcript(
   r: Run,
   files: ReturnType<typeof diffFiles>,
 ) {
+  function timestamp(time: number) {
+    const { text, ...attrs } = messageTime(time, m.sidebarNow);
+
+    return h.time.attrs(attrs).children(text);
+  }
+
   const preview = previewFor(m, r);
   const usage = turnTotals(r, m.prices);
   const activity = timeline(r, m.activity.tools, m.activityFind);
@@ -330,6 +332,8 @@ export function Transcript(
     if (e.kind === "request" || e.kind === "steer") {
       if (e.kind === "request") turn++;
       const point = checkpoints.get(i);
+      const copyKey = "request/" + r.id + "/" + i;
+      const copied = m.copiedText === copyKey;
 
       return h.div
         .key(String(i))
@@ -353,7 +357,14 @@ export function Transcript(
             ),
           point?.warning && h.small(point.warning),
           h.div.class("request-actions").children(
-            h.time(clock(e.time)),
+            timestamp(e.time),
+            !!e.text &&
+              Button(h, {
+                label: copied ? "Copied" : "Copy message",
+                icon: copied ? "Check" : "Copy",
+                variant: "icon",
+                onClick: Msg.CopyText({ key: copyKey, text: e.text }),
+              }),
             Button(h, {
               label: "Copy prompt link",
               icon: "Link2",
@@ -450,7 +461,7 @@ export function Transcript(
             .class("tag")
             .attr("title", e.agent.model || "Provider default")
             .children(effortLabel(e.agent.effort) + " reasoning"),
-        h.time(clock(e.time)),
+        timestamp(e.time),
         e.kind === "result" &&
           messageActions(h, m, e.text, scope, activity.query),
         e.kind === "result" &&
@@ -645,9 +656,6 @@ export function Transcript(
 
   return h.div
     .class("feed scroll")
-    .onMount(
-      follow({ entries: r.entries.length, preview: preview?.text.length ?? 0 }),
-    )
     .key(r.id)
     .children(
       findActivity(h, m, activity),
@@ -759,5 +767,6 @@ export function Transcript(
             },
           }),
       ),
+      scrollToEnd(h, r.id),
     );
 }

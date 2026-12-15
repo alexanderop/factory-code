@@ -5,7 +5,7 @@ import type { H } from "./ui.ts";
 
 // The composer stays mounted but inert while the picker is open. If a
 // different draft mounts, its editor manages its own focus.
-const restoreDraftFocus = Mount.make(
+export const restoreDraftFocus = Mount.make(
   "RestoreDraftFocus",
   {},
   (node: HTMLElement) =>
@@ -13,7 +13,7 @@ const restoreDraftFocus = Mount.make(
       const doc = node.ownerDocument;
 
       const field = doc.querySelector<HTMLElement>(
-        'main .prompt-editor:not(.queue-editor) .message-input[contenteditable="true"]',
+        'main .composer .message-input:is(textarea:enabled, [contenteditable="true"])',
       );
 
       if (field)

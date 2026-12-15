@@ -207,6 +207,7 @@ const icons: Record<CommandId, IconName> = {
   findThread: "Search",
   sidebar: "PanelLeft",
   panel: "PanelRight",
+  reopenTab: "RotateCcw",
   files: "Files",
   browser: "Globe",
   terminal: "Terminal",

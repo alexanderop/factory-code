@@ -58,8 +58,25 @@ try {
   const tab = (name: string) => page.getByRole("tab", { name, exact: true });
   const right = page.getByRole("region", { name: "Right panel" });
   await tab("Factory").waitFor();
+  assert(
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "T",
+          code: "KeyT",
+          ctrlKey: true,
+          shiftKey: true,
+          cancelable: true,
+        }),
+      ),
+    ),
+    "The browser keeps its shortcut when there is no closed tab",
+  );
   await button("Close Factory tab").click();
   await right.getByRole("heading", { name: "Open a surface" }).waitFor();
+  await button("Reopen Factory tab").click();
+  await tab("Factory").press("Delete");
+  await button("Add surface").and(page.locator(":focus")).waitFor();
   assert(
     await right
       .getByRole("button", { name: "Pull requests", exact: true })
@@ -81,6 +98,34 @@ try {
     "Factory",
   ]);
   await right.getByTitle("Needs approval").waitFor();
+  await tab("Diff").press("End");
+  await tab("Factory").and(page.locator(":focus")).waitFor();
+  await tab("Factory").press("Home");
+  await tab("Diff").and(page.locator(":focus")).waitFor();
+  await tab("Files").click({ button: "middle" });
+  await tab("Files").waitFor({ state: "hidden" });
+  await right.getByRole("tabpanel", { name: "Diff" }).waitFor();
+  await tab("Diff").press("Delete");
+  await tab("Factory").and(page.locator(":focus")).waitFor();
+  await button("Hide right panel").click();
+  await right.waitFor({ state: "hidden" });
+  await page.keyboard.press("Control+Shift+t");
+  await right.getByRole("tabpanel", { name: "Diff" }).waitFor();
+  await page.reload();
+  await button("Add surface").click();
+  await button("Reopen Files tab").click();
+  await right.getByRole("tabpanel", { name: "Files" }).waitFor();
+  assert.deepEqual(await right.getByRole("tab").allTextContents(), [
+    "Diff",
+    "Files",
+    "Factory",
+  ]);
+  await button("Add surface").click();
+  assert.equal(
+    await right.getByRole("button", { name: /^Reopen / }).count(),
+    0,
+  );
+  await button("Diff").click();
   await button("Maximize right panel").click();
   await button("Restore right panel").click();
   const edge = page.getByRole("separator", { name: "Resize right panel" });

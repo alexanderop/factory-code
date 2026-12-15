@@ -56,8 +56,13 @@ export function panelOf(m: Model): Panel {
       ? ["Factory"]
       : [];
 
+  const closed = saved?.closed?.filter(
+    ({ tab }) => enabled[tab] && !tabs.includes(tab),
+  );
+
   return {
     tabs,
+    ...(closed?.length && { closed }),
     active:
       saved?.active && tabs.includes(saved.active)
         ? saved.active
@@ -88,10 +93,40 @@ export function currentSurface(m: Model) {
 export function activate(panel: Panel, tab: Surface): Panel {
   return {
     ...panel,
+    ...(panel.closed && {
+      closed: panel.closed.filter((entry) => entry.tab !== tab),
+    }),
     open: true,
     active: tab,
     tabs: panel.tabs.includes(tab) ? panel.tabs : [...panel.tabs, tab],
   };
+}
+
+// Docking a terminal elsewhere removes its tab without recording a close.
+export function closeTab(panel: Panel, tab: Surface): Panel {
+  const index = panel.tabs.indexOf(tab);
+
+  if (index < 0) return panel;
+
+  return {
+    ...removeTab(panel, tab),
+    closed: [{ tab, index }, ...(panel.closed ?? [])],
+  };
+}
+
+export function canReopenTab(m: Model) {
+  return !!m.panels[panelKey(m)]?.closed?.length && !!panelOf(m).closed?.length;
+}
+
+export function reopenTab(m: Model): Model {
+  const panel = panelOf(m);
+  const last = panel.closed?.[0];
+
+  if (!last) return m;
+  const tabs = [...panel.tabs];
+  tabs.splice(last.index, 0, last.tab);
+
+  return changePanel(m, { ...activate(panel, last.tab), tabs });
 }
 
 export function removeTab(panel: Panel, tab: Surface): Panel {

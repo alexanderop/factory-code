@@ -7,7 +7,7 @@ import {
   panelOf,
   openSurface,
   changePanel,
-  removeTab,
+  closeTab,
   reorder,
 } from "./state.ts";
 
@@ -99,7 +99,7 @@ export const panelUpdates = {
     return next;
   }),
   CloseSurface: Workspace.update("CloseSurface", ($, { tab }) =>
-    changePanel($.model, removeTab(panelOf($.model), tab)),
+    changePanel($.model, closeTab(panelOf($.model), tab)),
   ),
   MoveSurface: Workspace.update("MoveSurface", ($, { tab, to }) =>
     changePanel($.model, reorder(panelOf($.model), tab, to)),

@@ -181,6 +181,19 @@ export function panelEvents(emit: (msg: Msg) => void) {
       : null;
 
   document.addEventListener(
+    "auxclick",
+    (event) => {
+      if (event.button !== 1) return;
+      const tab = tabAt(event)?.dataset.surfaceTab;
+
+      if (!surface(tab)) return;
+      event.preventDefault();
+      emit(Msg.CloseSurface({ tab }));
+    },
+    { signal },
+  );
+
+  document.addEventListener(
     "dragstart",
     (e) => {
       moving = tabAt(e)?.dataset.surfaceTab;
@@ -257,17 +270,39 @@ export function panelEvents(emit: (msg: Msg) => void) {
         return;
       }
 
-      if (node.matches('.surface-strip [role="tab"]') && step) {
+      if (
+        node.matches('.surface-strip [role="tab"]') &&
+        (step || (!e.shiftKey && ["Home", "End", "Delete"].includes(e.key)))
+      ) {
         e.preventDefault();
 
         const tabs = Array.from(
           document.querySelectorAll<HTMLElement>(".surface-strip [role=tab]"),
         );
 
-        const next =
-          tabs[(tabs.indexOf(node) + step + tabs.length) % tabs.length];
-
         const tab = node.dataset.surfaceTab;
+        const index = tabs.indexOf(node);
+
+        if (e.key === "Delete") {
+          if (e.repeat || !surface(tab)) return;
+
+          const target =
+            tabs[index + 1] ??
+            tabs[index - 1] ??
+            document.querySelector<HTMLElement>(".add-surface");
+
+          target?.focus();
+          emit(Msg.CloseSurface({ tab }));
+
+          return;
+        }
+
+        let next = tabs[(index + step + tabs.length) % tabs.length];
+
+        if (e.key === "Home") next = tabs[0];
+
+        if (e.key === "End") next = tabs[tabs.length - 1];
+
         const to = next.dataset.surfaceTab;
 
         if (e.shiftKey && surface(tab) && surface(to))

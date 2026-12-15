@@ -1,6 +1,7 @@
 import { navigateHistory } from "../threads/history.ts";
 import {
   togglePanel,
+  reopenTab,
   toggleSurface,
   syncSurface,
   toDrawer,
@@ -154,6 +155,8 @@ export function execute(m: Model, command: string): Model {
       return toggleSurface(base, "Browser");
     case "panel":
       return togglePanel(base);
+    case "reopenTab":
+      return reopenTab(base);
     case "files":
       return syncSurface({
         ...base,

@@ -2,6 +2,7 @@ import { isAcpProvider } from "../../shared/models.ts";
 import { modelTarget, pickerProviders } from "../features/models/catalog.ts";
 import { actionShortcuts } from "../features/actions/state.ts";
 import { firstQueued } from "../features/threads/steering.ts";
+import { canReopenTab } from "../features/workspacePanel/state.ts";
 import { Subscription } from "@effect/ui";
 import { HtmlSubscription } from "@effect/ui/html";
 import type { Stream } from "effect";
@@ -38,6 +39,7 @@ export type BrowserState = Pick<
   projectKeys: ReturnType<typeof actionShortcuts>;
   database: string;
   canSendQueued: boolean;
+  canReopenTab: boolean;
   mac: boolean;
 };
 
@@ -224,6 +226,7 @@ export function workspace(initial: Model, inputs: WorkspaceInputs) {
       inputs.browserEvents({
         mac: model.mac,
         canSendQueued: !model.modal && !!firstQueued(model),
+        canReopenTab: !model.modal && !model.busy && canReopenTab(model),
         keys: model.keys,
         projectKeys: actionShortcuts(model),
         provider: model.provider,

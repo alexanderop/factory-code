@@ -1,5 +1,5 @@
 import { historyTarget } from "../threads/history.ts";
-import { currentSurface } from "../workspacePanel/state.ts";
+import { currentSurface, canReopenTab } from "../workspacePanel/state.ts";
 import { canChooseModels } from "../models/catalog.ts";
 import { canOpenTerminal } from "../terminal/layout.ts";
 import { canChooseMode } from "../permissions/state.ts";
@@ -48,6 +48,7 @@ export const shortcuts = [
   ["findThread", "Find in thread", "mod+shift+f", "Threads and projects"],
   ["sidebar", "Toggle sidebar", "mod+b", "Workspace"],
   ["panel", "Toggle right panel", "mod+alt+b", "Workspace"],
+  ["reopenTab", "Reopen closed workspace tab", "mod+shift+t", "Workspace"],
   ["files", "Browse files", "mod+alt+p", "Workspace"],
   ["browser", "Toggle browser", "mod+alt+r", "Workspace"],
   ["terminal", "Toggle terminal", "mod+`", "Workspace"],
@@ -75,6 +76,7 @@ export const shortcuts = [
 export type CommandId = (typeof shortcuts)[number][0];
 
 export const aliases: Partial<Record<CommandId, string>> = {
+  reopenTab: "restore undo last right panel surface",
   back: "thread draft navigation history",
   forward: "thread draft navigation history",
   newHere: "chat create draft current project",
@@ -215,6 +217,8 @@ export function availableCommands(m: Model) {
     if (id === "changes") return !!r && !r.folder;
 
     if (id === "panel") return r ? !r.cloud : m.runner === "local";
+
+    if (id === "reopenTab") return canReopenTab(m);
 
     if (id === "blueprint") return !!(r?.factory ?? p?.factory)?.path;
 

@@ -336,7 +336,9 @@ export function browserEvents(state: BrowserState) {
       }
 
       function key(e: KeyboardEvent) {
-        controls.enter(({ keys, recording, recall, projectKeys }) => {
+        controls.enter((state) => {
+          const { keys, recording, recall, projectKeys, canReopenTab } = state;
+
           if (e.isComposing || e.defaultPrevented) return;
 
           if (
@@ -507,6 +509,9 @@ export function browserEvents(state: BrowserState) {
 
             return;
           }
+
+          // Leave the browser's own reopen shortcut alone when there is no tab to restore.
+          if (!recording && key === keys.reopenTab && !canReopenTab) return;
 
           if (
             !recording &&

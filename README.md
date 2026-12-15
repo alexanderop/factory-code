@@ -42,6 +42,8 @@ Use the three controls at the top right of a local thread.
 - **Terminal** toggles the bottom drawer. Use **Move terminal to right** to dock it alongside the conversation or **Move terminal to bottom** to bring it back.
 - **Right panel** opens the thread’s tabs. In an empty panel choose a tool, or click **+** to add one. While the launcher is visible, use **B** for Browser, **T** for Terminal, **F** for Files, **D** for Diff, **P** for Pull requests, **L** for Linked items, **S** for Side chat, **A** for Subagents, **C** for CloudWatch, **G** for Design and **W** for Factory. Unavailable tools are dimmed. Typing in an editor or message box keeps working.
 
+Middle-click a tab or focus it and press Delete to close it. Home and End select the first and last tabs. Use **+ → Reopen** or Cmd/Ctrl + Shift + T to restore the most recently closed workspace tab in its original position. Each thread keeps its own closed tabs across reloads.
+
 Drag tabs to reorder them. With a tab focused, use Left and Right to switch or Shift with either arrow to reorder. Drag the divider to resize the panel, double-click to reset its width, or maximize it. The device remembers open tabs, their order, the selected tab, width, visibility and maximized state per thread. On narrow screens the panel starts closed and opens over the conversation.
 
 Factory workflows start with **Factory** selected on wide screens. An orange dot signals a pending approval while you work in another tab. The **Files**, **Diff** and **Pull requests** tabs can also open in the main view. Browser pages and terminal groups have their own tabs inside the panel. Closing a workspace tab leaves running processes intact.
@@ -81,6 +83,7 @@ Open **Settings → Keyboard shortcuts** with Cmd/Ctrl + /. Search for an action
 | Snooze or wake the current thread | Cmd/Ctrl + Alt + S |
 | Go back or forward through visited threads and drafts | Cmd/Ctrl + [ or ] |
 | Previous or next visible draft or thread | Cmd/Ctrl + Shift + [ or ] |
+| Reopen the last closed workspace tab | Cmd/Ctrl + Shift + T |
 | Toggle sidebar or right panel | Cmd/Ctrl + B or Cmd/Ctrl + Alt + B |
 | Browse workspace files | Cmd/Ctrl + Alt + P |
 | Save the focused file | Cmd/Ctrl + S |

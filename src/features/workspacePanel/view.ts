@@ -77,8 +77,10 @@ const definitions: Record<
   Factory: { icon: "Workflow", key: "W", reason: "Choose a factory workflow" },
 };
 
-function launcher(h: H, m: Model, menu: boolean) {
+function launcher(h: H, m: Model, panel: Panel, menu: boolean) {
   const available = availability(m);
+  const last = panel.closed?.[0];
+  const shortcut = formatKey(m.mac, m.keys.reopenTab);
 
   return h.div
     .class(menu ? "surface-menu" : "surface-launcher")
@@ -87,6 +89,21 @@ function launcher(h: H, m: Model, menu: boolean) {
     .attr("aria-label", "Open a surface")
     .children(
       !menu && h.h3("Open a surface"),
+      last &&
+        h.button
+          .key("reopen")
+          .class("surface-choice reopen-surface")
+          .attrs({
+            type: "button",
+            "aria-label": "Reopen " + last.tab + " tab",
+          })
+          .disabled(m.busy)
+          .on("click", Msg.Shortcut({ command: "reopenTab" }))
+          .children(
+            Icon(h, "RotateCcw", 17),
+            h.span("Reopen " + last.tab),
+            shortcut && h.kbd(shortcut),
+          ),
       Surface.literals.map((tab) => {
         const { icon, key, reason } = definitions[tab];
 
@@ -288,7 +305,7 @@ export function workspacePanel(
             popovertarget: "surface-menu",
           })
           .children(Icon(h, "Plus", 17)),
-        launcher(h, m, true),
+        launcher(h, m, panel, true),
         h.div.class("surface-actions").children(
           (active === "Files" ||
             active === "Diff" ||
@@ -324,7 +341,7 @@ export function workspacePanel(
           "aria-label": active ?? "Surface launcher",
         })
         .children(
-          active ? content(h, m, active, files) : launcher(h, m, false),
+          active ? content(h, m, active, files) : launcher(h, m, panel, false),
         ),
     );
 }

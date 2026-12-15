@@ -145,6 +145,18 @@
   opacity: 0.46;
   cursor: default;
 }
+.reopen-surface {
+  margin-bottom: 4px;
+  background: var(--raised);
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.reopen-surface span {
+  text-align: left;
+}
+.reopen-surface kbd {
+  white-space: nowrap;
+}
 .surface-choice kbd {
   margin-left: auto;
   font: 12px/21px var(--mono);

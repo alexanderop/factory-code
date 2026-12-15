@@ -32,6 +32,11 @@ const actions = AwsAction.cases;
 function fixture(overrides: Partial<Connection> = {}) {
   const client: Connection = {
     identity,
+    cloud: {
+      metrics: vi.fn(async () => metadata),
+      costs: vi.fn(async () => metadata),
+      trace: vi.fn(async () => metadata),
+    },
     close: vi.fn(),
     groups: async () => ({ ...metadata, logGroups: [] }),
     start: vi.fn(async () => ({ ...metadata, queryId: "q" })),
@@ -403,4 +408,113 @@ it("publishes only numeric incident data and binds local log reads to the curren
     true,
   );
   expect(AwsReply.guards.Error(await read())).toBe(true);
+});
+
+it("keeps optional sources off by default and bounds reports to the current thread and connection", async () => {
+  const { host, client, enable } = fixture();
+  await enable();
+  const publish = vi.fn();
+  const grant = host.grant("a", vi.fn(), vi.fn(), publish);
+
+  if (!grant) throw Error("Missing grant");
+
+  const request = {
+    mode: "Visualize",
+    views: ["Infrastructure", "Trace", "Costs"],
+    minutes: 5,
+    end: null,
+  } as const;
+
+  const reply = await host.agent(grant.token, request, signal);
+
+  if (!AwsReply.guards.Visuals(reply)) throw Error("Missing report");
+  expect(reply.report.plots.map((p) => p.kind)).toEqual([
+    "Notice",
+    "Notice",
+    "Notice",
+  ]);
+  expect(publish).toHaveBeenCalledWith(reply.report.id);
+  expect(client.cloud.metrics).not.toHaveBeenCalled();
+  expect(client.cloud.trace).not.toHaveBeenCalled();
+  expect(client.cloud.costs).not.toHaveBeenCalled();
+  expect(client.start).not.toHaveBeenCalled();
+  const action = actions.Report.make({ id: reply.report.id });
+  expect(await host.handle("b", action, signal)).toMatchObject({
+    kind: "Unavailable",
+  });
+  expect(await host.handle("a", action, signal)).toEqual(reply);
+
+  for (let i = 0; i < 5; i++) await host.agent(grant.token, request, signal);
+  expect(await host.handle("a", action, signal)).toMatchObject({
+    kind: "Unavailable",
+  });
+  await enable();
+  expect(await host.agent(grant.token, request, signal)).toMatchObject({
+    kind: "Changed",
+  });
+});
+
+it("uses the approved resource, account and trace only, with per-view failures", async () => {
+  const { host, client } = fixture();
+  const trace = "1-65a10000-0123456789abcdef01234567";
+
+  const approved = AwsSource.make({
+    ...source,
+    trace,
+    costs: true,
+    resource: { service: "CloudFront", name: "distribution" },
+  });
+
+  await host.handle("a", actions.Enable.make({ source: approved }), signal);
+  const grant = host.grant("a", vi.fn());
+
+  if (!grant) throw Error("Missing grant");
+  vi.mocked(client.cloud.metrics).mockRejectedValueOnce(
+    Object.assign(Error("sensitive"), { name: "AccessDeniedException" }),
+  );
+
+  const reply = await host.agent(
+    grant.token,
+    {
+      mode: "Visualize",
+      views: ["Infrastructure", "Trace", "Costs"],
+      minutes: 30,
+      end: null,
+    },
+    signal,
+  );
+
+  if (!AwsReply.guards.Visuals(reply)) throw Error("Missing report");
+  expect(reply.report.plots[0].note).toMatch(/denied cloudwatch:GetMetricData/);
+  expect(JSON.stringify(reply)).not.toContain("sensitive");
+  expect(client.cloud.trace).toHaveBeenCalledWith(
+    trace,
+    expect.any(AbortSignal),
+  );
+  expect(client.cloud.metrics).toHaveBeenCalledWith(
+    expect.objectContaining({
+      MetricDataQueries: expect.arrayContaining([
+        expect.objectContaining({
+          MetricStat: expect.objectContaining({
+            Metric: expect.objectContaining({
+              Dimensions: [
+                { Name: "DistributionId", Value: "distribution" },
+                { Name: "Region", Value: "Global" },
+              ],
+            }),
+          }),
+        }),
+      ]),
+    }),
+    true,
+    expect.any(AbortSignal),
+  );
+  expect(client.cloud.costs).toHaveBeenCalledWith(
+    expect.objectContaining({
+      Filter: {
+        Dimensions: { Key: "LINKED_ACCOUNT", Values: [identity.account] },
+      },
+    }),
+    expect.any(AbortSignal),
+  );
 });

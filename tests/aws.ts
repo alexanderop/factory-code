@@ -58,6 +58,11 @@ exit 1
   { mode: 0o755 },
 );
 
+let expression = "";
+let traces = 0;
+let metrics = 0;
+let bills = 0;
+const traceId = "1-65a10000-0123456789abcdef01234567";
 let trend = false;
 let incident = false;
 let scans = 0;
@@ -123,6 +128,111 @@ const aws = createServer(async (req, res) => {
   const operation = String(req.headers["x-amz-target"]).split(".").at(-1);
   res.setHeader("Content-Type", "application/x-amz-json-1.1");
 
+  if (operation === "GetMetricData") {
+    metrics++;
+    const input = JSON.parse(text);
+    assert.deepEqual(input.MetricDataQueries[0].MetricStat.Metric.Dimensions, [
+      { Name: "FunctionName", Value: "checkout-api" },
+    ]);
+    res.end(
+      JSON.stringify({
+        MetricDataResults: [
+          {
+            Id: "m0",
+            StatusCode: "Complete",
+            Timestamps: [input.EndTime - 120],
+            Values: [27],
+          },
+        ],
+      }),
+    );
+
+    return;
+  }
+
+  if (operation === "GetCostAndUsage") {
+    bills++;
+    const input = JSON.parse(text);
+    assert.deepEqual(input.Filter.Dimensions, {
+      Key: "LINKED_ACCOUNT",
+      Values: ["123456789012"],
+    });
+    assert.deepEqual(input.GroupBy, [{ Type: "TAG", Key: "Workload" }]);
+
+    const day = (i: number) =>
+      new Date(Date.parse(input.TimePeriod.Start) + 86400000 * i)
+        .toISOString()
+        .slice(0, 10);
+
+    res.end(
+      JSON.stringify({
+        ResultsByTime: Array.from({ length: 14 }, (_, i) => ({
+          TimePeriod: { Start: day(i), End: day(i + 1) },
+          Estimated: i === 13,
+          Groups: [
+            {
+              Keys: ["Workload$payments"],
+              Metrics: {
+                UnblendedCost: { Amount: i < 7 ? "3" : "5", Unit: "USD" },
+              },
+            },
+          ],
+        })),
+      }),
+    );
+
+    return;
+  }
+
+  if (req.url === "/Traces") {
+    const start = queryEnd / 1000 - 120;
+    traces++;
+    assert.deepEqual(JSON.parse(text).TraceIds, [traceId]);
+    res.end(
+      JSON.stringify({
+        Traces: [
+          {
+            Id: traceId,
+            Segments: [
+              {
+                Document: JSON.stringify({
+                  name: "api",
+                  id: "a",
+                  start_time: start,
+                  end_time: start + 3,
+                  subsegments: [
+                    {
+                      name: "auth",
+                      id: "c",
+                      start_time: start + 0.1,
+                      end_time: start + 0.45,
+                    },
+                    {
+                      name: "inventory",
+                      id: "d",
+                      start_time: start + 0.35,
+                      end_time: start + 0.75,
+                    },
+                    {
+                      name: "payments-db",
+                      id: "b",
+                      start_time: start + 0.5,
+                      end_time: start + 2.5,
+                      fault: true,
+                      sql: { query: "sensitive" },
+                    },
+                  ],
+                }),
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    return;
+  }
+
   if (operation === "DescribeLogGroups")
     res.end(
       JSON.stringify({
@@ -134,12 +244,13 @@ const aws = createServer(async (req, res) => {
     );
   else if (operation === "StartQuery") {
     assert.equal(JSON.parse(text).logGroupName, "/checkout");
+    expression = JSON.parse(text).queryString;
+    queryEnd = (JSON.parse(text).endTime + 1) * 1000;
     trend = text.includes("stats count");
     incident = text.includes("@logStream");
     scans++;
 
     if (incident) {
-      queryEnd = (JSON.parse(text).endTime + 1) * 1000;
       started.resolve();
       await finish.promise;
     }
@@ -153,24 +264,85 @@ const aws = createServer(async (req, res) => {
       return;
     }
 
-    const results = incident
-      ? events()
-      : trend
-        ? [
-            [
-              {
-                field: "minute",
-                value: String(Math.floor(Date.now() / 60000) - 2),
-              },
-              { field: "hits", value: "17" },
-            ],
-          ]
-        : [
-            [
-              { field: "@timestamp", value: "2026-03-08 10:42:00.000" },
-              { field: "@message", value: "Timeout token=sensitive" },
-            ],
-          ];
+    function fields(row: Record<string, string | number>) {
+      return Object.entries(row).map(([field, value]) => ({
+        field,
+        value: String(value),
+      }));
+    }
+
+    function aggregates() {
+      if (expression.includes("by category"))
+        return [
+          fields({
+            category: "POST /checkout",
+            hits: 500,
+            failed: 25,
+            clientErrors: 12,
+          }),
+          fields({
+            category: "GET /cart",
+            hits: 360,
+            failed: 2,
+            clientErrors: 3,
+          }),
+          fields({
+            category: "GET /products",
+            hits: 140,
+            failed: 0,
+            clientErrors: 1,
+          }),
+        ];
+
+      return Array.from({ length: 30 }, (_, i) => {
+        const minute = queryEnd / 60000 - 30 + i;
+        const failed = i === 28 ? 5 : i > 19 ? (i % 4) + 1 : i % 3;
+        const clientErrors = i % 4;
+
+        if (expression.includes("as band"))
+          return [
+            42 - (i % 9),
+            23 + (i % 8),
+            12 + (i % 4),
+            9 + (i % 3),
+            6 + failed,
+            failed ? 1 : 0,
+          ].map((hits, band) => fields({ minute, hits, band }));
+
+        return [
+          fields({
+            minute,
+            hits: 100,
+            failed,
+            clientErrors,
+            success: 100 - failed - clientErrors,
+            redirected: 0,
+          }),
+        ];
+      }).flat();
+    }
+
+    const results =
+      expression.includes("httpCode") || expression.includes("as band")
+        ? aggregates()
+        : incident
+          ? events()
+          : trend
+            ? [
+                [
+                  {
+                    field: "minute",
+                    value: String(Math.floor(Date.now() / 60000) - 2),
+                  },
+                  { field: "hits", value: "17" },
+                ],
+              ]
+            : [
+                [
+                  { field: "@timestamp", value: "2026-03-08 10:42:00.000" },
+                  { field: "@message", value: "Timeout token=sensitive" },
+                ],
+              ];
 
     res.end(
       JSON.stringify({
@@ -307,17 +479,36 @@ try {
     await readPrompt(message),
     /Preserve draft[\s\S]*Timeout token=\[redacted\]/,
   );
-  const allow = panel.getByRole("switch");
+
+  const allow = panel.getByRole("switch", {
+    name: "Allow CloudWatch queries in this thread",
+  });
+
   await allow.click();
-  await panel.getByRole("switch", { checked: true }).waitFor();
+  await panel
+    .getByRole("switch", {
+      name: "Allow CloudWatch queries in this thread",
+      checked: true,
+    })
+    .waitFor();
   await message.fill("call approved tool");
   await click("Send request");
   await page.locator(".aws-card").getByText("17 error matches").waitFor();
   await page.getByText("Checked tools", { exact: true }).nth(1).waitFor();
   await page.reload();
-  await panel.getByRole("switch", { checked: true }).waitFor();
+  await panel
+    .getByRole("switch", {
+      name: "Allow CloudWatch queries in this thread",
+      checked: true,
+    })
+    .waitFor();
   await allow.click();
-  await panel.getByRole("switch", { checked: false }).waitFor();
+  await panel
+    .getByRole("switch", {
+      name: "Allow CloudWatch queries in this thread",
+      checked: false,
+    })
+    .waitFor();
   await message.fill("inspect after revocation");
   await click("Send request");
   await page.getByText("Checked tools", { exact: true }).nth(2).waitFor();
@@ -346,6 +537,25 @@ try {
     .getByRole("combobox", { name: "Available log groups" })
     .selectOption("/checkout");
   assert.equal(scans, before);
+  await setup.getByText("Optional sources").click();
+  const traceIdField = setup.getByRole("textbox", { name: "X-Ray trace ID" });
+  await traceIdField.fill("invalid");
+  assert(await button("Allow & investigate").isDisabled());
+  await traceIdField.fill(traceId);
+  await setup
+    .getByRole("combobox", { name: "Metric service" })
+    .selectOption("Lambda");
+  assert(await button("Allow & investigate").isDisabled());
+  await setup
+    .getByRole("textbox", { name: "Function name" })
+    .fill("checkout-api");
+  await setup
+    .getByRole("switch", { name: "Allow account service costs" })
+    .click();
+  await setup
+    .getByRole("textbox", { name: "Cost allocation tag (optional)" })
+    .fill("Workload");
+  assert.equal(metrics + bills + traces, 0);
   await click("Allow & investigate");
 
   const timeout = setTimeout(
@@ -373,10 +583,50 @@ try {
   await card.getByText("2 error logs", { exact: true }).waitFor();
   await page.getByText("Checked tools", { exact: true }).nth(4).waitFor();
   await card.getByText("Timeout from payment", { exact: true }).waitFor();
+  const analysis = page.getByRole("article", { name: "CloudWatch analysis" });
+  const usage = analysis.filter({ hasText: "Workload spend" });
+  await usage.getByText("Peak 27", { exact: true }).waitFor();
+  await usage.getByRole("button", { name: "Change", exact: true }).click();
+  await usage.getByRole("button", { name: /payments.*14/ }).waitFor();
+  await usage.getByText(/Includes estimates/).waitFor();
+  const traffic = analysis.filter({ hasText: "Latency distribution" });
+  const waterfall = analysis.filter({ hasText: "Service dependencies" });
+  await traffic
+    .getByRole("button", { name: "Failure rate", exact: true })
+    .click();
+  await traffic.getByText("Peak 5%", { exact: true }).waitFor();
+
+  if (process.env.AWS_PROOF) {
+    await page.setViewportSize({ width: 1360, height: 1700 });
+    await traffic.screenshot({ path: process.env.AWS_PROOF + "/analysis.png" });
+    await waterfall.screenshot({ path: process.env.AWS_PROOF + "/traces.png" });
+    await page.setViewportSize({ width: 1360, height: 875 });
+  }
+
+  await traffic
+    .getByRole("slider", { name: /Latency distribution/ })
+    .press("ArrowLeft");
+  await traffic.getByRole("button", { name: /POST \/checkout/ }).click();
+  await waterfall
+    .getByRole("button", { name: /payments-db/ })
+    .first()
+    .click();
+  await waterfall.getByText(/api → payments-db · .*500 ms/).waitFor();
+  assert.equal(traces, 1);
+  await traffic
+    .getByRole("button", { name: "Ask about selection" })
+    .last()
+    .click();
+  assert.match(
+    await readPrompt(message),
+    /cloudwatch_report.*[\s\S]*POST \/checkout/,
+  );
+  await message.fill("");
 
   if (process.env.AWS_PROOF)
     await page
       .locator(".cw-chat")
+      .filter({ has: card })
       .screenshot({ path: process.env.AWS_PROOF + "/chat.png" });
   await click("Compare");
   await see("2 error logs · 1 previously");
@@ -400,16 +650,36 @@ try {
   if (process.env.AWS_PROOF)
     await page
       .locator(".cw-chat")
+      .filter({ has: card })
       .screenshot({ path: process.env.AWS_PROOF + "/mobile.png" });
-  assert.equal(scans, before + 1);
+  await traffic.getByText("Latency distribution").waitFor();
+  assert(await traffic.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
+  assert.equal(scans, before + 4);
   await click("Manage CloudWatch connection");
-  await panel.getByRole("switch", { checked: true }).click();
-  await panel.getByRole("switch", { checked: false }).waitFor();
+  await panel
+    .getByRole("switch", {
+      name: "Allow CloudWatch queries in this thread",
+      checked: true,
+    })
+    .click();
+  await panel
+    .getByRole("switch", {
+      name: "Allow CloudWatch queries in this thread",
+      checked: false,
+    })
+    .waitFor();
   await click("Toggle right panel");
   await card.getByText(/Log details expired/).waitFor();
   await page.reload();
   await card.getByText(/Log details expired/).waitFor();
-  assert.equal(scans, before + 1);
+  await analysis
+    .first()
+    .getByText(/report expired/)
+    .waitFor();
+  assert.equal(scans, before + 4);
+  assert.equal(traces, 1);
+  assert.equal(metrics, 1);
+  assert.equal(bills, 1);
   assert.deepEqual(errors, []);
   console.log(
     "CloudWatch setup, background investigation, charts, follow-ups, access revocation and manual queries passed.",

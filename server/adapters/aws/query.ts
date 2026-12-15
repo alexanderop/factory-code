@@ -145,7 +145,7 @@ const invalid = failure({
     "CloudWatch did not return a complete, usable result. Try a shorter window.",
 });
 
-const execute = Effect.fn("CloudWatch.execute")(function* (
+export const execute = Effect.fn("CloudWatch.execute")(function* (
   client: Connection,
   source: AwsSource,
   expression: string,

@@ -63,6 +63,7 @@ export const WorkspaceOffer = S.TaggedUnion({
 
 export const activityFields = {
   incident: S.optionalKey(IncidentChart),
+  visualReport: S.optionalKey(S.String),
   investigation: S.optionalKey(AwsSummary),
   offer: S.optionalKey(WorkspaceOffer),
   session: S.optionalKey(SessionState),

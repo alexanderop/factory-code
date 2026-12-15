@@ -60,6 +60,41 @@ try {
     assert(!trace.isError);
     assert.match(JSON.stringify(trace.content), /Payment started/);
     assert.doesNotMatch(JSON.stringify(trace.content), /sensitive/);
+
+    const visuals = await client.callTool({
+      name: "cloudwatch_visualize",
+      arguments: { views: ["Traffic", "Latency", "Endpoints"] },
+    });
+
+    assert(!visuals.isError, JSON.stringify(visuals.content));
+    assert(Array.isArray(visuals.content));
+    const data = JSON.parse(visuals.content[0].text);
+    assert.equal(data.plots[0].rows[1].values[28], 5);
+    assert.equal(data.plots[1].rows[5].values[28], 1);
+    assert.equal(data.plots[2].rows[0].label, "POST /checkout");
+
+    const cached = await client.callTool({
+      name: "cloudwatch_report",
+      arguments: { id: data.id },
+    });
+
+    assert.deepEqual(cached.content, visuals.content);
+
+    const spans = await client.callTool({
+      name: "cloudwatch_visualize",
+      arguments: { views: ["Trace", "Dependencies"] },
+    });
+
+    assert.match(JSON.stringify(spans.content), /payments-db/);
+    assert.doesNotMatch(JSON.stringify(spans.content), /sensitive/);
+
+    const usage = await client.callTool({
+      name: "cloudwatch_visualize",
+      arguments: { views: ["Infrastructure", "Costs"] },
+    });
+
+    assert.match(JSON.stringify(usage.content), /checkout-api/);
+    assert.match(JSON.stringify(usage.content), /payments/);
   } else if (granted) {
     const result = await client.callTool({
       name,

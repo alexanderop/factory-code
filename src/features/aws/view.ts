@@ -1,3 +1,4 @@
+import { services, resources } from "../../../shared/observability.ts";
 import { Mount, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Schema as S, Stream } from "effect";
@@ -132,7 +133,7 @@ function send(action: AwsAction) {
 function field(
   h: H,
   m: Panel,
-  name: "region" | "group" | "filter",
+  name: "region" | "group" | "filter" | "resource" | "traceId" | "costTag",
   label: string,
   placeholder: string,
 ) {
@@ -261,11 +262,98 @@ function connection(h: H, m: Panel) {
   );
 }
 
+function optionalSources(h: H, m: Panel) {
+  const disabled = !!(m.request || m.enabled);
+
+  const scope = [
+    m.service,
+    m.traceId.trim() ? "X-Ray" : "",
+    m.costs ? "Cost Explorer" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return h.details.class("cw-extras").children(
+    h.summary("Optional sources" + (scope ? " · " + scope : "")),
+    h.div.class("aws-controls").children(
+      h.label.children(
+        "CloudWatch metrics",
+        Select(h, {
+          key: "aws-resource",
+          props: {
+            label: "Metric service",
+            framed: true,
+            disabled,
+            value: m.service,
+            options: [
+              { value: "", label: "No metrics" },
+              ...services.map((value) => ({ value, label: value })),
+            ],
+          },
+          onEmit: {
+            Changed: ({ value }) =>
+              Event.Service({ value: services.find((s) => s === value) ?? "" }),
+          },
+        }),
+      ),
+      m.service &&
+        field(h, m, "resource", resources[m.service], resources[m.service]),
+      m.service === "CloudFront" &&
+        h.small("Global distribution metrics are read in us-east-1."),
+      m.service === "ECS" &&
+        m.resource &&
+        !/^[^/]+\/[^/]+$/.test(m.resource.trim()) &&
+        h.small("Enter both names as cluster/service."),
+      field(h, m, "traceId", "X-Ray trace ID", "Leave blank to skip tracing"),
+      m.traceId.trim() &&
+        !/^1-[0-9a-f]{8}-[0-9a-f]{24}$/.test(m.traceId.trim()) &&
+        h.small(
+          "Use 1 followed by 8 and 24 lowercase hex digits separated by hyphens.",
+        ),
+      h.div.class("aws-line").children(
+        h.strong("Cost Explorer"),
+        Switch(h, {
+          label: "Allow account service costs",
+          checked: m.costs,
+          disabled,
+          onToggle: () => Event.Costs(),
+        }),
+      ),
+      m.costs &&
+        field(
+          h,
+          m,
+          "costTag",
+          "Cost allocation tag (optional)",
+          "e.g. Workload",
+        ),
+      m.costs &&
+        m.costTag.trim().length > 128 &&
+        h.small("Use a tag key of up to 128 characters."),
+      h.small(
+        "Costs cover all regions of this account for the last 14 completed UTC days. Each selected source allows read-only queries and sends results to your agent. AWS charges may apply.",
+      ),
+      m.enabled && h.small("Disconnect to change approved sources."),
+    ),
+  );
+}
+
 function investigation(h: H, m: Panel, inline = false, locked = false) {
   const identity = m.identity;
 
   if (!identity) return false;
-  const source = { ...identity, group: m.group.trim() };
+
+  const source = {
+    ...identity,
+    group: m.group.trim(),
+    ...(m.service && {
+      resource: { service: m.service, name: m.resource.trim() },
+    }),
+    ...(m.traceId.trim() && { trace: m.traceId.trim() }),
+    ...(m.costs && { costs: true }),
+    ...(m.costs && m.costTag.trim() && { costTag: m.costTag.trim() }),
+  };
+
   const valid = S.is(AwsSource)(source);
   const busy = !!m.request;
 
@@ -315,6 +403,7 @@ function investigation(h: H, m: Panel, inline = false, locked = false) {
     !m.enabled &&
       m.more &&
       h.small("First 50 · enter a narrower prefix to search"),
+    optionalSources(h, m),
     h.div.class("aws-line").children(
       inline
         ? Button(h, {

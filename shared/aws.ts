@@ -1,5 +1,7 @@
 import { Schema as S } from "effect";
 
+import { Resource, Report, views } from "./observability.ts";
+
 const name = S.NonEmptyString.check(
   S.isMaxLength(256),
   S.isPattern(/^[^\p{Cc}]+$/u),
@@ -29,7 +31,19 @@ export const AwsIdentity = S.Struct({
 export type AwsIdentity = typeof AwsIdentity.Type;
 
 const group = S.String.check(S.isPattern(/^[\w.\-/#]{1,512}$/));
-export const AwsSource = S.Struct({ ...AwsIdentity.fields, group });
+
+export const AwsSource = S.Struct({
+  ...AwsIdentity.fields,
+  group,
+  resource: S.optionalKey(Resource),
+  trace: S.optionalKey(
+    S.String.check(S.isPattern(/^1-[0-9a-f]{8}-[0-9a-f]{24}$/)),
+  ),
+  costs: S.optionalKey(S.Boolean),
+  costTag: S.optionalKey(
+    S.NonEmptyString.check(S.isMaxLength(128), S.isPattern(/^[^\p{Cc}]+$/u)),
+  ),
+});
 
 export type AwsSource = typeof AwsSource.Type;
 
@@ -114,7 +128,17 @@ export const IncidentChart = S.Struct({
 
 export type IncidentChart = typeof IncidentChart.Type;
 
+export const VisualRequest = S.Struct({
+  mode: S.Literal("Visualize"),
+  ...IncidentWindow.fields,
+  views: S.Array(S.Literals(views)).check(S.isMinLength(1), S.isMaxLength(3)),
+});
+
+export type VisualRequest = typeof VisualRequest.Type;
+
 export const AwsAgentQuery = S.Union([
+  VisualRequest,
+  S.Struct({ mode: S.Literal("ReadReport"), id: S.String }),
   AwsQuery,
   S.Struct({ mode: S.Literal("Incident"), ...IncidentWindow.fields }),
   S.Struct({ mode: S.Literal("Read"), id: S.NullOr(S.String) }),
@@ -125,6 +149,7 @@ export type AwsAgentQuery = typeof AwsAgentQuery.Type;
 export const AwsAction = S.TaggedUnion({
   Profiles: {},
   Snapshot: { id: S.String },
+  Report: { id: S.String },
   Connect: { target: AwsTarget },
   Login: { target: AwsTarget },
   Groups: { identity: AwsIdentity, prefix: S.String.check(S.isMaxLength(512)) },
@@ -158,6 +183,7 @@ export const AwsReply = S.TaggedUnion({
   Connected: { identity: AwsIdentity },
   Groups: { items: S.Array(group), more: S.Boolean },
   Incident: { snapshot: Incident, id: S.optionalKey(S.String) },
+  Visuals: { report: Report },
   Result: { result: AwsResult },
   Access: { enabled: S.NullOr(AwsSource) },
   Error: { kind: AwsFailure, message: S.String },

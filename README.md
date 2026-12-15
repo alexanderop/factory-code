@@ -645,6 +645,25 @@ The agent’s **Incident** query publishes a chat card with per-minute p95 laten
 
 The thread retains chart values, group, region and scan metadata. Detailed events for the five newest investigations stay in server memory while access is active. Selecting events, comparing windows and using `cloudwatch_read` on these snapshots do not start a new AWS query. Disconnecting, archiving or restarting the server expires the details. Messages sent to the agent and its responses may still include log excerpts. Select the group on the card to manage access in the right panel.
 
+For a focused investigation, try **“In CloudWatch, compare the last two releases and show me what started failing.”** The agent can call `cloudwatch_visualize` with one to three views. Select a metric, scrub a minute with the mouse or arrow keys, or pick a row or span. **Ask about selection** prepares a draft referencing that report. The five newest reports stay in server memory for this connection. The transcript saves their IDs. Reopening them with `cloudwatch_report` makes no AWS requests.
+
+Each log view runs a separate, potentially billable Logs Insights aggregation over the selected 5, 15, 30, 60 or 120 minutes. These queries are independent of the 1,000-event incident sample. Hatched minutes and dashes mean missing data. Available views depend on the fields the application emits.
+
+| Question | View and evidence |
+| --- | --- |
+| Is the service failing more often? | **Traffic** shows request volume, status classes and 5xx rate. Use one HTTP completion record per request with a numeric status. |
+| Which route or version is affected? | **Endpoints** and **Releases** rank up to 20 groups by volume using route or version fields alongside HTTP status. Switch columns to sort the displayed groups. Releases also show p95 when durations exist. |
+| What changed? | **NewErrors** compares error types or exact messages against the preceding window. **Deployments** marks explicit deploy events on the error timeline. **Anomalies** estimates a range from the median and median absolute deviation of at least five prior minutes with data. |
+| Are only some requests slow? | **Latency** counts samples in six duration bands per minute. It reads `durationMs`, `latencyMs`, `duration_ms` or Lambda `@duration`. |
+| What happened to customers? | **Business** compares explicit events such as `payment_failed`, `registration_failed` and `checkout_abandoned` from `businessEvent`, `eventType` or `event`. These counts can include retries. |
+| Are cold starts or slow queries involved? | **ColdStarts** uses Lambda REPORT records for initialization, execution time and memory. **SlowQueries** reads `Query_time` in seconds or `slowQueryMs` in milliseconds and omits SQL text. |
+
+**Optional sources** in setup or the CloudWatch panel are off by default. Disconnect before changing the approved scope. Your model provider receives the results and may retain them.
+
+- **Infrastructure** uses `cloudwatch:GetMetricData` for one named Lambda function, REST API Gateway API, ECS cluster/service pair, RDS instance, SQS queue, DynamoDB table or CloudFront distribution. CloudFront uses global metrics in us-east-1. Missing or partial series stay blank. Some series require additional monitoring.
+- **Trace** and **Dependencies** share one `xray:BatchGetTraces` lookup for the exact X-Ray trace ID you enter. The waterfall and dependency tree show up to 100 timed spans from that trace, independent of the log window. The report excludes raw segment documents.
+- **Costs** uses `ce:GetCostAndUsage` for the verified account across all regions. It compares unblended spending over the last seven completed UTC days with the seven before them. Leave the optional cost allocation tag blank to group by service or supply an active tag key to compare workloads. The view shows the largest costs and increases, flags estimates and skips incomplete pages.
+
 For manual inspection, open **Right panel → + → CloudWatch** in a local thread or search the command palette for **AWS CloudWatch Logs**. The panel reads profile names, regions and SSO availability from the server user's shared AWS configuration. It does not import access keys into Factory Code. Use only profiles you trust. A profile can run an external credential process.
 
 1. Choose a profile, check its region and select **Connect**. Factory Code uses the AWS SDK for JavaScript and verifies the account and ARN with STS. Check these before querying production. If no profiles appear, configure one on the server machine and refresh the list.

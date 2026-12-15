@@ -1,4 +1,15 @@
 import {
+  CloudWatchClient,
+  GetMetricDataCommand,
+  type GetMetricDataCommandInput,
+} from "@aws-sdk/client-cloudwatch";
+import {
+  CostExplorerClient,
+  GetCostAndUsageCommand,
+  type GetCostAndUsageCommandInput,
+} from "@aws-sdk/client-cost-explorer";
+import { XRayClient, BatchGetTracesCommand } from "@aws-sdk/client-xray";
+import {
   CloudWatchLogsClient,
   DescribeLogGroupsCommand,
   GetQueryResultsCommand,
@@ -89,6 +100,7 @@ export async function connect(target: AwsTarget, signal: AbortSignal) {
   const logs = new CloudWatchLogsClient(options);
 
   return {
+    cloud: cloudClients(options),
     identity,
     close: () => logs.destroy(),
     groups: (prefix: string, s: AbortSignal) =>
@@ -121,5 +133,44 @@ export async function connect(target: AwsTarget, signal: AbortSignal) {
       logs.send(new StopQueryCommand({ queryId }), {
         abortSignal: AbortSignal.timeout(5000),
       }),
+  };
+}
+
+function cloudClients(
+  options: NonNullable<ConstructorParameters<typeof CloudWatchClient>[0]>,
+) {
+  return {
+    metrics(
+      input: GetMetricDataCommandInput,
+      global: boolean,
+      signal: AbortSignal,
+    ) {
+      const client = new CloudWatchClient(
+        global ? { ...options, region: "us-east-1" } : options,
+      );
+
+      return client
+        .send(new GetMetricDataCommand(input), { abortSignal: signal })
+        .finally(() => client.destroy());
+    },
+    trace(id: string, signal: AbortSignal) {
+      const client = new XRayClient(options);
+
+      return client
+        .send(new BatchGetTracesCommand({ TraceIds: [id] }), {
+          abortSignal: signal,
+        })
+        .finally(() => client.destroy());
+    },
+    costs(input: GetCostAndUsageCommandInput, signal: AbortSignal) {
+      const client = new CostExplorerClient({
+        ...options,
+        region: "us-east-1",
+      });
+
+      return client
+        .send(new GetCostAndUsageCommand(input), { abortSignal: signal })
+        .finally(() => client.destroy());
+    },
   };
 }

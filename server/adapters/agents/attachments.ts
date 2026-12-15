@@ -230,6 +230,8 @@ export function attachments(
         ? [
             "mcp__factory_code__cloudwatch_investigate",
             "mcp__factory_code__cloudwatch_read",
+            "mcp__factory_code__cloudwatch_visualize",
+            "mcp__factory_code__cloudwatch_report",
           ]
         : setup
           ? ["mcp__factory_code__cloudwatch_status"]

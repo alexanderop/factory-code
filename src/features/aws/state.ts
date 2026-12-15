@@ -1,3 +1,4 @@
+import { Report, services } from "../../../shared/observability.ts";
 import { UiSchema } from "@effect/ui";
 import { Schema as S } from "effect";
 import {
@@ -32,6 +33,12 @@ const reset = {
 };
 
 export const Panel = S.Struct({
+  report: S.NullOr(Report),
+  service: S.Literals(["", ...services]),
+  resource: S.String,
+  traceId: S.String,
+  costs: S.Boolean,
+  costTag: S.String,
   profiles: S.Array(AwsProfile),
   cli: S.Boolean,
   compare: S.Boolean,
@@ -61,6 +68,12 @@ export const Panel = S.Struct({
 export type Panel = typeof Panel.Type;
 
 export const initial = Panel.make({
+  report: null,
+  service: "",
+  resource: "",
+  traceId: "",
+  costs: false,
+  costTag: "",
   profiles: [],
   cli: false,
   compare: false,
@@ -93,8 +106,18 @@ export const Draft = UiSchema.TaggedEnum({
 });
 
 export const Event = UiSchema.TaggedEnum({
+  Service: { value: S.Literals(["", ...services]) },
+  Costs: {},
   Field: {
-    name: S.Literals(["profile", "region", "group", "filter"]),
+    name: S.Literals([
+      "profile",
+      "region",
+      "group",
+      "filter",
+      "resource",
+      "traceId",
+      "costTag",
+    ]),
     value: S.String,
   },
   Change: { query: AwsQuery },
@@ -123,10 +146,16 @@ function start(m: Panel, request: AwsAction | null): Panel {
 
 export function update(m: Panel, event: Event): Panel {
   return Event.match(event, {
+    Service: ({ value }) =>
+      m.request || m.enabled ? m : { ...m, service: value, resource: "" },
+    Costs: () => (m.request || m.enabled ? m : { ...m, costs: !m.costs }),
     Field: ({ name, value }) => {
       if (name === "filter") return { ...m, filter: value, limit: 20 };
 
       if (m.request || m.enabled) return m;
+
+      if (name === "resource" || name === "traceId" || name === "costTag")
+        return { ...m, [name]: value };
 
       if (name === "group")
         return { ...m, group: value, compact: false, ...reset, error: "" };
@@ -198,6 +227,11 @@ export function update(m: Panel, event: Event): Panel {
             enabled,
             identity: enabled,
             group: enabled?.group ?? "",
+            service: enabled?.resource?.service ?? initial.service,
+            resource: enabled?.resource?.name ?? "",
+            traceId: enabled?.trace ?? "",
+            costs: enabled?.costs ?? false,
+            costTag: enabled?.costTag ?? "",
           };
         },
         Connected: ({ identity }) =>
@@ -227,7 +261,20 @@ export function update(m: Panel, event: Event): Panel {
           snapshot,
           compact: true,
         }),
-        Access: ({ enabled }) => ({ ...next, enabled }),
+        Visuals: ({ report }) => ({ ...next, report }),
+        Access: ({ enabled }) =>
+          enabled
+            ? { ...next, enabled }
+            : {
+                ...next,
+                enabled,
+                service: initial.service,
+                resource: "",
+                traceId: "",
+                costs: false,
+                costTag: "",
+                report: null,
+              },
         Result: ({ result }) => ({ ...next, result, filter: "" }),
         Error: ({ kind, message }) => {
           if (

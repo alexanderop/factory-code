@@ -1,0 +1,208 @@
+.cw-extras summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.cw-widget,
+.cw-inspect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.cw-widget h3 {
+  font-size: 14px;
+}
+.cw-inspect > button {
+  justify-self: start;
+}
+.cw-tabs,
+.cw-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cw-tabs button,
+.cw-values span {
+  padding: 4px 8px;
+  border-radius: calc(7px * var(--corner-scale, 1));
+  background: var(--raised);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.cw-values span {
+  display: grid;
+  gap: 2px;
+}
+.cw-widget button[aria-pressed="true"],
+.cw-widget button:hover {
+  background: color-mix(in srgb, var(--cw-latency) 13%, transparent);
+  color: var(--cw-latency);
+}
+.cw-grid {
+  position: relative;
+}
+.cw-strip {
+  display: flex;
+  align-items: center;
+}
+.cw-cells {
+  height: 95px;
+  flex: 1;
+  display: flex;
+  position: relative;
+  border-bottom: var(--cw-line);
+  background: var(--raised);
+}
+.cw-cells span {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+}
+.cw-cells b,
+.cw-rank b {
+  display: block;
+  background: var(--cw-latency);
+  width: 80%;
+}
+.cw-cells .cw-outlier b,
+.cw-rank .cw-negative,
+.cw-fault b {
+  background: var(--cw-errors);
+}
+.cw-gap {
+  background: repeating-linear-gradient(
+    45deg,
+    transparent 0 3px,
+    var(--edge) 3px 4px
+  );
+}
+.cw-band,
+.cw-cursor,
+.cw-release {
+  position: absolute;
+}
+.cw-band {
+  background: var(--green);
+  opacity: 0.2;
+  left: 0;
+  right: 0;
+}
+.cw-cursor,
+.cw-release {
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--text);
+}
+.cw-release {
+  border-left: 2px solid var(--orange);
+}
+.cw-heat .cw-strip small {
+  width: 86px;
+  font-size: 11px;
+}
+.cw-heat .cw-cells {
+  height: 20px;
+}
+.cw-heat b {
+  height: 100%;
+  width: 100%;
+}
+.cw-grid input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: crosshair;
+}
+.cw-heat input {
+  left: 86px;
+  width: calc(100% - 86px);
+}
+.cw-grid:focus-within {
+  outline: 2px solid var(--cw-latency);
+  outline-offset: 3px;
+}
+.cw-list {
+  display: grid;
+  max-height: 255px;
+  overflow: auto;
+  gap: 3px;
+}
+.cw-rank {
+  display: grid;
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  font-size: 12px;
+  padding: 7px;
+  overflow-wrap: anywhere;
+}
+.cw-rank i {
+  background: var(--raised);
+  height: 8px;
+}
+.cw-rank b {
+  height: 100%;
+}
+.cw-tree {
+  gap: 0;
+  justify-items: start;
+  grid-template-columns: max-content;
+  padding: 0 6px;
+}
+.cw-branch {
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+}
+.cw-branch > i {
+  height: 100%;
+  width: 26px;
+  position: relative;
+}
+.cw-stem {
+  border-left: 1px solid var(--dim);
+}
+.cw-elbow::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 50%;
+  border: solid var(--dim);
+  border-width: 0 0 1px 1px;
+}
+.cw-elbow.cw-stem::before {
+  border-left: 0;
+}
+.cw-node {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+  padding: 7px 10px;
+  margin: 6px 0;
+  border: var(--cw-line);
+  background: var(--raised);
+  border-radius: calc(8px * var(--corner-scale, 1));
+}
+.cw-node i {
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--cw-latency);
+}
+.cw-node.cw-fault i {
+  background: var(--cw-errors);
+}
+.cw-node strong {
+  font-weight: 500;
+  color: var(--dim);
+}
+.cw-fault strong {
+  color: var(--cw-errors);
+}

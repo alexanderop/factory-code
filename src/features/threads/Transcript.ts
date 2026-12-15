@@ -1,3 +1,4 @@
+import { ChatReport } from "../aws/report.ts";
 import { ChatIncident } from "../aws/chat.ts";
 import { summary as awsSummary } from "../aws/view.ts";
 
@@ -188,6 +189,16 @@ export function Transcript(
           }),
         );
     }
+
+    if (e.visualReport)
+      return ChatReport(h, {
+        key: e.visualReport + "-" + m.awsEpoch,
+        props: { id: r.id, reportId: e.visualReport },
+        onEmit: {
+          Settings: () => Msg.OpenSurface({ tab: "CloudWatch" }),
+          Quote: ({ text }) => Msg.AwsQuote({ id: r.id, text, inline: true }),
+        },
+      });
 
     if (e.incident)
       return ChatIncident(h, {

@@ -34,6 +34,10 @@ git(
   "Initial commit",
 );
 
+const buildLog =
+  "Compiled 4 modules\n" +
+  Array.from({ length: 32 }, (_, i) => "Module " + (i + 1)).join("\n");
+
 writeFileSync(
   join(home, "codex"),
   `#!/bin/sh
@@ -54,7 +58,7 @@ echo '{"type":"item.started","item":{"id":"a","type":"command_execution","comman
 wait_for update
 echo '{"type":"item.updated","item":{"id":"a","type":"command_execution","aggregated_output":"Compiling files"}}'
 wait_for finish
-echo '{"type":"item.completed","item":{"id":"a","type":"command_execution","exit_code":0,"aggregated_output":"Compiled 4 modules","status":"completed"}}'
+printf '%s\\n' '{"type":"item.completed","item":{"id":"a","type":"command_execution","exit_code":0,"aggregated_output":${JSON.stringify(buildLog)},"status":"completed"}}'
 echo '{"type":"item.completed","item":{"id":"b","type":"command_execution","command":"pnpm lint","exit_code":2,"aggregated_output":"Line 3 has an error","status":"failed"}}'
 echo "updated after lint" > note.txt
 echo "other unrelated change" > extra.txt
@@ -93,6 +97,8 @@ const browser = await chromium.launch();
 const context = await browser.newContext({
   viewport: { width: 1360, height: 875 },
 });
+
+await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
 const page = await context.newPage();
 
@@ -208,8 +214,24 @@ try {
   await page.keyboard.press("Control+Shift+f");
   assert.equal(await field("Find in thread").inputValue(), "Ready");
   await field("Find in thread").fill("Compiled 4");
-  await see("Compiled 4 modules");
   await see("Compiled 4");
+  const expand = page.getByRole("checkbox", { name: "Expand output" });
+  const log = page.locator(".tool-output").filter({ hasText: "Module 32" });
+  await expand.waitFor();
+  assert(await log.evaluate((el) => el.scrollHeight > el.clientHeight));
+  await expand.check();
+  assert(await log.evaluate((el) => el.scrollHeight === el.clientHeight));
+  await click("Copy output");
+  await button("Copied").waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    buildLog,
+  );
+  await expand.uncheck();
+  await click("Copy command");
+  await page.waitForFunction(
+    async () => (await navigator.clipboard.readText()) === "pnpm build",
+  );
   await see("Checking the build.");
   await field("Find in thread").fill("pnpm");
   await see("1 of 2");
@@ -245,8 +267,9 @@ try {
   await page.getByText("1 tool call", { exact: true }).click();
   await page.getByText("Failed", { exact: true }).click();
   await see("Line 3 has an error");
+  assert.equal(await expand.count(), 0);
   assert.equal(
-    await page.getByText("Compiled 4 modules", { exact: true }).count(),
+    await page.getByText("Compiled 4 modules", { exact: false }).count(),
     0,
   );
   await display("Show all");
@@ -258,7 +281,14 @@ try {
 
   if (process.env.ACTIVITY_SCREENSHOT)
     await page.screenshot({ path: process.env.ACTIVITY_SCREENSHOT });
-  await page.getByText("Inspect edit snapshot", { exact: true }).click();
+  await page.route("**/api/tool-record", (route) => route.abort(), {
+    times: 1,
+  });
+  const inspect = page.getByText("Inspect edit snapshot", { exact: true });
+  await inspect.click();
+  await see("Tool record unavailable. Reopen to retry.");
+  await inspect.click();
+  await inspect.click();
   const record = page.locator("pre").filter({ hasText: "unabridged metadata" });
   await record.waitFor();
   assert.match(await record.innerText(), /updated after lint/);

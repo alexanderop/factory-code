@@ -115,6 +115,31 @@
   flex-wrap: wrap;
   align-items: baseline;
 }
+.tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-left: auto;
+  gap: 4px;
+}
+.tool-actions .plain,
+.tool-expand {
+  gap: 4px;
+  font-size: 12px;
+  padding: 4px 6px;
+  min-height: 28px;
+}
+.tool-expand {
+  display: none;
+  align-items: center;
+  cursor: pointer;
+}
+.activity-detail:has(> .long-output) .tool-expand {
+  display: flex;
+}
+.activity-detail:has(.tool-expand input:checked) > .tool-output {
+  max-height: none;
+}
 .session-divider {
   display: flex;
   align-items: center;

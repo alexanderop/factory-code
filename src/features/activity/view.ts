@@ -5,7 +5,7 @@ import { Action, type Run } from "../../../shared/contracts.ts";
 import { GitRequest } from "../../../shared/git.ts";
 import { Button, Icon, Switch, inputStyle } from "../../components/controls.ts";
 import { Msg, set, send, type Model } from "../../app/model.ts";
-import { type H } from "../../app/ui.ts";
+import type { H } from "../../app/ui.ts";
 import {
   FollowBehavior,
   Visibility,
@@ -169,13 +169,15 @@ const inspectRecord = Mount.make(
       );
 
       const { signal } = controller;
+      let requested = false;
       node.addEventListener(
         "toggle",
         () => {
           if (!node.hasAttribute("open")) return;
           const output = node.querySelector("pre")!;
 
-          if (output.textContent) return;
+          if (requested) return;
+          requested = true;
           output.textContent = "Loading…";
           void fetch("/api/tool-record", {
             method: "POST",
@@ -193,7 +195,8 @@ const inspectRecord = Mount.make(
                 JSON.stringify(record, null, 2) + (patch ? "\n\n" + patch : "");
             })
             .catch(() => {
-              output.textContent = "Tool record unavailable.";
+              requested = false;
+              output.textContent = "Tool record unavailable. Reopen to retry.";
             });
         },
         { signal },
@@ -201,6 +204,34 @@ const inspectRecord = Mount.make(
 
       return Component.noop;
     }),
+);
+
+// Measure the rendered lines so wrapping and pane resizing are accounted for.
+const measureOutput = Mount.make("MeasureToolOutput", {}, (node: HTMLElement) =>
+  Effect.gen(function* () {
+    const output = node.parentElement;
+
+    if (!output) return Component.noop;
+
+    const observer = new ResizeObserver(() => {
+      if (!node.clientHeight) return;
+
+      const expanded = output.parentElement?.querySelector(
+        ".tool-expand input:checked",
+      );
+
+      output.classList.toggle(
+        "long-output",
+        !!expanded || output.scrollHeight > output.clientHeight,
+      );
+    });
+
+    observer.observe(node);
+    observer.observe(output);
+    yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()));
+
+    return Component.noop;
+  }),
 );
 
 function callView(
@@ -217,6 +248,20 @@ function callView(
   const checkpoint = r.checkpoints?.find((c) => c.index === call.turn);
   const review = checkpoint?.before && checkpoint.after;
   const elapsed = Math.max(0, call.updated - call.started);
+
+  function copy(part: "input" | "output", label: string) {
+    const key =
+      "tool/" + r.id + "/" + call.id + "/" + part + "/" + call.updated;
+
+    const copied = m.copiedText === key;
+
+    return Button(h, {
+      label: copied ? "Copied" : label,
+      icon: copied ? "Check" : "Copy",
+      variant: "plain",
+      onClick: Msg.CopyText({ key, text: call[part] }),
+    });
+  }
 
   return h.details
     .key(call.id)
@@ -237,6 +282,28 @@ function callView(
             call.status !== "running" &&
               elapsed > 0 &&
               h.small((elapsed / 1000).toFixed(1) + " s"),
+            (call.input || call.output) &&
+              h.div
+                .class("tool-actions")
+                .children(
+                  !!call.input &&
+                    copy(
+                      "input",
+                      call.kind === "command" ? "Copy command" : "Copy input",
+                    ),
+                  !!call.output &&
+                    copy(
+                      "output",
+                      call.clipped ? "Copy retained output" : "Copy output",
+                    ),
+                  !!call.output &&
+                    h.label
+                      .class("tool-expand")
+                      .children(
+                        h.input.attrs({ type: "checkbox" }),
+                        "Expand output",
+                      ),
+                ),
           ),
         !!call.input &&
           h.pre.class("tool-input").children(highlight(h, call.input, query)),
@@ -247,7 +314,11 @@ function callView(
               call.status === "running" && !query && "live",
             )
             .attr("tabindex", "0")
-            .children(h.pre.children(highlight(h, call.output, query))),
+            .children(
+              h.pre
+                .onMount(measureOutput({}))
+                .children(highlight(h, call.output, query)),
+            ),
         call.inspection &&
           !r.remote &&
           h.details

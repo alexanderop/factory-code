@@ -1,101 +1,283 @@
 name: Verify Factory Code
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: verify-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
 
 jobs:
+  plan:
+    name: Select checks and validate release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '2' }}
+      - id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/scripts/plan.sh
+
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/lint-workflows.sh
+      - uses: ./.github/actions/setup
+      - run: node --test .github/scripts/*.test.mjs
+      - run: pnpm lint
+      - run: pnpm typecheck
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm lint
-      - run: pnpm typecheck
       - run: pnpm build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 5
 
   node:
     name: Node tests ${{ matrix.shard }}
-    runs-on: ubuntu-latest
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        with:
+          chromium: "true"
+      - run: pnpm test --shard="$SHARD"
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
 
-  web:
-    name: Chromium ${{ matrix.suite }}
-    runs-on: ubuntu-latest
+  components:
+    name: Chromium components
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          chromium: "true"
+      - run: pnpm test:browser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: components-${{ github.run_attempt }}
+          path: test-results/
+          retention-days: 5
+          if-no-files-found: ignore
+
+  journeys:
+    name: Chromium journeys ${{ matrix.shard }}
+    needs: build
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        suite: [components, 1, 2, 3, 4]
+        shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm exec playwright install --with-deps chromium
-      - if: matrix.suite == 'components'
-        run: pnpm test:browser
-      - if: matrix.suite != 'components'
+        with:
+          chromium: "true"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: dist
+      - run: pnpm test:journeys --shard="$SHARD"
         env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           JOURNEY_WORKERS: 1
-        run: |
-          pnpm build
-          pnpm test:journeys --shard=${{ matrix.suite }}/4
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: chromium-${{ matrix.suite }}
+          name: journeys-${{ matrix.shard }}-${{ github.run_attempt }}
           path: test-results/
           retention-days: 5
           if-no-files-found: ignore
 
   desktop:
     name: Packaged macOS smoke test
-    runs-on: macos-latest
-    timeout-minutes: 20
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
+    runs-on: macos-15
+    timeout-minutes: 25
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm exec playwright install chromium
+        with:
+          chromium: "true"
+      - run: pnpm test evaluationSandbox
       - run: pnpm test:package
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - id: image
+        name: Checksum the tested Apple silicon disk image
+        working-directory: release
+        run: |
+          file="Factory-Code-$(node -p "require('../package.json').version")-arm64.dmg"
+          shasum -a 256 "$file" > SHA256SUMS
+          echo "digest=$(cut -d ' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        with:
+          name: macos-arm64
+          path: |
+            release/Factory-Code-*-arm64.dmg
+            release/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: desktop-failure
+          name: desktop-failure-${{ github.run_attempt }}
           path: test-results/
           retention-days: 5
           if-no-files-found: ignore
 
   check:
     if: always()
-    runs-on: ubuntu-latest
-    needs: [quality, node, web, desktop]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [plan, quality, build, node, components, journeys, desktop]
     steps:
-      - name: Require all test jobs
+      - name: Require every expected job to pass
         env:
-          PASSED: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
-        run: test "$PASSED" = true
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key)  \(.value.result)"' <<< "$RESULTS"
+          jq -e '
+            .plan.outputs.full as $full |
+            ($full == "true" or $full == "false") and
+            all(to_entries[];
+              .value.result == "success" or
+              ($full == "false" and .value.result == "skipped" and
+               (.key | IN("build", "node", "components", "journeys", "desktop"))))
+          ' <<< "$RESULTS"
+
+  release:
+    name: Draft GitHub release
+    needs: [check, desktop]
+    if: github.event_name == 'push' && !github.event.deleted && github.ref_type == 'tag' && github.repository == 'alexanderop/factory-code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    environment: release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-arm64
+      - name: Verify the tested bytes and tag before creating a draft
+        env:
+          DIGEST: ${{ needs.desktop.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="Factory-Code-${GITHUB_REF_NAME#v}-arm64.dmg"
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$DIGEST" "$file" | cmp - SHA256SUMS
+          sha256sum -c SHA256SUMS
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$GITHUB_REF_NAME" <<< "$releases"; then
+            echo "::error::This tag already has a draft or published release"
+            exit 1
+          fi
+          target=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)
+          test "$target" = "$GITHUB_SHA"
+          gh release create "$GITHUB_REF_NAME" "$file" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes \
+            --title "Factory Code $GITHUB_REF_NAME" \
+            --notes "Test build for Apple silicon from $GITHUB_SHA. Ad hoc signed and unnotarized."
+
+  pages:
+    name: Package landing page
+    needs: check
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository == 'alexanderop/factory-code' &&
+      vars.DEPLOY_PAGES == 'true' && !github.event.deleted &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      artifact: pages-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+          name: pages-${{ github.run_attempt }}
+
+  deploy:
+    name: Deploy landing page
+    needs: pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: github-pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Reject stale deployments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.pages.outputs.artifact }}

@@ -143,6 +143,12 @@ try {
   await click("Fit width");
   await click("Next page");
   await canvas(2).waitFor();
+  // The reader pre-renders adjacent canvases before it updates the toolbar.
+  await page.waitForFunction(
+    () =>
+      document.querySelector<HTMLInputElement>(".pdf-tools input[type=number]")
+        ?.value === "2",
+  );
   await number.fill("6");
   await number.press("Enter");
   await canvas(6).waitFor();

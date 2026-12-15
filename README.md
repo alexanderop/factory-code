@@ -1070,6 +1070,8 @@ New installs use `~/.factory-code/factory-code.sqlite`. Existing installs keep `
 
 ## Verification
 
+GitHub Actions runs [CI and delivery](docs/testing.md#github-actions) on pull requests, merge queue commits and pushes to `main`. Require the **check** job on `main`. A successful main build includes a tested Apple silicon DMG. Matching version tags create draft GitHub releases. The landing page has a separate opt-in deployment.
+
 Run `pnpm lint` for Oxlint with the [anti-slop](tools/oxlint/anti-slop/UPSTREAM.md) and Effect rules. The same lint check runs first in `pnpm check`. Keep `oxlint` and `@oxlint/plugins` at the same exact version when upgrading.
 
 Run `pnpm exec playwright install chromium` once after installing dependencies. Use **`pnpm check`** for lint, strict types, Node tests, Chromium component tests, the production build and the web journeys. The [testing guide](docs/testing.md) explains how to choose a test layer, run one shard and inspect failures. On macOS, `pnpm test:package` also builds and mounts the disk image and runs the Electron smoke test from it.

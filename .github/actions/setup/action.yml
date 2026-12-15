@@ -1,15 +1,37 @@
 name: Setup Factory Code
 description: Install the pinned toolchain and dependencies for an isolated job
+inputs:
+  chromium:
+    description: Install Playwright Chromium and check sandbox support
+    default: "false"
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 26
         package-manager-cache: false
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        version: 12.29.0
+        cache: true
     - shell: bash
       run: |
-        npm install --global pnpm@12.29.0
         pnpm install --frozen-lockfile
         git config --global user.name "Factory Code tests"
         git config --global user.email "tests@localhost"
+    - name: Install Chromium and verify a sandboxed launch
+      if: inputs.chromium == 'true'
+      shell: bash
+      run: |
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          pnpm exec playwright install --with-deps chromium
+          bash .github/scripts/chromium-sandbox.sh
+        else
+          pnpm exec playwright install chromium
+        fi
+        node --input-type=module <<'JS'
+        import { chromium } from "playwright";
+        const browser = await chromium.launch({ chromiumSandbox: true });
+        await browser.close();
+        JS

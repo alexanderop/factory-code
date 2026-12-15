@@ -182,8 +182,7 @@ try {
   await read("Near limit");
   await page.keyboard.press("Escape");
   await page.reload();
-  await button("Usage for turn 2").waitFor();
-  await page.keyboard.press("Control+u");
+  await button("Usage for turn 2").press("ControlOrMeta+u");
   await read("121,000");
   await read("$0.50");
   await dialog.locator(":focus").waitFor();

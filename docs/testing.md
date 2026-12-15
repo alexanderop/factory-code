@@ -30,10 +30,34 @@ FACTORY_CODE_TRACE=1 JOURNEY_WORKERS=1 pnpm test:journeys pulls
 pnpm exec playwright show-trace test-results/pulls/trace.zip
 ```
 
-The [journey runner](../tools/journeys.mjs) uses the current build. Register new journeys there. Each runs in a separate Node process with its own data directory. Two processes run at once locally. CI runs four web shards with one process each, two Node shards, a Chromium component job, a build and quality job, and a packaged macOS smoke test. The final check requires all jobs to pass. The [Sketchcast integration](../README.md#verification) requires a separate checkout and stays opt-in.
+The [journey runner](../tools/journeys.mjs) uses the current build. Register new journeys there. Each runs in a separate Node process with its own data directory. Two processes run at once locally. The [Sketchcast integration](../README.md#verification) requires a separate checkout and stays opt-in.
 
 Journey failures save screenshots under `test-results/<journey>/`. CI and `FACTORY_CODE_TRACE=1` also record Playwright traces, retained only on failure. Markdown traces omit DOM snapshots because the preview blocks injected scripts. CI retains failure artifacts for five days. Treat artifacts as private because they may include page content and requests.
 
+## GitHub Actions
+
+In a GitHub branch ruleset for `main`, require **check** from GitHub Actions. Keep the name stable when adding jobs or changing shard counts. The [workflow](../.github/workflows/ci.yml) runs for PRs, merge groups, main pushes, version tags and manual dispatches. A newer PR commit supersedes the older run.
+
+- Quality always checks workflow syntax, shell scripts, security findings of medium severity or higher, delivery logic, direct site asset links, lint and strict types.
+- The [planner](../.github/scripts/plan.sh) allows a shorter run only for PRs confined to `README.md`, Markdown under `docs/` and `site/`. An unavailable diff triggers all jobs. The final check fails on missing planner output, cancellation, failure or an unexpected skip.
+- Full runs split Node tests in two, run Chromium components and share one production build across four single-worker journey shards. On Ubuntu, the [runner setup](../.github/scripts/chromium-sandbox.sh) grants Playwright's headless shell access to user namespaces and checks a sandboxed launch before testing. macOS runs the offline evaluation tests and launches Electron from the mounted DMG.
+- To exercise delivery rules locally, run `node --test .github/scripts/*.test.mjs` after installing dependencies. This needs Bash, jq and sha256sum. The tests use a temporary Git repository and a fake GitHub CLI. Run `actionlint`, `shellcheck .github/scripts/*.sh tools/smoke-mac.sh` and `zizmor --offline --min-severity medium .github` for the static checks.
+
+### Desktop previews and releases
+
+For a preview, run **Verify Factory Code** manually on a branch. Download **macos-arm64** from a green run within seven days, unzip it and run `shasum -a 256 -c SHA256SUMS` in the extracted folder. Main pushes also produce previews. Treat these ad hoc signed, unnotarized images as test builds.
+
+1. Restrict creation and updates of `v*` tags to release maintainers in a repository ruleset. Configure the `release` environment for those tags and add any required reviewers.
+2. Merge the version change to `main`. Push a tag such as `v1.2.3` on that commit when `package.json` contains `1.2.3`. A mismatched tag or a commit outside main history fails preflight.
+3. The tag runs the full suite. Only the draft job has repository write access. It checks the tested image digest, rejects moved or duplicate tags, and creates a draft with generated notes, the DMG and its checksum. Review any partial draft before retrying. The workflow never overwrites an existing release.
+4. Keep the draft private until [distribution signing and notarization](../README.md#macos-distribution) are in place. Signing changes the image bytes, so repeat verification and generate fresh checksums for any replacement.
+
+### Landing page
+
+The existing `gh-pages` branch remains independent. Compare it with `site/` before switching. In **Settings → Pages**, choose **GitHub Actions** as the source, restrict the `github-pages` environment to `main` and set the repository Actions variable `DEPLOY_PAGES=true`. Run **Verify Factory Code** on `main` for the first deployment. Green main pushes then deploy only `site/`. The deploy job checks the current main SHA again after any approval wait.
+
+To pause deployment, remove the variable. To roll back, revert the site change on main and run the checks again, or switch the Pages source back to the existing branch.
+
 ## Reference
 
-The approach follows [T3 Code at the roadmap snapshot](https://github.com/pingdotgg/t3code/blob/6f35d512671ebe3d1b00b62d43bb1298da11ecdf/.github/workflows/ci.yml). Factory Code uses its existing Effect UI components, pnpm and Node test processes. Keep the [Vitest projects](../vitest.config.ts) and browser provider on matching versions. When updating the pinned GitHub schema, run the schema tests and the pull request journeys together. Schema validation checks document compatibility. Fixture journeys verify the submitted values and the UI behavior.
+This follows T3 Code's [change detection and required check](https://github.com/pingdotgg/t3code/blob/59557c97061664f82027bd8da72804a0af42aacd/.github/workflows/ci.yml), [release preflight](https://github.com/pingdotgg/t3code/blob/59557c97061664f82027bd8da72804a0af42aacd/.github/workflows/release.yml) and [desktop verification](https://github.com/pingdotgg/t3code/blob/59557c97061664f82027bd8da72804a0af42aacd/.github/workflows/release-desktop.yml). Keep the [Vitest projects](../vitest.config.ts) and browser provider on matching versions. When updating the pinned GitHub schema, run the schema tests and the pull request journeys together. Schema validation checks document compatibility. Fixture journeys verify the submitted values and the UI behavior.

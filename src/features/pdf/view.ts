@@ -74,6 +74,7 @@ export const Pdf = Html.component({
 
     return Events.match(msg, {
       Changed: ({ status }) => ({ ...$.model, status }),
+      EditPage: ({ value }) => ({ ...$.model, pageDraft: value }),
       Search: ({ open }) => ({
         ...$.model,
         searching: open,
@@ -84,6 +85,7 @@ export const Pdf = Html.component({
       Retry: () => ({ ...initial, attempt: attempt + 1 }),
       Control: ({ kind, amount }) => ({
         ...$.model,
+        pageDraft: kind === "jump" ? null : $.model.pageDraft,
         control: { ...control, kind, amount, serial },
       }),
       Find: ({ query }) => ({
@@ -92,7 +94,7 @@ export const Pdf = Html.component({
       }),
     });
   },
-  view: (h, { status: s, control, attempt, searching }) => {
+  view: (h, { status: s, pageDraft, control, attempt, searching }) => {
     const button = (
       label: string,
       icon: IconName,
@@ -121,7 +123,9 @@ export const Pdf = Html.component({
                   max: String(s.pages),
                   "aria-label": "Page number",
                 })
-                .value(String(s.page))
+                .value(pageDraft ?? String(s.page))
+                .on("input", (e) => Events.EditPage({ value: e.value }))
+                .on("blur", () => Events.EditPage({ value: null }))
                 .on("change", (e) => act("jump", Number(e.value))),
               h.small("/ " + s.pages),
               button(

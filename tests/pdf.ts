@@ -150,8 +150,20 @@ try {
         ?.value === "2",
   );
   await number.fill("6");
+  // A zoom update redraws the toolbar while the page number is still a draft.
+  await page.locator(".pdf-scroll").dispatchEvent("wheel", {
+    ctrlKey: true,
+    deltaY: -30,
+    clientX: x,
+    clientY: y,
+  });
+  await page
+    .locator('button[aria-label="Fit width"][aria-pressed="false"]')
+    .waitFor();
+  assert.equal(await number.inputValue(), "6");
   await number.press("Enter");
   await canvas(6).waitFor();
+  await click("Fit width");
   assert.equal(await canvas(1).count(), 0);
   await page.keyboard.press("ControlOrMeta+f");
   await find.waitFor();

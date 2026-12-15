@@ -47,12 +47,14 @@ export type Status = typeof Status.Type;
 
 export const Model = S.Struct({
   status: Status,
+  pageDraft: S.NullOr(S.String),
   control: Control,
   attempt: S.Int,
   searching: S.Boolean,
 });
 
 export const initial = Model.make({
+  pageDraft: null,
   status: {
     phase: "loading",
     error: "",
@@ -72,6 +74,7 @@ export const initial = Model.make({
 
 export const Events = UiSchema.TaggedEnum({
   Changed: { status: Status },
+  EditPage: { value: S.NullOr(S.String) },
   Control: { kind: command, amount: S.Number },
   Find: { query: S.String },
   Retry: {},

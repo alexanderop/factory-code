@@ -140,7 +140,31 @@ try {
   await click("Stash current draft");
   await value("");
   await message.press("Control+s");
-  await field("Search saved prompts").fill("Refine");
+  const stashSearch = field("Search saved prompts");
+  await stashSearch.and(page.locator(":focus")).waitFor();
+  await stashSearch.press("ArrowUp");
+  await page
+    .getByRole("button", { name: /Refine this idea/ })
+    .and(page.locator("[aria-current=true]"))
+    .waitFor();
+  await stashSearch.press("ArrowDown");
+  await stashSearch.press("Enter");
+  await value("Another idea");
+  await message.fill("");
+  await button("Prompt stash").getByText("2").waitFor();
+  await click("Prompt stash");
+  await stashSearch.fill("not a saved prompt");
+  await stashSearch.press("Enter");
+  await see("No matching prompts.");
+  await stashSearch.fill("Refine");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await click("Copy saved prompt 1");
+  await button("Copied").waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    "Refine this idea",
+  );
+  await value("");
   await page.getByRole("button", { name: /Refine this idea/ }).click();
   await value("Refine this idea");
   await message.fill("");
@@ -352,6 +376,7 @@ try {
   // Editing across windows should never overwrite a newer queue or the current draft.
   await message.fill("Keep my draft");
   await click("Edit queued message 2");
+  await see("The queue is paused. Saving keeps it paused.");
   await queuedField.fill("My unsaved changes");
   const queueWindow = await browser.newPage();
   await queueWindow.goto(url);

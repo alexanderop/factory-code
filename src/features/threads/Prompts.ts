@@ -13,8 +13,9 @@ import {
   type Run,
 } from "../../../shared/contracts.ts";
 import { Msg, selected, send, set, type Model } from "../../app/model.ts";
-import { focus, TextInput, type H } from "../../app/ui.ts";
-import { Button, Icon } from "../../components/controls.ts";
+import { focus, type H } from "../../app/ui.ts";
+import { pickerInput, reveal } from "../../app/picker.ts";
+import { Actions, Button, Icon } from "../../components/controls.ts";
 
 const changes = QueueChange.cases;
 
@@ -180,7 +181,9 @@ export function editQueued(h: H, m: Model) {
     h.p(
       stale
         ? "The queue changed while you were editing. Add your edits and files to your draft to keep them. The queue will stay as it is."
-        : "The queue continues while you edit. Pause it first if you need more time.",
+        : queue?.paused
+          ? "The queue is paused. Saving keeps it paused."
+          : "The queue continues while you edit. Pause it first if you need more time.",
     ),
     shelf(h, m.queueAttachments, m, true),
     goalNotice(
@@ -214,7 +217,7 @@ export function editQueued(h: H, m: Model) {
               .on("input", (e) => set("queueText", e.value)),
         menu(h, m, true),
       ),
-    h.div.class("actions").children(
+    Actions(h).children(
       !stale && picker(h, m),
       Button(h, { label: "Cancel", onClick: Msg.Close() }),
       stale
@@ -253,16 +256,20 @@ export function editQueued(h: H, m: Model) {
 }
 
 export function stashPanel(h: H, m: Model) {
+  const query = m.query.trim().toLowerCase();
+
   const prompts = m.stash.filter((item) =>
     [item.text, ...(item.attachments ?? []).map((f) => f.name)]
       .join(" ")
       .toLowerCase()
-      .includes(m.query.trim().toLowerCase()),
+      .includes(query),
   );
+
+  const active = Math.min(Math.max(0, m.pickerIndex), prompts.length - 1);
 
   return h.div(
     h.p(
-      "Save up to 100 prompts in this browser. Restoring adds to the draft and keeps the saved copy. Unsent files expire after 24 hours.",
+      "Restoring adds to your draft and keeps the saved copy. Unsent files expire after 24 hours.",
     ),
     (m.draft.trim() || !!m.attachments.length) &&
       Button(h, {
@@ -273,7 +280,24 @@ export function stashPanel(h: H, m: Model) {
         onClick: Msg.StashPrompt(),
       }),
     !!m.stash.length &&
-      TextInput(h, "query", "Search saved prompts", m.query).onMount(focus({})),
+      h.div.class("stash-search").children(
+        Icon(h, "Search", 16),
+        pickerInput(h, m, {
+          id: "stash",
+          label: "Search saved prompts",
+          placeholder: "Search prompts and files…",
+          active,
+          count: prompts.length,
+          select: (index) => Msg.RestorePrompt({ id: prompts[index].id }),
+        }).class("stash-query"),
+        h.small
+          .attr("role", "status")
+          .children(
+            query
+              ? prompts.length + " of " + m.stash.length
+              : m.stash.length + " / 100",
+          ),
+      ),
     !prompts.length &&
       h.p
         .class("muted")
@@ -284,29 +308,59 @@ export function stashPanel(h: H, m: Model) {
                 (m.mac ? "⌘ S" : "Ctrl + S") +
                 " in the message field to stash a draft.",
         ),
-    prompts.map(({ id, text, time, attachments }, index) =>
-      h.div
-        .key(id)
-        .class("saved-prompt line")
-        .children(
-          h.button
-            .class("queue-prompt")
-            .attr("title", text)
-            .on("click", Msg.RestorePrompt({ id }))
+    h.div
+      .class("stash-results scroll")
+      .attr("id", "stash-results")
+      .children(
+        prompts.map(({ id, text, time, attachments }, index) => {
+          const current = index === active;
+          const copyKey = "stash-" + id;
+          const copied = m.copiedText === copyKey;
+
+          const row = h.div
+            .key(id)
+            .class("saved-prompt line", current && "selected")
             .children(
-              h.small(new Date(time).toLocaleString()),
-              h.span(promptSummary(text)),
-              !!attachments?.length &&
-                h.small(attachments.map((f) => f.name).join(", ")),
-            ),
-          Button(h, {
-            label: "Delete saved prompt " + (index + 1),
-            variant: "icon",
-            icon: "Trash2",
-            disabled: m.busy,
-            onClick: Msg.DeleteStash({ id }),
-          }),
+              h.button
+                .class("queue-prompt")
+                .attrs({ id: "stash-" + index, type: "button", title: text })
+                .attr("aria-current", current ? "true" : undefined)
+                .on("click", Msg.RestorePrompt({ id }))
+                .children(
+                  h.small(new Date(time).toLocaleString()),
+                  h.span(promptSummary(text)),
+                  !!attachments?.length &&
+                    h.small(attachments.map((f) => f.name).join(", ")),
+                ),
+              !!text &&
+                Button(h, {
+                  label: copied ? "Copied" : "Copy saved prompt " + (index + 1),
+                  variant: "icon",
+                  icon: copied ? "Check" : "Copy",
+                  onClick: Msg.CopyText({ key: copyKey, text }),
+                }),
+              Button(h, {
+                label: "Delete saved prompt " + (index + 1),
+                variant: "icon",
+                icon: "Trash2",
+                disabled: m.busy,
+                onClick: Msg.DeleteStash({ id }),
+              }),
+            );
+
+          return current ? row.onMount(reveal({})) : row;
+        }),
+      ),
+    !!prompts.length &&
+      h.small
+        .class("stash-help")
+        .children(
+          h.kbd("↑ ↓"),
+          " Navigate ",
+          h.kbd("Enter"),
+          " Restore ",
+          h.kbd("Esc"),
+          " Close",
         ),
-    ),
   );
 }

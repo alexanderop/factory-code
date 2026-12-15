@@ -2276,9 +2276,54 @@ button.patch-number:focus-visible {
 .queue-prompt:hover {
   background: var(--hover);
 }
+.stash-trigger {
+  position: relative;
+}
+.stash-trigger span {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  padding: 0 3px;
+  min-width: 13px;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: calc(8px * var(--corner-scale, 1));
+  font: 550 10px/13px var(--chat-font);
+}
+.stash-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 8px;
+  padding: 8px 10px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: calc(9px * var(--corner-scale, 1));
+  color: var(--dim);
+}
+.stash-search:focus-within {
+  border-color: var(--blue);
+}
+.stash-query {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  outline: none;
+}
+.stash-results {
+  max-height: 44dvh;
+}
+.stash-help {
+  display: block;
+  padding-top: 12px;
+}
 .saved-prompt {
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 4px;
+  border-radius: calc(8px * var(--corner-scale, 1));
+}
+.saved-prompt.selected {
+  background: var(--hover);
 }
 .saved-prompt span {
   display: -webkit-box;
@@ -2289,6 +2334,7 @@ button.patch-number:focus-visible {
   overflow: hidden;
 }
 .saved-prompt small {
+  overflow-wrap: anywhere;
   display: block;
   margin-bottom: 4px;
 }

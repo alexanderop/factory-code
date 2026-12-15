@@ -349,12 +349,19 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
               discardButton(h, m, owner(m)),
             !note &&
               (!running || queueing) &&
-              Button(h, {
-                label: "Prompt stash",
-                icon: "Bookmark",
-                variant: "icon",
-                onClick: set("modal", "Prompt stash"),
-              }),
+              h.button
+                .class("icon-only stash-trigger")
+                .attrs({
+                  type: "button",
+                  "aria-label": "Prompt stash",
+                  "aria-description": m.stash.length + " saved",
+                  title: "Prompt stash · " + m.stash.length + " saved",
+                })
+                .on("click", set("modal", "Prompt stash"))
+                .children(
+                  Icon(h, "Bookmark"),
+                  !!m.stash.length && h.span(String(m.stash.length)),
+                ),
             r &&
               interactive &&
               !note &&

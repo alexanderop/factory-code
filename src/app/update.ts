@@ -593,7 +593,8 @@ export const update = Workspace.update({
         if (
           next.modal === "Search" ||
           next.modal === "Run history" ||
-          next.modal === "Switch branch"
+          next.modal === "Switch branch" ||
+          next.modal === "Prompt stash"
         )
           return { ...next, pickerIndex: -1 };
 

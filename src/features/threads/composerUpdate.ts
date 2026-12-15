@@ -327,7 +327,12 @@ export const composerUpdates = {
           error: "",
         });
 
-      return $.evolve({ modal: "Prompt stash", query: "", error: "" });
+      return $.evolve({
+        modal: "Prompt stash",
+        pickerIndex: -1,
+        query: "",
+        error: "",
+      });
     }
 
     return $.evolve({ busy: true, error: "" }).run(

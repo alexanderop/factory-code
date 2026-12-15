@@ -12,6 +12,52 @@ export const questionNavigation = Mount.make(
 
       yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
 
+      // The sticky footer can wrap after a resize. Reserve its measured
+      // height and recheck focus even if the field was already visible.
+      const panel = card.closest<HTMLElement>(".question-panel");
+
+      const reveal = () => {
+        if (!panel) return;
+        const footer = card.querySelector(".question-actions");
+        const active = document.activeElement;
+
+        if (!footer) return;
+        panel.style.scrollPaddingBottom = footer.clientHeight + 8 + "px";
+
+        if (
+          active instanceof HTMLElement &&
+          card.contains(active) &&
+          !footer.contains(active)
+        )
+          active.scrollIntoView({ block: "nearest", inline: "nearest" });
+      };
+
+      const observer = new ResizeObserver(reveal);
+
+      if (panel) observer.observe(panel);
+      observer.observe(card);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => observer.disconnect()),
+      );
+      card.addEventListener("focusin", reveal, { signal });
+
+      if (
+        card.closest(".focused-questions") &&
+        document.activeElement === document.body
+      )
+        card.querySelector("summary")?.focus({ preventScroll: true });
+      card.addEventListener(
+        "click",
+        (event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[data-custom="true"]')
+          )
+            card.querySelector("textarea")?.focus();
+        },
+        { signal },
+      );
+
       // Move focus off the outgoing page before its controls are removed.
       card.addEventListener(
         "click",

@@ -13,6 +13,7 @@ import {
   lstatSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   watch,
 } from "node:fs";
@@ -30,7 +31,10 @@ const decode = Schema.decodeUnknownSync(
   Schema.Union([
     HtmlCard,
     Proposal,
-    Schema.Struct({ questions: Schema.Array(QuestionItem) }),
+    Schema.Struct({
+      questions: Schema.Array(QuestionItem),
+      optional: Schema.optionalKey(Schema.Boolean),
+    }),
     Schema.Struct({ offer: WorkspaceOffer }),
     Schema.Struct({ pull: AgentPull }),
     Schema.Struct({ issue: AgentIssue }),
@@ -129,7 +133,33 @@ export function attachments(
             { offer },
           );
         } else if ("questions" in value) {
-          ask?.(value.questions);
+          let receipt;
+
+          try {
+            if (!ask)
+              throw Error("Questions are unavailable for this invocation.");
+
+            const accepted = value.optional
+              ? ask(value.questions, undefined, true)
+              : ask(value.questions);
+
+            receipt = {
+              ok: true,
+              message: accepted.receipt,
+            };
+          } catch (error) {
+            receipt = {
+              ok: false,
+              message:
+                error instanceof Error ? error.message : "Questions rejected.",
+            };
+          }
+
+          writeFileSync(path + ".ack.tmp", JSON.stringify(receipt), {
+            flag: "wx",
+            mode: 0o600,
+          });
+          renameSync(path + ".ack.tmp", path + ".ack");
         } else if ("issue" in value) {
           const ref = parseIssue(value.issue.url);
 

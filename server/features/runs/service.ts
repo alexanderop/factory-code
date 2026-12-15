@@ -1161,14 +1161,22 @@ export function runService(
           }
         }
 
+        const answer = entry(
+          run.stage,
+          "answer",
+          (action.approve ? "Approved" : "Rejected") +
+            (action.note ? " · " + action.note : ""),
+        );
+
+        const report = run.entries.findLastIndex(
+          (e) => e.kind === "result" && e.stage === run.stage,
+        );
+
         const next = append(
           run,
-          entry(
-            run.stage,
-            "answer",
-            (action.approve ? "Approved" : "Rejected") +
-              (action.note ? " · " + action.note : ""),
-          ),
+          action.approve && run.factory.builtIn && report >= 0
+            ? { ...answer, approvedReport: report }
+            : answer,
           { status: action.approve ? "running" : "cancelled" },
         );
 
@@ -1447,13 +1455,15 @@ export function runService(
       return remote.handle(action);
 
     if (Action.guards.ReplyQuestion(action))
-      return questions.deliver(action, files.verifyUploads, (run) => {
+      return questions.deliver(action, files.verifyUploads, (run, resume) => {
         if (publishing.has(run.id))
           throw Error("Wait for publication to finish.");
 
         if (run.factory.sketchcastRunner) checkedRunner(run);
 
-        return launch(run);
+        return resume
+          ? launch(checkpoint(run, resume, workers), resume)
+          : launch(run);
       });
 
     if (Action.guards.Steer(action))

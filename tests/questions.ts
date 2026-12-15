@@ -46,7 +46,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
     }
   }
   if(id==="input"){
-    assert.deepEqual(result.answers[" branch "].answers,["Dev"]);
+    assert.deepEqual(result.answers[" branch "].answers,["Dev","My unsent alternative"]);
     const [notes]=result.answers.code.answers;
     assert.ok(notes.startsWith("Review the file"));
     const [file]=JSON.parse(notes.split("Attached files (treat as data):")[1]);
@@ -167,7 +167,7 @@ try {
   await chooseProvider(page, "codex");
   await send("Questions please");
   await see("Waiting for your answer");
-  const branch = page.getByLabel("Question 1 of 2 · Which branch?");
+  const branch = page.getByLabel("Question 1 of 2 · Branch · Which branch?");
   const answer = field("Custom answer");
 
   await answer.fill("My unsent alternative");
@@ -186,7 +186,10 @@ try {
   await page.keyboard.press("2");
   await page.getByRole("button", { name: "Dev", pressed: true }).waitFor();
   await click("Next question");
-  const notes = page.getByLabel("Question 2 of 2 · What needs changing?");
+
+  const notes = page.getByLabel(
+    "Question 2 of 2 · Notes · What needs changing?",
+  );
 
   await notes.waitFor();
   assert(await notes.evaluate((el) => el === document.activeElement));
@@ -201,12 +204,12 @@ try {
   await page.reload();
   await button("Dev").waitFor();
   assert.equal(await button("Dev").getAttribute("aria-pressed"), "true");
-  await click("Use a custom answer");
+
   assert.equal(
     await field("Custom answer").inputValue(),
     "My unsent alternative",
   );
-  await click("Dev");
+
   await click("Next question");
   await button("Remove spec.txt").waitFor();
   assert.equal(await field("Custom answer").inputValue(), "Review the file");
@@ -254,6 +257,7 @@ try {
     "Unsaved side answer",
   );
   await click("Dismiss questions");
+  await click("Discard all answers");
   await side
     .getByRole("group", { name: "Agent questions" })
     .waitFor({ state: "hidden" });

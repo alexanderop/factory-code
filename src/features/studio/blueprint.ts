@@ -23,6 +23,7 @@ import {
 
 const statusIcons = {
   completed: "CircleCheck",
+  blocked: "CircleAlert",
   pending: "Circle",
   skipped: "Minus",
   ready: "Circle",
@@ -357,7 +358,7 @@ export function pipeline(
       full && r && runJournal(h, f, progress, r),
     ),
     f.builtIn
-      ? h.div.class("line").children(
+      ? h.div.class("line factory-actions").children(
           !projectFactory(projectOf(m)) &&
             Button(h, {
               label: "Customize for project",

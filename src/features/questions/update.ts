@@ -3,13 +3,17 @@ import { blankAnswer } from "./state.ts";
 
 export const questionUpdates = {
   QuestionPage: Workspace.update("QuestionPage", ($, { key, index }) =>
-    $.evolve({ questionPages: { ...$.model.questionPages, [key]: index } }),
+    $.evolve({
+      discardQuestions: "",
+      questionPages: { ...$.model.questionPages, [key]: index },
+    }),
   ),
   QuestionText: Workspace.update("QuestionText", ($, { key, text }) => {
     const drafts = $.model.questionDrafts;
     const draft = drafts[key] ?? blankAnswer;
 
     return $.evolve({
+      discardQuestions: "",
       questionDrafts: { ...drafts, [key]: { ...draft, text } },
     });
   }),
@@ -26,6 +30,7 @@ export const questionUpdates = {
           : [index];
 
       return $.evolve({
+        discardQuestions: "",
         questionDrafts: { ...drafts, [key]: { ...draft, choices } },
       });
     },

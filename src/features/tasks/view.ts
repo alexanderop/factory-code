@@ -1,3 +1,4 @@
+import { visibleStatus } from "../../../shared/factoryRun.ts";
 import { Component, Mount } from "@effect/ui";
 import { Effect, Schema as S } from "effect";
 import { DesignAction } from "../../../shared/design.ts";
@@ -38,7 +39,7 @@ interface ActivityItem {
   started: number;
   title: string;
   detail: string;
-  status: Task["status"] | Run["status"];
+  status: Task["status"] | Run["status"] | "blocked";
   action: string;
   thread: boolean;
 }
@@ -71,10 +72,10 @@ export function taskMenu(h: H, m: Model) {
     )
       continue;
 
-    const needsInput =
-      !!r.questions?.length ||
-      m.data.approvals?.some((a) => a.id === r.id) ||
-      r.status === "waiting";
+    const status = visibleStatus(
+      r,
+      m.data.approvals?.some((a) => a.id === r.id),
+    );
 
     items.push({
       id: r.id,
@@ -82,13 +83,20 @@ export function taskMenu(h: H, m: Model) {
       started:
         r.entries.findLast((e) => e.kind === "request")?.time ?? r.created,
       title: r.title,
-      detail: r.sideChat ? "Side chat" : r.delegation ? "Subagent" : "Thread",
-      status: needsInput ? "waiting" : r.status,
-      action: needsInput
-        ? "Respond"
-        : r.status === "running"
-          ? "Inspect"
-          : "Open thread",
+      detail: r.sideChat
+        ? "Side chat"
+        : r.delegation
+          ? "Subagent"
+          : r.factory.path && r.provider !== "example"
+            ? (r.factory.steps.find((s) => s.id === r.stage)?.label ?? "Thread")
+            : "Thread",
+      status,
+      action:
+        status === "waiting"
+          ? "Respond"
+          : r.status === "running"
+            ? "Inspect"
+            : "Open thread",
       thread: true,
     });
   }
@@ -101,7 +109,8 @@ export function taskMenu(h: H, m: Model) {
     (t) => t.status === "failed" || t.status === "interrupted",
   ).length;
 
-  const updates = items.length - running - waiting - failed;
+  const stalled = items.filter((t) => t.status === "blocked").length;
+  const updates = items.length - running - waiting - failed - stalled;
 
   const single = items.length === 1 ? m.data.tasks?.[0] : undefined;
 
@@ -109,6 +118,7 @@ export function taskMenu(h: H, m: Model) {
     running && running + " running",
     waiting && waiting + (waiting === 1 ? " needs input" : " need input"),
     failed && failed + " failed",
+    stalled && stalled + " blocked",
     updates && updates + (updates === 1 ? " update" : " updates"),
   ]
     .filter(Boolean)
@@ -125,7 +135,7 @@ export function taskMenu(h: H, m: Model) {
       .class(
         "task-trigger",
         running > 0 && "active",
-        !!(waiting || failed) && "attention",
+        !!(waiting || failed || stalled) && "attention",
       )
       .attrs({
         type: "button",
@@ -139,7 +149,7 @@ export function taskMenu(h: H, m: Model) {
           h,
           running
             ? "LoaderCircle"
-            : waiting || failed
+            : waiting || failed || stalled
               ? "CircleAlert"
               : "CircleCheck",
           15,

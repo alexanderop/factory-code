@@ -1,4 +1,5 @@
-import { factoryQuestion } from "../../../shared/questions.ts";
+import { blocked } from "../../../shared/factoryRun.ts";
+import { needsAnswer } from "../../../shared/questions.ts";
 import { Schema as S } from "effect";
 import type { Run } from "../../../shared/contracts.ts";
 import type { ToolActivity } from "../../../shared/activity.ts";
@@ -182,7 +183,8 @@ const statuses = {
   interrupted: "Interrupted",
 };
 
-type Progress = Pick<Run, "id" | "status" | "entries" | "questions">;
+type Progress = Partial<Pick<Run, "stage" | "factory">> &
+  Pick<Run, "id" | "status" | "entries" | "questions">;
 
 export function announcement(
   before: Progress | undefined,
@@ -196,7 +198,11 @@ export function announcement(
   const events = run.entries.slice(before.entries.length);
 
   if (before.status !== run.status || events.some((e) => e.kind === "request"))
-    return factoryQuestion(run) ? "Needs input" : statuses[run.status];
+    return blocked(run)
+      ? "Blocked"
+      : needsAnswer(run)
+        ? "Needs input"
+        : statuses[run.status];
 
   if (mode === "Status only" || run.status !== "running") return "";
   const message = events.findLast((e) => e.intermediate);
@@ -224,7 +230,7 @@ export function windowTitle(
 
   const status =
     run.status === "running" || run.status === "waiting"
-      ? factoryQuestion(run)
+      ? needsAnswer(run)
         ? "Needs input"
         : statuses[run.status]
       : "";

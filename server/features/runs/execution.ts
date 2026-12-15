@@ -1,3 +1,17 @@
+import {
+  applyRoutePolicy,
+  gateQuestion,
+  reviewingReplies,
+  questionGuidance,
+  stageWorker,
+  stageGuidance,
+  stageReport,
+  stageRoute,
+} from "../../domain/pstack.ts";
+import {
+  decisionContext,
+  localStages,
+} from "../../../shared/stageDecisions.ts";
 import { runnerTrusted } from "../../../shared/contracts.ts";
 import { currentTurn, maxFactorySteps } from "../../../shared/factoryRun.ts";
 import { sessionUsage } from "../../domain/sessionUsage.ts";
@@ -5,7 +19,11 @@ import { beginGoal, pauseGoal, reportGoal } from "./goals.ts";
 import { prepareSummary } from "../../domain/compaction.ts";
 import { permissionService } from "./permissions.ts";
 import { hostsPermissions } from "../../../shared/permissions.ts";
-import { questionService, waitForAnswers } from "./questions.ts";
+import {
+  finishQuestions,
+  questionService,
+  waitForAnswers,
+} from "./questions.ts";
 import { steeringService } from "./steering.ts";
 import { replyStreams } from "./streaming.ts";
 import { modelOptions } from "../../../shared/models.ts";
@@ -214,7 +232,7 @@ export function execution(
       show = false,
     ) {
       return withHooks(
-        worker,
+        stageWorker(run, worker),
         hookSnapshot && (() => hookSnapshot(run)),
         reportHook,
         () => invokeAgent(worker, task, signal, show),
@@ -237,19 +255,19 @@ export function execution(
       )
         throw Error("This permission mode is disabled by managed policy.");
 
-      const pending = show
-        ? streams.open(id, run.entries.length - 1)
-        : undefined;
+      const invocation = run.entries.findLastIndex((e) => e.kind === "running");
+      const pending = show ? streams.open(id, invocation) : undefined;
 
       const controls = show ? steering.open(id, signal) : undefined;
 
       // Older clients cannot return answers to a hosted worker.
       const prompts =
         show &&
+        !reviewingReplies(run) &&
         !run.cloud &&
         !run.remote &&
         (!id.startsWith("remote-") || run.paired)
-          ? questions.open(id, signal, run.entries.length - 1)
+          ? questions.open(id, signal, invocation)
           : undefined;
 
       const approvals =
@@ -271,7 +289,7 @@ export function execution(
       const initialWatches = watching(run);
 
       try {
-        return await invoke(
+        const report = await invoke(
           run,
           worker,
           task,
@@ -500,6 +518,10 @@ export function execution(
             ask: prompts?.ask,
           },
         );
+
+        prompts?.assertAccepted();
+
+        return report;
       } catch (error) {
         if (pending && !signal.aborted) {
           const current = store.get(id);
@@ -521,6 +543,7 @@ export function execution(
     const foreman = factory.workers.find((w) => w.role === "foreman")!;
 
     function finishTurn() {
+      if (factory.builtIn && run.stage === "blocked") run = pauseQueue(run);
       const next = consume(pauseGoal(run), store.state().providers);
 
       if (next?.status === "running") {
@@ -712,7 +735,7 @@ export function execution(
     const priorStage = factory.steps.find((s) => s.id === run.stage);
 
     let routes: readonly Edge[] =
-      resuming === "worker" || resuming === "continue"
+      resuming === "worker" || resuming === "input" || resuming === "continue"
         ? [{ to: run.stage, when: "" }]
         : resuming && resuming !== "ready" && priorStage
           ? priorStage.edges
@@ -744,74 +767,98 @@ export function execution(
       let edge = routes[0];
 
       if (routes.some((e) => e.when)) {
-        const gate = factory.steps.find((s) => s.id === run.stage)?.gate;
+        const source = factory.steps.find((s) => s.id === run.stage);
+        const gate = source?.gate;
 
-        if (!run.execution?.receipt) {
-          run = append(run, {
-            ...entry(
-              run.stage,
-              "log",
-              "Evaluating routes from " + (run.stage || "start"),
+        let selected = run.execution?.receipt
+          ? undefined
+          : stageRoute(run, source);
+
+        if (selected === undefined) {
+          if (!run.execution?.receipt) {
+            run = append(run, {
+              ...entry(
+                run.stage,
+                "log",
+                "Evaluating routes from " + (run.stage || "start"),
+              ),
+              factoryOperation: "route",
+            });
+            run = checkpoint(run, "routing", workers);
+            store.save(run);
+          }
+
+          const choice = yield* activity(
+            run,
+            "route",
+            call((signal) =>
+              invokeWorker(
+                foreman,
+                [
+                  "Evaluate the outgoing conditions for " +
+                    (run.stage || "start") +
+                    " in order, using the request, latest stage result and any gate answer. Do not execute tasks or modify files.",
+                  gate?.name
+                    ? "The latest human answer is for gate " + gate.name + "."
+                    : "",
+                  "Return ONLY a JSON array of matching route numbers. The earliest match wins. Use [] if none match. For example, [2] means the second route.",
+                  ...routes.map(
+                    (e, i) => i + 1 + ". " + e.to + " when " + e.when,
+                  ),
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
+                signal,
+              ),
             ),
-            factoryOperation: "route",
-          });
-          run = checkpoint(run, "routing", workers);
-          store.save(run);
+            record,
+          );
+
+          run = store.get(id);
+          const matches = parseSelection(choice);
+
+          if (
+            Option.isNone(matches) ||
+            !matches.value.every((n) => n >= 1 && n <= routes.length)
+          )
+            return yield* Effect.fail(
+              new WorkerError({
+                message:
+                  "Invalid route selection at " +
+                  (run.stage || "start") +
+                  ": " +
+                  choice.slice(0, 200),
+              }),
+            );
+          selected = routes.findIndex((_, i) => matches.value.includes(i + 1));
         }
 
-        const choice = yield* activity(
-          run,
-          "route",
-          call((signal) =>
-            invokeWorker(
-              foreman,
-              [
-                "Evaluate the outgoing conditions for " +
+        const index = applyRoutePolicy(run, source, selected);
+
+        if (!routes[index]) {
+          if (factory.builtIn && source) {
+            // Re-evaluating the same unusable evidence cannot fix the report.
+            // Make an explicit retry target the reporting stage.
+            run = append(run, {
+              ...entry(source.id, "log", "Stage report needs correction"),
+              factoryOperation: "worker",
+            });
+            store.save(run);
+          }
+
+          return yield* Effect.fail(
+            new WorkerError({
+              message: factory.builtIn
+                ? "The " +
+                  (source?.label ?? "Intake") +
+                  " report had no usable outcome. A routing retry could not resolve it. Review the evidence and retry the stage."
+                : "No route matched at " +
                   (run.stage || "start") +
-                  " in order, using the request, latest stage result and any gate answer. Do not execute tasks or modify files.",
-                gate?.name
-                  ? "The latest human answer is for gate " + gate.name + "."
-                  : "",
-                "Return ONLY a JSON array of matching route numbers. The earliest match wins. Use [] if none match. For example, [2] means the second route.",
-                ...routes.map(
-                  (e, i) => i + 1 + ". " + e.to + " when " + e.when,
-                ),
-              ]
-                .filter(Boolean)
-                .join("\n"),
-              signal,
-            ),
-          ),
-          record,
-        );
-
-        run = store.get(id);
-        const matches = parseSelection(choice);
-
-        if (
-          Option.isNone(matches) ||
-          !matches.value.every((n) => n >= 1 && n <= routes.length)
-        )
-          return yield* Effect.fail(
-            new WorkerError({
-              message:
-                "Invalid route selection at " +
-                (run.stage || "start") +
-                ": " +
-                choice.slice(0, 200),
+                  ". Check the ordered conditions.",
             }),
           );
-        const index = routes.findIndex((_, i) => matches.value.includes(i + 1));
+        }
 
-        if (index < 0)
-          return yield* Effect.fail(
-            new WorkerError({
-              message:
-                "No route matched at " +
-                (run.stage || "start") +
-                ". Check the ordered conditions.",
-            }),
-          );
         edge = routes[index];
         run = append(run, {
           ...entry(
@@ -875,7 +922,8 @@ export function execution(
               attempts +
               " in this request.",
             "Handle this stage only. Return your result to Factory Code. The runner owns routing and human approvals.",
-            "When you need a decision, ask the user through the question tool. Offer a recommendation with a reason when useful and allow a written answer.",
+            !reviewingReplies(run) &&
+              "When you need a decision, ask the user through the question tool. Offer a recommendation with a reason when useful and allow a written answer.",
             step.gate &&
               "After this stage, wait for a human decision at gate " +
                 (step.gate.name || "approval") +
@@ -885,10 +933,15 @@ export function execution(
           ]
             .filter(Boolean)
             .join(" "),
+        localStages(run) && questionGuidance(run),
+        resuming === "input" &&
+          "Continue this same stage with the user's answers below. Inspect existing work first and do not repeat completed actions.",
+        decisionContext(run),
         step.prompt,
         resuming === "continue" && continuation,
         step.inputs && "Inputs: " + step.inputs,
         step.outputs && "Report: " + step.outputs,
+        stageGuidance(run, step),
       ]
         .filter(Boolean)
         .join("\n");
@@ -920,16 +973,50 @@ export function execution(
         record,
       );
 
-      run = store.get(id);
+      const boundary = finishQuestions(store.get(id));
+      run = boundary.run;
+
+      if (boundary.action !== "accept") {
+        const waiting = boundary.action === "wait";
+        run = checkpoint(
+          append(
+            run,
+            entry(
+              step.id,
+              "log",
+              waiting
+                ? "Waiting for your decisions"
+                : "Continuing with your answers",
+            ),
+            {
+              status: waiting ? "waiting" : "running",
+              diff: changes(run),
+            },
+          ),
+          "input",
+          workers,
+        );
+        store.save(run);
+
+        if (waiting) return;
+        routes = [{ to: step.id, when: "" }];
+        resuming = "input";
+        continue;
+      }
 
       if (!report.trim())
         return yield* Effect.fail(
           new WorkerError({ message: "The worker returned no report." }),
         );
+      const parsed = stageReport(run, step, report);
+
+      if ("error" in parsed && parsed.error)
+        return yield* Effect.fail(new WorkerError({ message: parsed.error }));
       run = append(
         run,
         {
           ...entry(step.id, "result", report, Date.now() - started),
+          ...parsed,
           ...history,
           agent:
             run.provider === "factory"
@@ -946,7 +1033,7 @@ export function execution(
       if (step.gate) {
         const waiting = append(
           capture(run, snapshot, "after"),
-          entry(step.id, "gate", step.gate.question),
+          entry(step.id, "gate", gateQuestion(run, step)),
           { status: "waiting" },
         );
 

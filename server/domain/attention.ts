@@ -34,7 +34,10 @@ export function trackActivity(
   const prev = prior?.attention;
   const phase = kind(run.status);
   const oldSleep = prior?.triage?.snooze;
-  const question = run.questions?.findLast((q) => q.position >= count);
+
+  const question = run.questions?.findLast(
+    (q) => q.position >= count && q.stageInput !== "optional",
+  );
 
   if (question && !run.archived)
     return {
@@ -52,7 +55,7 @@ export function trackActivity(
     prev?.kind === "question" &&
     run.questions?.some((q) => q.key === prev.key) &&
     prior?.status === "running" &&
-    run.status === "completed"
+    (run.status === "completed" || run.execution?.phase === "input")
   )
     return { ...run, attention: prev };
 

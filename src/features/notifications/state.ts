@@ -1,3 +1,4 @@
+import { blocked } from "../../../shared/factoryRun.ts";
 import { Schema as S } from "effect";
 import type { Run, State } from "../../../shared/contracts.ts";
 
@@ -11,7 +12,7 @@ export type AlertSettings = typeof AlertSettings.Type;
 export const Notice = S.Struct({
   key: S.String,
   id: S.String,
-  kind: S.Literals(["completed", "waiting", "question", "failed"]),
+  kind: S.Literals(["completed", "waiting", "question", "failed", "blocked"]),
 });
 
 export type Notice = typeof Notice.Type;
@@ -38,6 +39,7 @@ export const systemEnabled = ({ mode }: AlertSettings) =>
 
 export const noticeTitles = {
   completed: "Thread completed",
+  blocked: "Factory blocked",
   waiting: "Approval needed",
   question: "Agent needs input",
   failed: "Thread failed",
@@ -123,7 +125,7 @@ export function notificationGate() {
       }
 
       delayed.delete(id);
-      ready.push({ id, key, kind: attention.kind });
+      ready.push({ id, key, kind: blocked(run) ? "blocked" : attention.kind });
     }
 
     for (const id of remaining) {

@@ -161,3 +161,51 @@
   background: var(--green-bg);
   border-radius: calc(5px * var(--corner-scale, 1));
 }
+.focused-questions {
+  max-height: min(60dvh, 590px);
+}
+.question-review summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.question-review button {
+  display: grid;
+  justify-content: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  border-bottom: 1px solid var(--line);
+  gap: 4px;
+  padding: 6px;
+  width: 100%;
+  white-space: pre-wrap;
+  text-align: left;
+}
+.question-tools {
+  justify-content: flex-end;
+}
+.question-card .question-actions {
+  border-top: 1px solid var(--line);
+}
+@media (max-height: 500px) {
+  .question-panel.focused-questions {
+    max-height: 51dvh;
+    margin-block: 0;
+  }
+  .question-tools .btn {
+    padding-block: 3px;
+  }
+  .bottom:has(.composer) .question-panel {
+    max-height: 32dvh;
+  }
+}
+
+.question-recovery {
+  padding: 10px 15px;
+  overflow-wrap: anywhere;
+}
+.question-recovery summary {
+  cursor: pointer;
+}
+.question-recovery p {
+  white-space: pre-wrap;
+  user-select: text;
+}

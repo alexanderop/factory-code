@@ -205,7 +205,7 @@ export function DraftActions(h: H, m: Model) {
                   ? "Direct agent skips the unavailable project factory."
                   : "Fix the project factory or explicitly choose Direct agent."
                 : !direct && p.factory?.builtIn
-                  ? "PStack chooses a playbook based on your request. You can review each step as it runs."
+                  ? "PStack selects a playbook during intake. Expect about 2 calls for an investigation or 6–7 for implementation. Questions and retries can add cost."
                   : direct && p.factory
                     ? "Work directly with an agent in a new local worktree."
                     : p.factory

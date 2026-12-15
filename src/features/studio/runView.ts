@@ -1,4 +1,4 @@
-import { factoryQuestion } from "../../../shared/questions.ts";
+import { needsAnswer, primaryQuestion } from "../../../shared/questions.ts";
 import {
   Action,
   label,
@@ -7,6 +7,8 @@ import {
 } from "../../../shared/contracts.ts";
 import {
   factoryProgress,
+  blocked,
+  visibleStatus,
   nextStep,
   retryTarget,
 } from "../../../shared/factoryRun.ts";
@@ -29,11 +31,11 @@ function headline(run: Run, p: Progress) {
 
   if (p.turn[0]?.compactRequest) return "Conversation summary";
 
+  if (needsAnswer(run)) return "Needs input · " + name;
+
   switch (run.status) {
     case "waiting":
-      return (
-        (factoryQuestion(run) ? "Needs input · " : "Your approval · ") + name
-      );
+      return "Your approval · " + name;
     case "running":
       return p.routing
         ? "Foreman · Choosing a route"
@@ -53,9 +55,7 @@ function headline(run: Run, p: Progress) {
     case "ready":
       return "Ready";
     case "completed":
-      return run.factory.builtIn && run.stage === "blocked"
-        ? "Blocked · See report"
-        : "Workflow complete";
+      return blocked(run) ? "Blocked · See report" : "Workflow complete";
   }
 }
 
@@ -77,7 +77,7 @@ function overviewHint(f: Factory, p: Progress, run?: Run) {
 
   if (run.status === "ready") return "Waiting for a request";
 
-  const pending = factoryQuestion(run);
+  const pending = needsAnswer(run) && primaryQuestion(run);
 
   if (pending)
     return pending.items.length === 1
@@ -136,7 +136,7 @@ export function overview(h: H, f: Factory, p: Progress, run?: Run) {
       : undefined;
 
   return h.div
-    .class("factory-overview", "phase-" + (run?.status ?? "ready"))
+    .class("factory-overview", "phase-" + (run ? visibleStatus(run) : "ready"))
     .attr("role", "status")
     .children(
       h.div.class("line").children(h.span.class("tiny-dot"), h.strong(summary)),
@@ -149,7 +149,7 @@ export function factoryLink(h: H, f: Factory, run: Run) {
   const p = factoryProgress(f, run);
 
   return h.button
-    .class("factory-link", "phase-" + (run?.status ?? "ready"))
+    .class("factory-link", "phase-" + visibleStatus(run))
     .attr("aria-label", "View factory workflow")
     .on("click", set("section", "Blueprint"))
     .children(
@@ -165,7 +165,13 @@ export function factoryLink(h: H, f: Factory, run: Run) {
             .slice(-7)
             .map((v) =>
               h.span.class(
-                v.result ? "done" : v.error ? "failed-segment" : "live",
+                blocked(run) && v.start.stage === run.stage
+                  ? "failed-segment"
+                  : v.result
+                    ? "done"
+                    : v.error
+                      ? "failed-segment"
+                      : "live",
               ),
             ),
         ),
@@ -248,11 +254,12 @@ export function runJournal(h: H, f: Factory, p: Progress, run: Run) {
           );
       }),
       run.status === "completed" &&
+        !blocked(run) &&
         h.div
           .class("line green")
           .children(Icon(h, "CircleCheck", 16), "Complete"),
       Button(h, {
-        label: factoryQuestion(run)
+        label: needsAnswer(run)
           ? "Answer questions"
           : run.status === "waiting"
             ? "Review approval"

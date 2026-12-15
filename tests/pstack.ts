@@ -62,6 +62,45 @@ printf '{"type":"result","result":"%s"}\\n' "$result"
   { mode: 0o755 },
 );
 
+writeFileSync(
+  join(home, "codex"),
+  `#!/usr/bin/env node
+if(process.argv[2]!=="app-server")process.exit(0);
+const fs=require("node:fs");
+const home=process.env.FACTORY_CODE_HOME;
+const send=data=>console.log(JSON.stringify(data));
+const threadId="scope",turnId="active";
+const release=async name=>{
+  while(!fs.existsSync(home+"/"+name))await new Promise(resolve=>setTimeout(resolve,30));
+};
+require("node:readline").createInterface({input:process.stdin}).on("line",async line=>{
+  const {id,method,params}=JSON.parse(line);
+  if(method==="initialize")send({id,result:{}});
+  if(method==="thread/start")send({id,result:{thread:{id:threadId}}});
+  if(method!=="turn/start")return;
+  send({id,result:{turn:{id:turnId,status:"inProgress"}}});
+  const input=JSON.stringify(params.input);
+  const stage=input.match(/stage (\\w+) · worker/)?.[1];
+  fs.appendFileSync(home+"/stages",stage+"\\n");
+  function reply(text,more={}) {
+    send({method:"item/completed",params:{threadId,turnId,item:{type:"agentMessage",id:"a",text,...more}}});
+  }
+  if(stage==="intake" && input.includes("Refactor the invoice module")) reply("Refactoring requested\\nPSTACK_OUTCOME=contract");
+  else if(stage==="intake") reply("New export\\nPSTACK_OUTCOME=feature");
+  else if(stage==="contract"){await release("finish-contract");reply("Missing fixture\\nPSTACK_OUTCOME=missing_baseline");}
+  else if(stage==="blocked"){await release("finish-blocked");reply("Restore the missing fixture");}
+  else if(stage==="feature")reply("Public export\\nPSTACK_OUTCOME=public_api");
+  else if(stage==="approve" && !input.includes("Round down")){
+    reply("Pending input",{delivery:"async",questions:[{title:"Which currency?",options:["USD","Other"]},{title:"Include address?",options:["Yes","No"]}]});
+    await release("finish-questions");
+  }else if(stage==="approve") reply("Review invoice plan");
+  else reply("Unexpected call "+stage);
+  send({method:"turn/completed",params:{threadId,turn:{id:turnId,status:"completed"}}});
+});
+`,
+  { mode: 0o755 },
+);
+
 const server = spawn(process.execPath, ["server/main.ts"], {
   env: {
     ...process.env,
@@ -151,11 +190,13 @@ try {
     await page.setViewportSize({ width: 1360, height: 875 });
   }
 
+  assert.equal(await combo("Playbook").count(), 0);
   await message.fill("Explain the architecture without editing.");
   await page.reload();
   await button("Reset project default").waitFor();
   assert.equal(await workflow.inputValue(), "pstack");
   assert.equal((await selection(page)).effort.toLowerCase(), "high");
+  assert.equal(await combo("Playbook").count(), 0);
   await click("Send request");
   await see("Read-only investigation complete");
   assert.match(readFileSync(join(home, "args"), "utf8"), /--effort\nhigh/);
@@ -169,6 +210,202 @@ try {
   await see("Direct reply");
   await next();
   assert.equal(await workflow.inputValue(), "pstack");
+  await click("Settings");
+  await click("Providers");
+  await click("Models");
+  const stream = page.getByRole("switch", { name: "Stream Codex replies" });
+
+  if (!(await stream.isChecked())) await stream.click();
+  await page
+    .getByRole("switch", {
+      name: "Stream Codex replies",
+      checked: true,
+      disabled: false,
+    })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await chooseProvider(page, "codex");
+  await message.fill("Add invoice export");
+  await click("Send request");
+  await button("Other").waitFor();
+  await see("Intake chose Feature");
+  await button("Continue with answers").waitFor({ state: "hidden" });
+  assert.equal(await message.count(), 0);
+  await page.keyboard.press("2");
+  await page
+    .getByRole("button", { name: "Other", exact: true, pressed: true })
+    .waitFor();
+  assert(
+    await field("Custom answer").evaluate(
+      (node) => node === document.activeElement,
+    ),
+  );
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.waitForFunction(() => {
+    const input = document.querySelector('[aria-label="Custom answer"]');
+    const actions = document.querySelector(".question-actions");
+
+    return (
+      input &&
+      actions &&
+      input === document.activeElement &&
+      input.getBoundingClientRect().bottom <=
+        actions.getBoundingClientRect().top
+    );
+  });
+  await page.setViewportSize({ width: 1360, height: 875 });
+  await field("Custom answer").fill("Round down");
+  await click("USD");
+
+  if (process.env.FACTORY_SHOTS)
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "answer.png"),
+    });
+  await click("Stop run");
+  await button("Discard answers and stop").waitFor();
+  await click("Next question");
+  await button("Discard answers and stop").waitFor({ state: "hidden" });
+  await click("No");
+  await click("Write a follow-up");
+  await message.fill("Keep this draft");
+  writeFileSync(join(home, "finish-questions"), "");
+  await see("Waiting for your decisions");
+  assert.match(await message.innerText(), /Keep this draft/);
+  await click("Hide follow-up");
+  await click("Resume follow-up draft");
+  assert.match(await message.innerText(), /Keep this draft/);
+  await message.fill("");
+  await click("Hide follow-up");
+  await page.reload();
+  await page
+    .getByRole("button", { name: "No", exact: true, pressed: true })
+    .waitFor();
+
+  const review = page.getByText("Review answers · 2 of 2 answered", {
+    exact: true,
+  });
+
+  await review.click();
+  await page
+    .getByRole("button", { name: /Which currency.*USD.*Round down/ })
+    .waitFor();
+
+  if (process.env.FACTORY_SHOTS)
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "review.png"),
+    });
+  assert.equal(await button("Approve & continue").count(), 0);
+  await page.keyboard.press("Control+Alt+n");
+  await message.fill("Draft for another task");
+  await click("Agent activity");
+
+  if (process.env.FACTORY_SHOTS)
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "activity.png"),
+    });
+  await page
+    .getByRole("region", { name: "Agent activity" })
+    .getByRole("button", { name: /Add invoice export.*Needs input/ })
+    .click();
+  await page
+    .getByRole("button", { name: "No", exact: true, pressed: true })
+    .waitFor();
+  await click("Continue with answers");
+  const approve = button("Approve & continue");
+  await approve.waitFor();
+  await page.getByText("Review saved decisions", { exact: true }).click();
+  await page
+    .locator(".approval-decisions")
+    .getByText(/USD, Round down/)
+    .waitFor();
+  await page.getByText("Review saved decisions", { exact: true }).click();
+
+  for (const [width, height] of [
+    [1366, 800],
+    [390, 844],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(
+      () => document.querySelector(".approval")?.clientHeight,
+    );
+
+    if (process.env.FACTORY_SHOTS)
+      await page.screenshot({
+        path: join(process.env.FACTORY_SHOTS, "gate-" + width + ".png"),
+      });
+
+    for (const choice of [approve, button("Reject")]) {
+      assert(
+        await choice.evaluate((node) => {
+          const r = node.getBoundingClientRect();
+
+          return (
+            r.top >= 0 &&
+            r.bottom <= innerHeight &&
+            node.contains(
+              document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+            )
+          );
+        }),
+        "Gate covered at " + width,
+      );
+    }
+  }
+
+  await click("Add note or follow-up");
+  await field("Approval note").fill("Wait for review");
+  await click("Hide composer");
+  await click("Reject");
+  await approve.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1360, height: 875 });
+  assert.equal(await field("Custom answer").count(), 0);
+  assert.equal(
+    readFileSync(join(home, "stages"), "utf8"),
+    "intake\nfeature\napprove\napprove\n",
+  );
+  await next();
+  await chooseProvider(page, "codex");
+  await message.fill("Refactor the invoice module");
+  await click("Send request");
+  await see("Intake chose Refactoring");
+  await message.fill("Continue later");
+  const queue = button("Queue follow-up");
+  await queue.focus();
+  const before = await queue.boundingBox();
+  writeFileSync(join(home, "finish-contract"), "");
+  await page
+    .getByText(
+      /Cannot pin current behavior or the change requires new behavior/,
+    )
+    .first()
+    .waitFor();
+  assert(await queue.evaluate((el) => el === document.activeElement));
+  assert.deepEqual(await queue.boundingBox(), before);
+  await page.keyboard.press("Enter");
+  await button("Pause queue").waitFor();
+  writeFileSync(join(home, "finish-blocked"), "");
+  await see("Blocked · Review the report above");
+  await button("Resume queue").waitFor();
+  await page.reload();
+  await button("Resume queue").waitFor();
+  await see("Restore the missing fixture");
+  await see("Intake chose Refactoring");
+
+  if (process.env.FACTORY_SHOTS)
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "blocked.png"),
+    });
+  await see("Blocked · Review the report above");
+  assert.equal(
+    await page.getByText("Run completed", { exact: true }).count(),
+    0,
+  );
+  assert.match(
+    readFileSync(join(home, "stages"), "utf8"),
+    /intake\ncontract\nblocked\n$/,
+  );
+  await next();
   await click("Reset project default");
   await button("Set as project default").waitFor();
   await next();

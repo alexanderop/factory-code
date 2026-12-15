@@ -1,4 +1,6 @@
-import { factoryQuestion } from "../../../shared/questions.ts";
+import { Approval } from "../../components/Approval.ts";
+import { currentTurn, nextStep } from "../../../shared/factoryRun.ts";
+import { factoryQuestion, primaryQuestion } from "../../../shared/questions.ts";
 import { completion, contextUsage } from "../composer/tools.ts";
 import { goalBanner } from "./goals.ts";
 import { goalCommand } from "../../../shared/goals.ts";
@@ -43,6 +45,42 @@ import { type H, focus, statusLabel } from "../../app/ui.ts";
 
 import { runPicker } from "../environments/view.ts";
 
+function approvalPanel(h: H, m: Model, r: Run) {
+  const currentStage = r.factory.steps.find((s) => s.id === r.stage);
+  const lastGate = r.entries.findLast((e) => e.kind === "gate");
+
+  return Approval(h, {
+    key: r.id + ":" + r.updated,
+    props: {
+      decisions: currentTurn(r)
+        .filter((e) => e.stageAnswer)
+        .map((e) => e.text)
+        .join("\n\n"),
+      question: lastGate?.text ?? "Continue?",
+      transition:
+        currentStage && r.factory.path
+          ? currentStage.label + " → " + nextStep(r.factory, currentStage)
+          : "",
+      description:
+        r.provider === "example"
+          ? "Run the three local tests in this worktree."
+          : (currentStage?.gate?.answers ?? ""),
+      disabled: m.busy || !m.online,
+    },
+    onEmit: {
+      Decided: ({ approve }) =>
+        send(
+          Action.cases.Answer.make({
+            id: r.id,
+            approve,
+            note: m.note,
+            version: r.updated,
+          }),
+        ),
+    },
+  });
+}
+
 export function Composer(h: H, m: Model, r: Run | undefined) {
   const p = projectOf(m);
 
@@ -61,16 +99,56 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
 
   const interactive = local || (paired && !r?.archived);
 
-  if (r && interactive && factoryQuestion(r))
-    return h.div
-      .class("bottom")
-      .children(
-        h.div
-          .class("stream")
-          .children(queuePanel(h, m, r), questionPanel(h, m, r)),
-      );
+  const pendingQuestion = r && primaryQuestion(r);
 
-  const note = waiting && (!interactive || !m.followUp);
+  const focused =
+    pendingQuestion &&
+    (pendingQuestion.blocking || pendingQuestion.stageInput === "required");
+
+  const input = !!r && !!factoryQuestion(r);
+  const gate = waiting && !input;
+  const hasDraft = !!(m.draft || m.attachments.length);
+
+  const writing =
+    pendingQuestion &&
+    (m.questionChat === pendingQuestion.key ||
+      (hasDraft && m.questionChat !== "hide/" + pendingQuestion.key));
+
+  if (
+    r &&
+    interactive &&
+    pendingQuestion &&
+    (pendingQuestion.factoryStage || ((local || input) && focused && !writing))
+  )
+    return h.div.class("bottom").children(
+      h.div.class("stream").children(
+        approvalCards(h, m, r),
+        queuePanel(h, m, r),
+        questionPanel(h, m, r),
+        (running || pendingQuestion.stageInput) &&
+          h.div.class("line question-tools").children(
+            pendingQuestion.blocking &&
+              Button(h, {
+                label: "Stop",
+                variant: "plain",
+                icon: "Square",
+                onClick: send(
+                  Action.cases.Stop.make({
+                    id: r.id,
+                    turn: r.entries.findLastIndex((e) => e.kind === "request"),
+                  }),
+                ),
+              }),
+            Button(h, {
+              label: hasDraft ? "Resume follow-up draft" : "Write a follow-up",
+              variant: "plain",
+              onClick: set("questionChat", pendingQuestion.key),
+            }),
+          ),
+      ),
+    );
+
+  const note = gate && (!interactive || !m.followUp);
   const queueing = interactive && (running || (waiting && !note));
   const live = r && queueing ? draftControl(m, r) : undefined;
   const steering = live?.preferred;
@@ -175,7 +253,7 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
               : p.folder
                 ? "Describe a task for this folder…"
                 : !cloud && p.factory?.builtIn
-                  ? "Describe a task or ask a question. PStack will choose a playbook."
+                  ? "Describe a task or ask a question…"
                   : promptHint;
 
   const lockedInput =
@@ -204,12 +282,38 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
       r && interactive && questionPanel(h, m, r),
       r && interactive && !r.missing && queuePanel(h, m, r),
       r && interactive && goalBanner(h, r),
+      pendingQuestion &&
+        writing &&
+        focused &&
+        local &&
+        h.div.class("line question-tools").children(
+          Button(h, {
+            label: "Hide follow-up",
+            variant: "plain",
+            onClick: set("questionChat", "hide/" + pendingQuestion.key),
+          }),
+        ),
+      r && gate && approvalPanel(h, m, r),
+      r &&
+        gate &&
+        h.div.class("compact-note").children(
+          Button(h, {
+            label:
+              m.expandedGate === r.id
+                ? "Hide composer"
+                : m.note
+                  ? "Edit decision note"
+                  : "Add note or follow-up",
+            variant: "plain",
+            onClick: set("expandedGate", m.expandedGate === r.id ? "" : r.id),
+          }),
+        ),
       h.div
         .key("composer")
-        .class("composer")
+        .class("composer", gate && m.expandedGate !== r?.id && "compact-gate")
         .attrs(uploadAttributes(m, attachable && !m.modal))
         .children(
-          waiting &&
+          gate &&
             interactive &&
             h.div.class("line prompt-mode").children(
               Button(h, {
@@ -334,148 +438,172 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                       { preventDefault: true },
                     ),
             ),
-          h.div.class("toolbar").children(
-            attachable && picker(h, m),
-            !note &&
-              Button(h, {
-                label: "Prompt tools",
-                variant: "icon",
-                icon: "ListChecks",
-                disabled: lockedInput,
-                onClick: set("modal", "Prompt tools"),
-              }),
-            !note &&
-              !!(m.draft || m.attachments.length || uploading(m)) &&
-              discardButton(h, m, owner(m)),
-            !note &&
-              (!running || queueing) &&
-              h.button
-                .class("icon-only stash-trigger")
-                .attrs({
-                  type: "button",
-                  "aria-label": "Prompt stash",
-                  "aria-description": m.stash.length + " saved",
-                  title: "Prompt stash · " + m.stash.length + " saved",
-                })
-                .on("click", set("modal", "Prompt stash"))
-                .children(
-                  Icon(h, "Bookmark"),
-                  !!m.stash.length && h.span(String(m.stash.length)),
-                ),
-            r &&
-              interactive &&
+          h.div
+            .key("toolbar")
+            .class("toolbar")
+            .children(
+              attachable && picker(h, m),
               !note &&
-              Button(h, {
-                label: "Conversation context",
-                icon: "ChartColumn",
-                variant: "icon",
-                onClick: set("modal", "Conversation context"),
-              }),
-            !!r &&
-              workflow?.path &&
-              Button(h, {
-                label: workflow.name,
-                onClick: set("section", "Blueprint"),
-                icon: "Workflow",
-                variant: "plain",
-                className: "factory-link",
-              }),
-            github &&
-              h.span
-                .class("line")
-                .children(
-                  Icon(h, "GitBranch", 14),
-                  m.busy
-                    ? "Checking GitHub…"
-                    : (projectFactory(p)?.dispatch?.workflow ?? "factory:go") +
-                        " · Default branch",
-                ),
-            h.span.class("tool-spacer"),
-            !github &&
-              (projectRunner
-                ? h.span("Project runner · Claude Code")
-                : fixed
-                  ? h.span(providerName(provider))
-                  : modelTrigger(h, m)),
-            !projectRunner && permissionButton(h, m),
-            live &&
-              !usageCommand(m.draft) &&
-              sideCommand(r, m.draft) === undefined &&
-              Button(h, {
-                label: steering ? "Queue follow-up" : "Steer",
-                icon: steering ? "ListOrdered" : "ArrowUpRight",
-                variant: "plain",
-                disabled:
-                  !!pending ||
-                  m.busy ||
-                  !m.online ||
-                  uploading(m) ||
-                  (!m.draft.trim() && !m.attachments.length),
-                onClick: Msg.Enqueue({ mode: steering ? "Queue" : "Steer" }),
-              }),
-            running &&
+                Button(h, {
+                  label: "Prompt tools",
+                  variant: "icon",
+                  icon: "ListChecks",
+                  disabled: lockedInput,
+                  onClick: set("modal", "Prompt tools"),
+                }),
+              !note &&
+                !!(m.draft || m.attachments.length || uploading(m)) &&
+                discardButton(h, m, owner(m)),
+              !note &&
+                (!running || queueing) &&
+                h.button
+                  .class("icon-only stash-trigger")
+                  .attrs({
+                    type: "button",
+                    "aria-label": "Prompt stash",
+                    "aria-description": m.stash.length + " saved",
+                    title: "Prompt stash · " + m.stash.length + " saved",
+                  })
+                  .on("click", set("modal", "Prompt stash"))
+                  .children(
+                    Icon(h, "Bookmark"),
+                    !!m.stash.length && h.span(String(m.stash.length)),
+                  ),
               r &&
-              Button(h, {
-                label: "Stop",
-                onClick: send(
-                  Action.cases.Stop.make({
-                    id: r.id,
-                    turn: r.entries.findLastIndex((e) => e.kind === "request"),
-                  }),
-                ),
-                icon: "Square",
-                className: "stop",
-              }),
-            !(running && !queueing) &&
+                interactive &&
+                !note &&
+                Button(h, {
+                  label: "Conversation context",
+                  icon: "ChartColumn",
+                  variant: "icon",
+                  onClick: set("modal", "Conversation context"),
+                }),
+              !!r &&
+                workflow?.path &&
+                Button(h, {
+                  label: workflow.name,
+                  onClick: set("section", "Blueprint"),
+                  icon: "Workflow",
+                  variant: "plain",
+                  className: "factory-link",
+                }),
+              github &&
+                h.span
+                  .class("line")
+                  .children(
+                    Icon(h, "GitBranch", 14),
+                    m.busy
+                      ? "Checking GitHub…"
+                      : (projectFactory(p)?.dispatch?.workflow ??
+                          "factory:go") + " · Default branch",
+                  ),
+              h.span.class("tool-spacer"),
+              !github &&
+                (projectRunner
+                  ? h.span("Project runner · Claude Code")
+                  : fixed
+                    ? h.span(providerName(provider))
+                    : modelTrigger(h, m)),
+              !projectRunner && permissionButton(h, m),
               !note &&
-              Button(h, {
-                label: goalCommand(m.draft)
-                  ? goalCommand(m.draft)?.kind === "set"
-                    ? "Review goal"
-                    : "Goal command"
-                  : !m.attachments.length && contextCommand(m.draft)
-                    ? "Show conversation context"
-                    : !m.attachments.length && compactCommand(m.draft)
-                      ? "Review compaction"
-                      : interactive &&
-                          clearCommand(m.draft) &&
-                          !m.attachments.length
-                        ? queueing
-                          ? "Queue new session"
-                          : "Start new session"
-                        : usageCommand(m.draft)
-                          ? "Show usage limits"
-                          : sideCommand(r, m.draft) !== undefined
-                            ? "Ask in side chat"
-                            : queueing
-                              ? steering
-                                ? "Steer"
-                                : "Queue follow-up"
-                              : github
-                                ? "Review cloud run"
-                                : env
-                                  ? "Review remote run"
-                                  : "Send request",
-                onClick: submit,
-                icon: queueing
-                  ? steering
-                    ? "ArrowUpRight"
-                    : "ListOrdered"
-                  : cloud
-                    ? "ArrowUpRight"
-                    : "ArrowUp",
-                variant: cloud ? "primary" : "icon",
-                className: cloud ? "" : "send",
-                disabled:
-                  !!pending ||
-                  !!other ||
-                  blocked ||
-                  !m.online ||
-                  m.busy ||
-                  uploading(m) ||
-                  (m.attachments.length ? !attachable : !m.draft.trim()),
-              }),
-          ),
+                h.div
+                  .key("turn-actions")
+                  .class("turn-actions", queueing && "queueing")
+                  .children(
+                    h.span
+                      .key("secondary")
+                      .class("secondary-action")
+                      .children(
+                        live &&
+                          !usageCommand(m.draft) &&
+                          sideCommand(r, m.draft) === undefined &&
+                          Button(h, {
+                            label: steering ? "Queue follow-up" : "Steer",
+                            icon: steering ? "ListOrdered" : "ArrowUpRight",
+                            variant: "plain",
+                            disabled:
+                              !!pending ||
+                              m.busy ||
+                              !m.online ||
+                              uploading(m) ||
+                              (!m.draft.trim() && !m.attachments.length),
+                            onClick: Msg.Enqueue({
+                              mode: steering ? "Queue" : "Steer",
+                            }),
+                          }),
+                      ),
+                    h.span.key("cancel").children(
+                      running &&
+                        r &&
+                        Button(h, {
+                          label: "Stop",
+                          onClick: send(
+                            Action.cases.Stop.make({
+                              id: r.id,
+                              turn: r.entries.findLastIndex(
+                                (e) => e.kind === "request",
+                              ),
+                            }),
+                          ),
+                          icon: "Square",
+                          className: "stop",
+                        }),
+                    ),
+                    h.span.key("submit").children(
+                      !(running && !queueing) &&
+                        !note &&
+                        Button(h, {
+                          label: goalCommand(m.draft)
+                            ? goalCommand(m.draft)?.kind === "set"
+                              ? "Review goal"
+                              : "Goal command"
+                            : !m.attachments.length && contextCommand(m.draft)
+                              ? "Show conversation context"
+                              : !m.attachments.length && compactCommand(m.draft)
+                                ? "Review compaction"
+                                : interactive &&
+                                    clearCommand(m.draft) &&
+                                    !m.attachments.length
+                                  ? queueing
+                                    ? "Queue new session"
+                                    : "Start new session"
+                                  : usageCommand(m.draft)
+                                    ? "Show usage limits"
+                                    : sideCommand(r, m.draft) !== undefined
+                                      ? "Ask in side chat"
+                                      : queueing
+                                        ? steering
+                                          ? "Steer"
+                                          : "Queue follow-up"
+                                        : github
+                                          ? "Review cloud run"
+                                          : env
+                                            ? "Review remote run"
+                                            : "Send request",
+                          onClick: submit,
+                          icon: queueing
+                            ? steering
+                              ? "ArrowUpRight"
+                              : "ListOrdered"
+                            : cloud
+                              ? "ArrowUpRight"
+                              : "ArrowUp",
+                          variant: cloud ? "primary" : "icon",
+                          className: cloud ? "" : "send",
+                          disabled:
+                            !!pending ||
+                            !!other ||
+                            blocked ||
+                            !m.online ||
+                            m.busy ||
+                            uploading(m) ||
+                            (m.attachments.length
+                              ? !attachable
+                              : !m.draft.trim()),
+                        }),
+                    ),
+                  ),
+            ),
         ),
       !r && !p.folder
         ? runPicker(h, m)

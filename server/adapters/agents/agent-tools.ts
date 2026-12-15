@@ -19,7 +19,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { Book } from "../../../shared/design.ts";
-import { readFileSync, writeFileSync, renameSync } from "node:fs";
+import {
+  readFileSync,
+  writeFileSync,
+  renameSync,
+  watch,
+  lstatSync,
+} from "node:fs";
 import { join } from "node:path";
 import { checked } from "../../domain/cards.ts";
 import { documentFor, policy, readHtml } from "../http/html.ts";
@@ -211,12 +217,14 @@ if (features.includes("questions"))
     "ask_user",
     {
       description:
-        "Ask the user non-blocking questions in this thread. When helpful, mark a recommended option and explain why in its description. Allow custom answers. Keep working on independent tasks. The user can steer this turn or answer in a follow-up. Never ask for secrets or tool permissions.",
+        "Ask the user questions. In local factories, required decisions pause the workflow after this stage. Set optional only for nonessential suggestions. Use a stable lowercase decisionKey per decision and never repeat resolved choices. When helpful, mark a recommended option and explain why in its description. Allow custom answers. In a factory, stop dependent work until the user answers. In direct chat the user can steer or answer later. Never ask for secrets or tool permissions.",
       inputSchema: {
+        optional: z.boolean().default(false),
         questions: z
           .array(
             z.object({
               question: z.string(),
+              decisionKey: z.string().optional(),
               header: z.string().default(""),
               options: z
                 .array(
@@ -235,16 +243,21 @@ if (features.includes("questions"))
           .max(12),
       },
     },
-    ({ questions }) => {
+    async ({ questions: raw, optional }) => {
+      const questions = raw.map(({ decisionKey, ...item }) =>
+        decisionKey === undefined ? item : { ...item, decisionKey },
+      );
+
       if (!validQuestions(questions))
         throw Error("Use short questions with distinct answer choices.");
-      attach({ questions });
+      const file = attach({ questions, optional });
+      const message = await questionReceipt(file);
 
       return {
         content: [
           {
             type: "text",
-            text: "Questions submitted. Continue independent work or finish this turn.",
+            text: message,
           },
         ],
       };
@@ -258,7 +271,7 @@ function attach(
     | { offer: typeof WorkspaceOffer.Type }
     | { pull: AgentPull }
     | { issue: AgentIssue }
-    | { questions: readonly QuestionItem[] },
+    | { questions: readonly QuestionItem[]; optional: boolean },
 ) {
   if (count >= 5) throw Error("Limit of five attachments per stage.");
   const file = join(output, String(count) + ".json");
@@ -268,6 +281,65 @@ function attach(
   });
   renameSync(file + ".tmp", file);
   count++;
+
+  return file;
+}
+
+// Writing the request only enqueues it. Wait for the invocation owner to
+// register, promote or reject each decision before replying to the worker.
+function questionReceipt(file: string) {
+  const path = file + ".ack";
+
+  return new Promise<string>((resolve, reject) => {
+    const watcher = watch(output, read);
+
+    const timeout = setTimeout(
+      () =>
+        finish(
+          Error(
+            "No question acknowledgement. Stop dependent work and check the run.",
+          ),
+        ),
+      5000,
+    );
+
+    function finish(error?: Error, message = "") {
+      watcher.close();
+      clearTimeout(timeout);
+
+      if (error) reject(error);
+      else resolve(message);
+    }
+
+    function read() {
+      try {
+        const stat = lstatSync(path, { throwIfNoEntry: false });
+
+        if (!stat) return;
+
+        if (!stat.isFile() || stat.size > 1600000)
+          throw Error("Invalid question acknowledgement.");
+
+        const receipt = Schema.decodeUnknownSync(
+          Schema.Struct({ ok: Schema.Boolean, message: Schema.String }),
+        )(JSON.parse(readFileSync(path, "utf8")));
+
+        finish(
+          receipt.ok ? undefined : Error(receipt.message),
+          receipt.message,
+        );
+      } catch (error) {
+        finish(
+          error instanceof Error
+            ? error
+            : Error("Invalid question acknowledgement."),
+        );
+      }
+    }
+
+    watcher.on("error", finish);
+    read();
+  });
 }
 
 server.registerTool(

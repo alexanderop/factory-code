@@ -36,6 +36,7 @@ export const Cursor = S.Struct({
     "result",
     "approved",
     "gate",
+    "input",
   ]),
   recoveries: S.Int,
   accounts: S.String,

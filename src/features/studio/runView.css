@@ -91,6 +91,7 @@
 .factory-overview {
   --phase: var(--blue);
 }
+.phase-blocked,
 .phase-waiting {
   --phase: var(--orange);
 }
@@ -573,6 +574,7 @@
 .path-running {
   --signal: var(--blue);
 }
+.path-blocked,
 .path-waiting {
   --signal: var(--orange);
 }
@@ -862,4 +864,88 @@
 .station-hooks {
   margin: 8px 0 12px 30px;
   overflow-wrap: anywhere;
+}
+.approval-decisions {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.approval-decisions summary {
+  cursor: pointer;
+}
+.approval-decisions p {
+  white-space: pre-wrap;
+}
+.endline.blocked {
+  color: var(--orange);
+}
+@media (max-height: 500px) {
+  .approval {
+    padding: 6px 12px;
+  }
+  .approval .actions {
+    margin-top: 4px;
+  }
+  .approval > p {
+    margin-block: 2px;
+  }
+  .bottom .composer:has(.prompt-mode) {
+    padding: 4px 10px;
+  }
+  .bottom .composer:has(.prompt-mode) .under {
+    display: none;
+  }
+}
+.compact-note {
+  display: none;
+}
+.bottom .approval {
+  margin-bottom: 8px;
+  max-height: min(36dvh, 350px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.bottom .approval .actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  width: fit-content;
+  border-radius: calc(20px * var(--corner-scale, 1));
+}
+.bottom .approval-decisions p {
+  max-height: 12dvh;
+  overflow: auto;
+}
+@media (max-height: 500px) {
+  .bottom .approval {
+    max-height: 39dvh;
+    margin-bottom: 4px;
+  }
+  @media (min-width: 650px) {
+    .bottom .approval {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 12px;
+    }
+    .bottom .approval > :not(.actions) {
+      grid-column: 1;
+    }
+    .bottom .approval .actions {
+      grid-column: 2;
+      grid-row: 1/5;
+      align-self: center;
+    }
+  }
+
+  .bottom .compact-gate {
+    display: none;
+  }
+  .bottom .compact-note {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .bottom
+    .composer:has(.prompt-mode):has([aria-label="Approval note"])
+    .toolbar {
+    display: none;
+  }
 }

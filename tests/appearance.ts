@@ -168,17 +168,30 @@ try {
 
   await page.setViewportSize({ width: 390, height: 810 });
   await button("Toggle thread details").waitFor();
-  await page.waitForFunction(() => {
-    const approval = document.querySelector('[aria-label="Approval required"]');
-    const feed = approval?.closest(".feed");
+  const review = page.getByRole("region", { name: "Approval required" });
+  await review.waitFor();
 
-    return (
-      approval &&
-      feed &&
-      approval.getBoundingClientRect().bottom <=
-        feed.getBoundingClientRect().bottom
+  for (const name of ["Approve & continue", "Reject"]) {
+    const action = review.getByRole("button", { name, exact: true });
+    await page.waitForFunction(
+      (node) => {
+        const rect = node.getBoundingClientRect();
+
+        return (
+          rect.top >= 0 &&
+          rect.bottom <= innerHeight &&
+          node.contains(
+            document.elementFromPoint(
+              rect.x + rect.width / 2,
+              rect.y + rect.height / 2,
+            ),
+          )
+        );
+      },
+      await action.elementHandle(),
     );
-  });
+  }
+
   await click("Toggle thread details");
   await click("Workers");
   await page.getByRole("dialog", { name: "Workers" }).waitFor();

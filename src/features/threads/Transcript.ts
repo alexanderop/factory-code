@@ -1,12 +1,12 @@
 import { summary as awsSummary } from "../aws/view.ts";
-import { factoryQuestion } from "../../../shared/questions.ts";
+
 import { retryPanel } from "../studio/runView.ts";
 import {
   stageArt,
   localStageName,
   localDescription,
 } from "../studio/runPath.ts";
-import { nextStep } from "../../../shared/factoryRun.ts";
+import { blocked } from "../../../shared/factoryRun.ts";
 import { ProviderMark } from "../../components/ProviderMark.ts";
 import { compacted } from "../context/sessions.ts";
 import { editableTurn } from "../../../shared/rewind.ts";
@@ -38,7 +38,7 @@ import { handoffReceipt, sessionReceipt } from "../context/history.ts";
 import { requestContent } from "../context/view.ts";
 import { shelf } from "../attachments/view.ts";
 import { pullLink } from "../git/publish.ts";
-import { Approval } from "../../components/Approval.ts";
+
 import { Button, Icon } from "../../components/controls.ts";
 import { DiffStats, fileTotals } from "../../components/Patch.ts";
 import { Msg, set, send, type Model } from "../../app/model.ts";
@@ -128,7 +128,7 @@ export function Transcript(
 
   const receipts = new Map<number, string[]>();
   const lastResult = r.entries.findLastIndex((e) => e.kind === "result");
-  const currentStage = r.factory.steps.find((s) => s.id === r.stage);
+
   const lastGate = r.entries.findLastIndex((e) => e.kind === "gate");
 
   const latest = r.entries.findLastIndex(
@@ -317,7 +317,10 @@ export function Transcript(
 
       return h.button
         .key(String(i))
-        .class("decision-event")
+        .class(
+          "decision-event",
+          !!r.factory.builtIn && choice.to === "blocked" && "blocked",
+        )
         .attr("title", "View blueprint")
         .on("click", set("section", "Blueprint"))
         .children(
@@ -343,7 +346,8 @@ export function Transcript(
           h.div
             .class("bubble")
             .children(
-              e.kind === "steer" && h.small("Sent during turn"),
+              e.kind === "steer" &&
+                h.small(e.stageAnswer ? "Decisions saved" : "Sent during turn"),
               e.compactRequest &&
                 r.status === "running" &&
                 i === latest &&
@@ -738,40 +742,14 @@ export function Transcript(
         !r.cloud &&
           r.status === "completed" &&
           h.div
-            .class("endline line")
-            .children(Icon(h, "CircleCheck", 15), "Run completed"),
+            .class("endline line", blocked(r) && "blocked")
+            .children(
+              Icon(h, blocked(r) ? "CircleAlert" : "CircleCheck", 15),
+              blocked(r)
+                ? "Blocked · Review the report above"
+                : "Run completed",
+            ),
         retryPanel(h, m, r),
-        r.status === "waiting" &&
-          !factoryQuestion(r) &&
-          Approval(h, {
-            key: r.id + ":" + r.updated,
-            props: {
-              question: r.entries[lastGate]?.text ?? "Continue?",
-              transition:
-                currentStage && r.factory.path
-                  ? currentStage.label +
-                    " → " +
-                    nextStep(r.factory, currentStage)
-                  : "",
-              description:
-                r.provider === "example"
-                  ? "Run the three local tests in this worktree."
-                  : (r.factory.steps.find((s) => s.id === r.stage)?.gate
-                      ?.answers ?? ""),
-              disabled: m.busy || !m.online,
-            },
-            onEmit: {
-              Decided: ({ approve }) =>
-                send(
-                  Action.cases.Answer.make({
-                    id: r.id,
-                    approve,
-                    note: m.note,
-                    version: r.updated,
-                  }),
-                ),
-            },
-          }),
       ),
       scrollToEnd(h, r.id),
     );

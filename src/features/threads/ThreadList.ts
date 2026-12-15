@@ -1,3 +1,5 @@
+import { blocked, visibleStatus } from "../../../shared/factoryRun.ts";
+import { needsAnswer } from "../../../shared/questions.ts";
 import { localStageName } from "../studio/runPath.ts";
 import { modelTitle } from "../models/catalog.ts";
 import type { Heading } from "./organization.ts";
@@ -40,7 +42,9 @@ function threadLabel(run: Run) {
   if (run.organization?.settled && run.triage?.reason)
     return "Auto · " + run.triage.reason;
 
-  if (run.questions?.length) return "Needs input";
+  if (blocked(run)) return "Blocked";
+
+  if (needsAnswer(run)) return "Needs input";
 
   if (run.status === "waiting") return "Approval";
 
@@ -155,7 +159,7 @@ export function ThreadList(
         marked: m.marked.includes(r.id),
         project: project?.name ?? "",
         ...(project?.profile && { profile: project.profile }),
-        status: awaiting ? "waiting" : r.status,
+        status: visibleStatus(r, awaiting),
         label,
         age: showTime ? age(r.updated, m.sidebarNow) : "",
         pinned: !!r.organization?.pinned,

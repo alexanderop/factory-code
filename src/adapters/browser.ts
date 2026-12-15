@@ -73,6 +73,7 @@ const decodeDrafts = S.decodeSync(
       draftDatabase: S.String,
       draftFocus: S.optionalKey(S.String),
       drafts: Drafts,
+      questionPages: S.optionalKey(S.Record(S.String, S.Int)),
       questionDrafts: S.optionalKey(S.Record(S.String, Answer)),
     }),
   ),
@@ -582,6 +583,7 @@ export function browserEvents(state: BrowserState) {
                 draftDatabase: state.database,
                 draftFocus,
                 questionDrafts: state.questionDrafts,
+                questionPages: state.questionPages,
                 drafts: persist(
                   state.database,
                   currentDrafts({ ...state, draft }),

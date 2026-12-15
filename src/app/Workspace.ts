@@ -21,6 +21,7 @@ export type BrowserState = Pick<
   | "comparisons"
   | "runner"
   | "workflow"
+  | "questionPages"
   | "recording"
   | "recall"
   | "attachments"
@@ -254,6 +255,7 @@ export function workspace(initial: Model, inputs: WorkspaceInputs) {
         comparisons: model.comparisons,
         runner: model.runner,
         workflow: model.workflow,
+        questionPages: model.questionPages,
         recording: model.recording,
         recall: model.recall,
         attachments: model.attachments,

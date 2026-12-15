@@ -7,10 +7,14 @@ import {
 } from "../../../shared/contracts.ts";
 import {
   currentQuestion,
+  answered,
+  acceptsNotes,
+  primaryQuestion,
+  questionLabel,
   type QuestionSet,
 } from "../../../shared/questions.ts";
 import { activeControl } from "../../../shared/steering.ts";
-import { Msg, send, type Model } from "../../app/model.ts";
+import { Msg, send, set as field, type Model } from "../../app/model.ts";
 import type { H } from "../../app/ui.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import { picker, shelf } from "../attachments/view.ts";
@@ -25,7 +29,10 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
   );
 
   const stageName = run.factory.path && stage ? stage.label + " · " : "";
-  const index = m.questionPages[set.key] ?? 0;
+  const saved = m.questionPages[set.key] ?? 0;
+  const index = saved >= 0 && saved < items.length ? saved : 0;
+  const required = set.stageInput === "required";
+  const notes = acceptsNotes(set);
   const key = keyFor(set, index);
   const item = items[index];
   const answers = responses(m, set);
@@ -36,10 +43,12 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
     : undefined;
 
   const idle = run.status !== "running" && run.status !== "waiting";
-  const mode = blocking ? "reply" : control ? "steer" : "start";
+
+  const mode =
+    blocking || set.stageInput ? "reply" : control ? "steer" : "start";
 
   const pending = m.uploads.filter((u) =>
-    u.owner.startsWith("question/" + set.key + "/"),
+    items.some((_, i) => u.owner === keyFor(set, i)),
   );
 
   const count = items.reduce(
@@ -68,11 +77,28 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
   const unavailable = factoryStage
     ? !available || !runnerTrusted(project)
     : !blocking &&
+      !set.stageInput &&
       (control ? control.busy : !idle || !!run.pendingMerge || !!run.missing);
 
-  const missing = answers.findIndex(
-    (a) => !a.text.trim() && !a.choices.length && !a.attachments.length,
+  const filled = answers.map((answer, i) =>
+    answered(items[i], answer, notes || items[i].multiple),
   );
+
+  const missing = filled.indexOf(false);
+  const dirty = count > 0 || answers.some((a) => a.text || a.choices.length);
+
+  const stop = send(
+    Action.cases.Stop.make({
+      id: run.id,
+      turn: run.entries.findLastIndex((e) => e.kind === "request"),
+    }),
+  );
+
+  const moreRequired = run.questions?.some(
+    (q) => q.key !== set.key && q.stageInput === "required",
+  );
+
+  const discard = required || !!factoryStage ? "Stop run" : "Dismiss questions";
 
   const message = (delivery: "reply" | "steer" | "start" | "dismiss") => {
     const reply = {
@@ -94,7 +120,13 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
   const page = (i: number) => Msg.QuestionPage({ key: set.key, index: i });
 
   const label = {
-    reply: factoryStage ? "Send answers and rerun" : "Send answers",
+    reply: set.stageInput
+      ? required && !moreRequired
+        ? "Continue with answers"
+        : "Save answers"
+      : factoryStage
+        ? "Send answers and rerun"
+        : "Send answers",
     steer: "Steer with answers",
     start: "Start new turn with answers",
   }[mode];
@@ -112,7 +144,10 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
     .children(
       h.summary
         .class("question-heading")
-        .attr("aria-label", "Question " + progress + " · " + item.question)
+        .attr(
+          "aria-label",
+          "Question " + progress + " · " + questionLabel(item),
+        )
         .children(
           Icon(h, "ChevronRight", 14),
           h.small
@@ -120,13 +155,17 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
             .attr("role", "status")
             .children(
               stageName,
-              blocking
-                ? factoryStage
-                  ? "Waiting for your input"
-                  : "Waiting for your answer"
-                : idle
-                  ? "Open question"
-                  : "Agent can keep working",
+              required
+                ? "Needs your input"
+                : set.stageInput
+                  ? "Optional · Agent working"
+                  : blocking
+                    ? factoryStage
+                      ? "Waiting for your input"
+                      : "Waiting for your answer"
+                    : idle
+                      ? "Open question"
+                      : "Agent can keep working",
             ),
           items.length > 1 && h.small(progress),
           h.small
@@ -139,6 +178,12 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
           .key(key)
           .class("question-body")
           .children(
+            (run.questions?.length ?? 0) > 1 &&
+              h.small(
+                "One of " +
+                  run.questions!.length +
+                  " requests · Next after submission",
+              ),
             ((!factoryStage && item.header) || item.multiple) &&
               h.div
                 .class("line")
@@ -163,6 +208,10 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                 .class("question-option")
                 .attrs({
                   type: "button",
+                  "data-custom":
+                    item.custom && /^other$/i.test(o.label.trim())
+                      ? "true"
+                      : "false",
                   "aria-pressed": String(answer.choices.includes(i)),
                   "aria-label": o.label,
                   "aria-description": [
@@ -198,7 +247,7 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                 ),
             ),
             item.custom &&
-              (factoryStage || item.multiple || !answer.choices.length) &&
+              (notes || item.multiple || !answer.choices.length) &&
               h.div
                 .class("question-custom")
                 .attrs({
@@ -214,7 +263,7 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                         rows: "2",
                         "aria-label": "Custom answer",
                         placeholder:
-                          factoryStage && item.options.length
+                          notes && item.options.length
                             ? "Write your own answer or add details…"
                             : item.options.length
                               ? "Other answer…"
@@ -229,7 +278,7 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                   ),
                 ),
             item.custom &&
-              !factoryStage &&
+              !notes &&
               !item.multiple &&
               answer.choices.length > 0 &&
               Button(h, {
@@ -242,6 +291,42 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                   multiple: false,
                 }),
               }),
+            items.length > 1 &&
+              index === items.length - 1 &&
+              h.details.class("question-review").children(
+                h.summary(
+                  "Review answers · " +
+                    filled.filter(Boolean).length +
+                    " of " +
+                    items.length +
+                    " answered",
+                ),
+                answers.map((a, i) =>
+                  h.button
+                    .key(String(i))
+                    .class("question-nav")
+                    .on("click", page(i))
+                    .children(
+                      h.small(questionLabel(items[i])),
+                      h.span(
+                        [
+                          ...a.choices.map((n) => items[i].options[n]?.label),
+                          a.text,
+                          ...a.attachments.map((f) => f.name),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "Unanswered",
+                      ),
+                    ),
+                ),
+              ),
+            required &&
+              index === items.length - 1 &&
+              h.small(
+                moreRequired
+                  ? "Save these answers to review the next request."
+                  : "This stage will continue with your answers in another agent call. Charges may apply.",
+              ),
           ),
         run.remote &&
           h.small(
@@ -277,14 +362,34 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
           .key(mode + "-" + index)
           .class("line question-actions")
           .children(
-            Button(h, {
-              label: factoryStage ? "Stop run" : "Dismiss",
-              accessibleLabel: factoryStage ? "Stop run" : "Dismiss questions",
-              variant: "plain",
-              className: "question-dismiss",
-              disabled: locked || !m.online,
-              onClick: message("dismiss"),
-            }),
+            m.discardQuestions === set.key
+              ? [
+                  Button(h, {
+                    label: "Keep editing",
+                    variant: "plain",
+                    onClick: field("discardQuestions", ""),
+                  }),
+                  Button(h, {
+                    label:
+                      required || factoryStage
+                        ? "Discard answers and stop"
+                        : "Discard all answers",
+                    disabled: locked || !m.online,
+                    onClick: required ? stop : message("dismiss"),
+                  }),
+                ]
+              : Button(h, {
+                  label: required || factoryStage ? "Stop run" : "Dismiss",
+                  accessibleLabel: discard,
+                  variant: "plain",
+                  className: "question-dismiss",
+                  disabled: locked || !m.online,
+                  onClick: dirty
+                    ? field("discardQuestions", set.key)
+                    : required
+                      ? stop
+                      : message("dismiss"),
+                }),
             index > 0 &&
               Button(h, {
                 label: "Previous",
@@ -322,7 +427,40 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
     );
 }
 
+function interruptedAnswers(h: H, m: Model, run: Run) {
+  const drafts = run.interruptedQuestions?.flatMap((set) =>
+    responses(m, set).flatMap((answer, i) => {
+      const item = set.items[i];
+
+      const value = [
+        ...answer.choices.map((n) => item.options[n]?.label),
+        answer.text,
+        ...answer.attachments.map((f) => f.name),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+      return value ? [h.p(questionLabel(item) + " — " + value)] : [];
+    }),
+  );
+
+  if (!drafts?.length) return false;
+
+  return h.details
+    .class("question-panel question-recovery")
+    .children(
+      h.summary("Review unsent answers"),
+      h.small(
+        "Copy any answers you want to keep before retrying. Nothing was sent.",
+      ),
+      drafts,
+    );
+}
+
 export function questionPanel(h: H, m: Model, run: Run) {
+  if (run.interruptedQuestions && !run.archived)
+    return interruptedAnswers(h, m, run);
+
   if (
     !run.questions?.length ||
     run.archived ||
@@ -331,15 +469,15 @@ export function questionPanel(h: H, m: Model, run: Run) {
   )
     return false;
 
-  const sets = [...run.questions].sort(
-    (a, b) => Number(b.blocking) - Number(a.blocking),
-  );
+  const first = primaryQuestion(run)!;
 
   return h.div
     .key("questions-" + run.id)
     .class(
       "question-panel scroll",
-      !!sets[0].factoryStage && "factory-questions",
+      !!first.factoryStage && "factory-questions",
+      (first.blocking || first.stageInput === "required") &&
+        "focused-questions",
     )
-    .children(sets.map((set) => questionCard(h, m, run, set)));
+    .children(questionCard(h, m, run, first));
 }

@@ -2349,6 +2349,27 @@ button.patch-number:focus-visible {
 .composer .toolbar {
   flex-wrap: wrap;
 }
+.turn-actions,
+.turn-actions > span {
+  display: flex;
+  align-items: center;
+}
+.turn-actions {
+  flex: none;
+  gap: 7px;
+  margin-left: auto;
+}
+.turn-actions > span:empty {
+  display: none;
+}
+.turn-actions.queueing .secondary-action {
+  display: flex;
+  min-width: 66px;
+  justify-content: flex-end;
+}
+.turn-actions.queueing > span:nth-child(2) {
+  margin-right: 7px;
+}
 @media (max-width: 470px) {
   .composer .toolbar .send {
     margin-left: auto;

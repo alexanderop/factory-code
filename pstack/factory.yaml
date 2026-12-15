@@ -9,7 +9,7 @@ blueprint:
   start: { to: intake }
   stages:
     intake:
-      displayName: Choose playbook
+      displayName: Intake
       description: Match the request to a playbook, set scope and define observable success.
       worker: intake
       prompt: { file: stages/intake.md }
@@ -83,6 +83,7 @@ blueprint:
       to:
         - { stage: blocked, when: "Cannot reproduce or isolate the cause" }
         - { stage: feature, when: "Fix crosses a component boundary or requires a design decision" }
+        - { stage: approve, when: "Public API change or explicit approval required" }
         - { stage: build, when: "Reproduced with a localized root cause" }
     baseline:
       worker: investigator
@@ -96,6 +97,7 @@ blueprint:
       prompt: { file: stages/contract.md }
       to:
         - { stage: blocked, when: "Cannot pin current behavior or the change requires new behavior" }
+        - { stage: approve, when: "Behavior exception or written clarification needs review" }
         - { stage: build, when: "Contract pinned and a simpler target shape identified" }
     parity:
       displayName: Capture reference
@@ -120,19 +122,20 @@ blueprint:
       prompt: Make only the unambiguous edit, check the exact outcome and inspect the diff. If scope grows, stop and explain what design is needed. Report changes and evidence directly.
       to:
         - { stage: feature, when: "Scope grew and design is needed" }
-        - { stage: end, when: "Edit verified or a blocker was reported" }
+        - { stage: blocked, when: "Cannot verify the edit" }
+        - { stage: end, when: "Edit verified" }
     feature:
       displayName: Explore designs
       worker: architect
       prompt: { file: stages/feature.md }
       to:
         - { stage: blocked, when: "Unresolved requirements prevent a viable plan" }
-        - { stage: approve, when: "Significant design tradeoff, public contract change or risky migration" }
-        - { stage: build, when: "Clear low-risk design" }
+        - { stage: approve, when: "Significant design tradeoff, new or changed public API or risky migration" }
+        - { stage: build, when: "Clear low-risk internal design with no public API changes" }
     approve:
       displayName: Review plan
       worker: architect
-      prompt: Present the recommended design, alternatives, blast radius, migration and verification plan. Identify decisions that need human approval. Do not implement.
+      prompt: Present the recommended design, alternatives, blast radius, migration and verification plan. Quote unresolved constraints and explain any proposed exception and its observable consequences. Identify decisions that need human approval. Do not implement.
       gates:
         approval:
           prompt: Proceed with this implementation plan?
@@ -161,9 +164,9 @@ blueprint:
     deliver:
       displayName: Summarize evidence
       worker: reviewer
-      prompt: Give the final user-facing answer. Lead with the outcome, then report changed behavior, relevant decisions, evidence, remaining risks and any skipped checks. Include before and after measurements where applicable. Leave the patch in the worktree.
+      prompt: Answer the original request directly. Start with what changed and where to inspect it. Omit reviewer verdicts, routing metadata and repeated review summaries. Give concise evidence, relevant decisions, remaining risks and skipped checks. Include before and after measurements where applicable. Leave the patch in the worktree.
       to: end
     blocked:
       worker: reviewer
-      prompt: Stop work. State explicitly that the request is incomplete, what was tried, what changed, the missing evidence or authority and the smallest next decision. Never claim success.
+      prompt: Stop work. Report the specific missing evidence from the prior stage. Never request an implementation diff when Build has not run. Never repeat questions. State explicitly that the request is incomplete, what was tried, what changed, the missing evidence or authority and the smallest next decision. Never claim success.
       to: end

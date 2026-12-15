@@ -398,6 +398,7 @@ export const update = Workspace.update({
       if (m.draftDatabase !== state.database) {
         m.drafts = {};
         m.questionDrafts = {};
+        m.questionPages = {};
       }
 
       m.drafts = { ...m.drafts, ...stored };

@@ -1,5 +1,25 @@
+import { needsAnswer } from "./questions.ts";
 import { currentCursor } from "./recovery.ts";
 import type { Entry, Factory, Run, Stage } from "./contracts.ts";
+
+// A blocked report ends execution successfully but leaves the user's task open.
+export function blocked(
+  run: Pick<Run, "status"> & Partial<Pick<Run, "stage" | "factory">>,
+) {
+  return (
+    run.status === "completed" &&
+    !!run.factory?.builtIn &&
+    run.stage === "blocked"
+  );
+}
+
+// Persistence records process state. All activity surfaces use the same
+// user-visible phase, including input received before an invocation exits.
+export function visibleStatus(run: Run, permissionPending = false) {
+  if (permissionPending || needsAnswer(run)) return "waiting";
+
+  return blocked(run) ? "blocked" : run.status;
+}
 
 export const maxFactorySteps = 32;
 
@@ -80,7 +100,12 @@ export function retryTarget(run: Run) {
 }
 
 export function nextStep(f: Factory, step: Stage) {
-  if (step.edges.some((edge) => edge.when)) return "Foreman selects a route";
+  if (step.edges.some((edge) => edge.when))
+    return f.builtIn
+      ? step.id === "intake"
+        ? "Choose a playbook from your request"
+        : "Check the stage result"
+      : "Foreman selects a route";
   const target = step.edges[0]?.to;
 
   return f.steps.find((s) => s.id === target)?.label ?? "Finish run";
@@ -160,6 +185,8 @@ export function factoryProgress(factory: Factory, run?: Run) {
 
   const status = (step: Stage) => {
     const last = visits.get(step.id)?.at(-1);
+
+    if (run && blocked(run) && run.stage === step.id) return "blocked";
 
     if (last?.result) return "completed";
 

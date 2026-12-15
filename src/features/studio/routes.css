@@ -301,6 +301,11 @@
   color: var(--green);
   border: 1px solid var(--green);
 }
+.decision-event.blocked {
+  background: var(--orange-bg);
+  color: var(--orange);
+  border-color: var(--orange-edge);
+}
 .route.chosen-route .route-index {
   background: var(--green-bg);
   border-color: var(--green);

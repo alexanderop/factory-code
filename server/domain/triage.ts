@@ -1,3 +1,4 @@
+import { blocked } from "../../shared/factoryRun.ts";
 import { ungrouped, type Run } from "../../shared/contracts.ts";
 import {
   awake,
@@ -65,6 +66,32 @@ export function snooze(
 // All local, hosted and remote writes pass through this boundary. A log
 // update alone must not wake a thread or consume an approval version.
 export function wakeOnActivity(run: Run, now = Date.now()): Run {
+  // Keep the labels of unanswered stage questions for local draft recovery.
+  // These snapshots never become live callbacks or actionable questions.
+  const interrupted =
+    !run.archived && (run.status === "failed" || run.status === "interrupted");
+
+  if (!interrupted && run.interruptedQuestions) {
+    const { interruptedQuestions: _expired, ...active } = run;
+    run = active;
+  }
+
+  if (
+    (run.archived || (run.status !== "running" && run.status !== "waiting")) &&
+    run.questions?.some((q) => q.stageInput)
+  )
+    run = {
+      ...run,
+      questions: run.questions.filter((q) => !q.stageInput),
+      ...(interrupted
+        ? {
+            interruptedQuestions: run.questions.filter(
+              (q) => q.stageInput === "required",
+            ),
+          }
+        : undefined),
+    };
+
   if (
     (run.status !== "running" || run.archived) &&
     run.questions?.some((q) => q.blocking)
@@ -129,7 +156,13 @@ export function onTimer(
   const until = run.triage?.snooze?.until;
   const current = until && until <= now ? wake(run, until) : run;
 
-  if (busy || !settings.days || current.triage?.snooze || !canSettle(current))
+  if (
+    busy ||
+    blocked(current) ||
+    !settings.days ||
+    current.triage?.snooze ||
+    !canSettle(current)
+  )
     return current;
 
   const last = Math.max(

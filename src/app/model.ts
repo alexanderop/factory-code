@@ -148,6 +148,9 @@ import {
 } from "../../shared/contracts.ts";
 
 const fields = [
+  "discardQuestions",
+  "questionChat",
+  "expandedGate",
   "sideId",
   "sideSeed",
   "moveProject",
@@ -276,6 +279,9 @@ const values = {
   projectFilter: "",
   runner: "local",
   workflow: "factory",
+  discardQuestions: "",
+  questionChat: "",
+  expandedGate: "",
   envName: "",
   envUrl: "",
   envToken: "",

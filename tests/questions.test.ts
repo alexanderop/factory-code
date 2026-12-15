@@ -29,7 +29,7 @@ it("rejects foreign, duplicate, malformed and secret Codex questions and expires
   const send = vi.fn(),
     close = vi.fn();
 
-  const ask = vi.fn<Ask>(() => close);
+  const ask = vi.fn<Ask>(() => ({ close, receipt: "Opened" }));
   const api = codexQuestions(ask, send);
   expect(api.request("k", params, "t", "b")).toBe(false);
   expect(api.request("k", params, "other", "a")).toBe(false);
@@ -73,7 +73,7 @@ it("denies unrelated Claude permission requests and removes cancelled questions"
   const write = vi.fn(),
     close = vi.fn();
 
-  const ask = vi.fn<Ask>(() => close);
+  const ask = vi.fn<Ask>(() => ({ close, receipt: "Opened" }));
   const folder = claudeFiles();
 
   try {
@@ -126,6 +126,22 @@ it("validates the combined answer and attachment limits across the whole set", (
     name: "question.txt",
   }));
 
+  const local = {
+    ...set,
+    localNotes: true,
+    items: [{ ...item, multiple: false }],
+  };
+
+  const attached = {
+    ...answer,
+    text: "Use the branch fixture",
+    attachments: files.slice(0, 1),
+  };
+
+  const result = formatAnswers(local, [attached]);
+  expect(result.values).toEqual([["Dev", "Use the branch fixture"]]);
+  expect(result.attachments).toEqual(attached.attachments);
+  expect(result.prompt).toContain("File · question.txt");
   expect(() =>
     formatAnswers(set, [
       { ...answer, attachments: files.slice(0, 51) },
@@ -135,7 +151,10 @@ it("validates the combined answer and attachment limits across the whole set", (
 });
 
 it("delivers an optional question from the scoped MCP server without waiting for a turn", async () => {
-  const receive = vi.fn<Ask>(() => () => {});
+  const receive = vi.fn<Ask>(() => ({
+    close: () => {},
+    receipt: "Two optional questions opened",
+  }));
 
   const tools = attachments(
     process.cwd(),
@@ -180,8 +199,9 @@ it("delivers an optional question from the scoped MCP server without waiting for
     const valid = await client.callTool({
       name: "ask_user",
       arguments: {
+        optional: true,
         questions: [
-          { question: "Why?" },
+          { question: "Why?", decisionKey: "reason" },
           {
             question: "Which scope?",
             options: [{ label: "Per video", recommended: true }],
@@ -191,17 +211,34 @@ it("delivers an optional question from the scoped MCP server without waiting for
     });
 
     expect(valid.isError).toBeFalsy();
+    expect(valid.content).toEqual([
+      { type: "text", text: "Two optional questions opened" },
+    ]);
+    receive.mockImplementationOnce(() => {
+      throw Error("Duplicate question identity.");
+    });
+
+    const rejected = await client.callTool({
+      name: "ask_user",
+      arguments: { questions: [{ question: "Duplicate?" }] },
+    });
+
+    expect(rejected.isError).toBe(true);
+    expect(rejected.content).toEqual([
+      { type: "text", text: "Duplicate question identity." },
+    ]);
   } finally {
     await client.close();
     tools.close();
   }
 
-  expect(receive.mock.calls).toEqual([
+  expect(receive.mock.calls.slice(0, 1)).toEqual([
     [
       [
         {
           header: "",
           question: "Why?",
+          decisionKey: "reason",
           options: [],
           multiple: false,
           custom: true,
@@ -214,6 +251,8 @@ it("delivers an optional question from the scoped MCP server without waiting for
           custom: true,
         },
       ],
+      undefined,
+      true,
     ],
   ]);
 }, 12000);

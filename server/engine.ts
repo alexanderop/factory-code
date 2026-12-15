@@ -1,3 +1,4 @@
+import { invocationFiles } from "../shared/stageDecisions.ts";
 import { savedClarification, sketchcast } from "./adapters/sketchcast.ts";
 import { waitForAnswers } from "./features/runs/questions.ts";
 import {
@@ -151,8 +152,7 @@ export function localAdapters(
       ) => {
         if (run.inPlace) checkFolder(run.cwd);
 
-        const files =
-          run.entries.findLast((e) => e.kind === "request")?.attachments ?? [];
+        const files = invocationFiles(run);
 
         return withAccount(
           home,

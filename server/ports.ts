@@ -172,7 +172,8 @@ export type Replies = readonly {
 export type Ask = (
   items: readonly import("../shared/questions.ts").QuestionItem[],
   reply?: (answers: Replies | null) => Promise<void>,
-) => () => void;
+  optional?: boolean,
+) => { readonly close: () => void; readonly receipt: string };
 
 export type RequestPermission = (
   detail: import("../shared/permissions.ts").PermissionDetail,

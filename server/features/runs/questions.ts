@@ -1,4 +1,10 @@
 import {
+  stageAnswer,
+  invocationFiles,
+  localStages,
+} from "../../../shared/stageDecisions.ts";
+import { attachmentProblem } from "../../../shared/uploads.ts";
+import {
   Action,
   SteeringInput,
   localFactoryReady,
@@ -9,14 +15,18 @@ import {
   currentQuestion,
   factoryQuestion,
   formatAnswers,
+  questionLabel,
   validQuestions,
   type QuestionItem,
+  type QuestionSet,
 } from "../../../shared/questions.ts";
 import { modelOptions } from "../../../shared/models.ts";
 import type { Ask, ProjectFiles, Store } from "../../ports.ts";
 import { append, entry } from "./events.ts";
 import { followUp, pauseQueue, requestText } from "./queue.ts";
 import type { steeringService } from "./steering.ts";
+
+import { planQuestions } from "./decisions.ts";
 
 type Reply = NonNullable<Parameters<Ask>[1]>;
 
@@ -65,6 +75,34 @@ function without(run: Run, key: string) {
   };
 }
 
+// Read the latest durable state after the worker finishes. An early answer
+// invalidates its provisional report just like an outstanding required question.
+export function finishQuestions(run: Run) {
+  const invocation = run.entries.findLastIndex((e) => e.kind === "running");
+
+  const pending = run.questions?.some(
+    (q) => q.index === invocation && q.stageInput === "required",
+  );
+
+  const answered = run.entries
+    .slice(invocation)
+    .some(
+      (e) => e.stageAnswer?.required && e.stageAnswer.invocation === invocation,
+    );
+
+  const next = run.questions?.some((q) => q.stageInput === "optional")
+    ? {
+        ...run,
+        questions: run.questions.filter((q) => q.stageInput !== "optional"),
+      }
+    : run;
+
+  return {
+    run: next,
+    action: pending ? "wait" : answered ? "resume" : "accept",
+  } as const;
+}
+
 // Only a live invocation may answer a blocking request. Async questions can
 // outlive the process, but starting another turn always needs explicit intent.
 export function questionService(
@@ -78,13 +116,79 @@ export function questionService(
     const owned = new Set<string>();
     let closed = false;
 
-    const ask: Ask = (items, reply) => {
+    let failure: Error | undefined;
+
+    const register: Ask = (items, reply, optional) => {
       if (closed || signal.aborted || !validQuestions(items))
         throw Error("Invalid or expired questions.");
       const run = store.get(id);
       const key = crypto.randomUUID();
+      const stage = localStages(run);
 
-      const set = {
+      const plan = stage
+        ? planQuestions(run, items, !!reply, !!optional)
+        : undefined;
+
+      const questions = plan?.questions ?? run.questions ?? [];
+
+      const describe = (close: () => void) => ({
+        close,
+        receipt: plan?.receipt ?? "Questions opened.",
+      });
+
+      if (questions.length + ((plan?.fresh ?? items).length ? 1 : 0) > 12)
+        throw Error(
+          "Could not accept more input. Ask at most 12 sets at once. Retry the stage with grouped questions.",
+        );
+
+      if (plan) {
+        items = plan.fresh;
+
+        if (!items.length) {
+          if (plan.promoted)
+            store.save(
+              append(
+                run,
+                entry(run.stage, "log", "A pending question is now required"),
+                { questions },
+              ),
+            );
+
+          if (reply) {
+            // Native adapters install their cancellation handler after ask returns.
+            const send = reply;
+            let cancelled = false;
+            queueMicrotask(() => {
+              if (!cancelled && !closed && !signal.aborted)
+                void send(plan.restore([])).catch((error) => {
+                  failure =
+                    error instanceof Error
+                      ? error
+                      : Error("Could not return saved answers.");
+                });
+            });
+
+            return describe(() => {
+              cancelled = true;
+            });
+          }
+
+          return describe(() => {});
+        }
+
+        if (reply && plan.reused) {
+          const send = reply;
+          reply = (answers) => send(plan.restore(answers));
+        }
+      }
+
+      const set: QuestionSet = {
+        ...(stage && !reply
+          ? { stageInput: optional ? "optional" : "required" }
+          : undefined),
+        ...(!run.paired && !run.remote && (!stage || reply)
+          ? { localNotes: true }
+          : undefined),
         key,
         index,
         position: run.entries.length,
@@ -92,12 +196,8 @@ export function questionService(
         blocking: !!reply,
       };
 
-      if (
-        !currentQuestion(run, set) ||
-        run.archived ||
-        (run.questions?.length ?? 0) >= 12
-      )
-        throw Error("This turn cannot accept more questions.");
+      if (!currentQuestion(run, set) || run.archived)
+        throw Error("This turn is no longer accepting questions.");
 
       if (reply) {
         handlers.set(key, reply);
@@ -110,13 +210,13 @@ export function questionService(
           entry(
             run.stage,
             "log",
-            "Question · " + items.map((q) => q.question).join("\n"),
+            "Question · " + items.map(questionLabel).join("\n"),
           ),
-          { questions: [...(run.questions ?? []), set] },
+          { questions: [...questions, set] },
         ),
       );
 
-      return () => {
+      return describe(() => {
         if (!owned.delete(key)) return;
         handlers.delete(key);
 
@@ -125,11 +225,34 @@ export function questionService(
 
         if (latest.questions?.some((q) => q.key === key))
           store.save(without(latest, key));
-      };
+      });
+    };
+
+    const ask: Ask = (items, reply, optional) => {
+      try {
+        return register(items, reply, optional);
+      } catch (error) {
+        // Streaming adapters can only decline a malformed event. A declined
+        // required question must also invalidate the worker's final report.
+        if (
+          !closed &&
+          !signal.aborted &&
+          !optional &&
+          localStages(store.get(id))
+        )
+          failure =
+            error instanceof Error
+              ? error
+              : Error("Required input could not be collected.");
+        throw error;
+      }
     };
 
     return {
       ask,
+      assertAccepted() {
+        if (failure) throw failure;
+      },
       close() {
         closed = true;
 
@@ -150,7 +273,7 @@ export function questionService(
   async function deliver(
     action: Extract<Action, { _tag: "ReplyQuestion" }>,
     verify: ProjectFiles["verifyUploads"],
-    launch: (run: Run) => string,
+    launch: (run: Run, resume?: "input") => string,
   ) {
     const { id, key, mode, answers } = action;
     const run = store.get(id);
@@ -163,6 +286,54 @@ export function questionService(
     try {
       const dismissal = mode === "dismiss";
       const reply = handlers.get(key);
+
+      if (set.stageInput) {
+        const waiting =
+          run.status === "waiting" && run.execution?.phase === "input";
+
+        if (
+          !localStages(run) ||
+          run.entries.findLastIndex((e) => e.kind === "running") !==
+            set.index ||
+          (!waiting && !currentQuestion(run, set)) ||
+          (mode !== "reply" && !(dismissal && set.stageInput === "optional"))
+        )
+          throw Error("This stage is no longer accepting answers.");
+
+        const answered = without(run, key);
+
+        if (dismissal) {
+          store.save(
+            append(
+              answered,
+              entry(run.stage, "log", "Skipped optional questions"),
+            ),
+          );
+
+          return { id };
+        }
+
+        const result = formatAnswers(set, answers);
+        requestText(result.prompt, result.attachments);
+
+        const next = append(answered, {
+          ...entry(run.stage, "steer", result.prompt),
+          stageAnswer: stageAnswer(set, answers),
+          attachments: result.attachments,
+        });
+
+        const files = invocationFiles(next);
+        const problem = attachmentProblem(files);
+
+        if (problem) throw Error(problem);
+        verify(files);
+
+        if (waiting && !factoryQuestion(next))
+          return { id: launch({ ...next, status: "running" }, "input") };
+        store.save(next);
+
+        return { id };
+      }
 
       if (set.factoryStage) {
         if (
@@ -251,6 +422,15 @@ export function questionService(
       if (result) requestText(result.prompt, result.attachments);
 
       if (reply) {
+        if (result && localStages(run)) {
+          const problem = attachmentProblem([
+            ...invocationFiles(run),
+            ...result.attachments,
+          ]);
+
+          if (problem) throw Error(problem);
+        }
+
         const paths = result ? verify(result.attachments) : [];
         let fileIndex = 0;
         await reply(
@@ -278,6 +458,11 @@ export function questionService(
           ? {
               ...entry(run.stage, "steer", result.prompt),
               attachments: result.attachments,
+              ...(localStages(run)
+                ? {
+                    stageAnswer: stageAnswer(set, answers),
+                  }
+                : undefined),
             }
           : entry(run.stage, "log", "Dismissed question");
 

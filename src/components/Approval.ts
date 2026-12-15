@@ -11,6 +11,7 @@ export const Approval = Html.component({
   name: "Approval",
   props: Schema.Struct({
     question: Schema.String,
+    decisions: Schema.optionalKey(Schema.String),
     transition: Schema.optionalKey(Schema.String),
     description: Schema.String,
     disabled: Schema.Boolean,
@@ -43,6 +44,13 @@ export const Approval = Html.component({
         h.h3.class("tw:mt-[6px] tw:mb-[2px] tw:text-[15px]").children(question),
         description &&
           h.p.class("tw:text-[13px] tw:text-muted").children(description),
+        h.props.decisions &&
+          h.details
+            .class("approval-decisions")
+            .children(
+              h.summary("Review saved decisions"),
+              h.p(h.props.decisions),
+            ),
         Actions(h).children(
           Button(h, {
             label: "Approve & continue",

@@ -1,4 +1,5 @@
-import { factoryQuestion } from "../../shared/questions.ts";
+import { blocked } from "../../shared/factoryRun.ts";
+import { needsAnswer } from "../../shared/questions.ts";
 import type { Html } from "@effect/ui/html";
 import { Component, Mount } from "@effect/ui";
 import { Effect } from "effect";
@@ -33,11 +34,13 @@ export const active = (run: Run) => ["waiting", "running"].includes(run.status);
 export const statusLabel = (run: Run) =>
   run.cloud
     ? run.cloud.phase
-    : factoryQuestion(run)
-      ? "Needs input"
-      : run.status === "waiting"
-        ? "Needs approval"
-        : run.status.charAt(0).toUpperCase() + run.status.slice(1);
+    : blocked(run)
+      ? "Blocked"
+      : needsAnswer(run)
+        ? "Needs input"
+        : run.status === "waiting"
+          ? "Needs approval"
+          : run.status.charAt(0).toUpperCase() + run.status.slice(1);
 
 export const CloseButton = (h: H) =>
   Button(h, {

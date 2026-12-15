@@ -860,6 +860,37 @@ it("keeps a watched row out of Active through final delivery, then restores it a
   expect(visible()).toEqual(["test", "third", "second"]);
 });
 
+it.each(["failed", "interrupted"] as const)(
+  "retains only inactive question labels for local draft recovery after %s",
+  (status) => {
+    const { store, current } = fixture({ ...run, status: "running" });
+
+    const pending = {
+      stageInput: "required" as const,
+      key: "draft",
+      index: 0,
+      position: 0,
+      blocking: false,
+      items: [
+        {
+          header: "Tax",
+          question: "Include tax?",
+          custom: true,
+          multiple: false,
+          options: [],
+        },
+      ],
+    };
+
+    store.save({ ...current(), questions: [pending] });
+    store.save({ ...current(), status });
+    expect(current().questions).toEqual([]);
+    expect(current().interruptedQuestions).toEqual([pending]);
+    store.save({ ...current(), status: "running" });
+    expect(current().interruptedQuestions).toBeUndefined();
+  },
+);
+
 it("alerts once for an open question, wakes the thread and keeps it in the inbox until resolved", () => {
   const { store, current } = fixture({ ...run, status: "running" });
   const gate = notificationGate();

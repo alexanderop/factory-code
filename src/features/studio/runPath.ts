@@ -1,3 +1,4 @@
+import { needsAnswer } from "../../../shared/questions.ts";
 import {
   label,
   type Factory,
@@ -26,8 +27,28 @@ export const elapsed = (ms: number) =>
       ? (ms / 1000).toFixed(1) + " s"
       : Math.floor(ms / 60000) + "m " + Math.floor((ms % 60000) / 1000) + "s";
 
+const playbookNames = new Map([
+  ["contract", "Refactoring"],
+  ["reproduce", "Bug fix"],
+  ["plan", "Planning"],
+  ["baseline", "Performance"],
+  ["small", "Focused edit"],
+  ["parity", "Visual parity"],
+  ["eval", "Evaluation"],
+]);
+
+function playbookName(id: string) {
+  return playbookNames.get(id) ?? label(id);
+}
+
 // The hosted workflow publishes a PR. The local adapter stops at git apply.
 export function localStageName(f: Factory, stage: Stage) {
+  if (f.builtIn && (playbookNames.has(stage.id) || stage.id === "feature")) {
+    const name = playbookName(stage.id);
+
+    if (name !== stage.label) return name + " · " + stage.label;
+  }
+
   return f.sketchcastRunner && stage.id === "ship"
     ? "Apply patch"
     : stage.label;
@@ -165,11 +186,15 @@ function row(h: H, f: Factory, p: Progress, s: Stage, r?: Run) {
   const visits = p.visits.get(s.id) ?? [];
   const last = visits.at(-1);
   const gate = last?.answer ?? last?.gate;
-  const waiting = r?.status === "waiting" && r.stage === s.id;
+
+  const waiting =
+    r && r.stage === s.id && (r.status === "waiting" || needsAnswer(r));
+
+  const approval = waiting && !needsAnswer(r);
 
   const status = waiting
     ? "waiting"
-    : p.stage === s && p.routing && r
+    : p.stage === s && p.routing && r && !last?.result
       ? r.status
       : p.status(s);
 
@@ -244,13 +269,13 @@ function row(h: H, f: Factory, p: Progress, s: Stage, r?: Run) {
       s.gate &&
         !skipped &&
         h.button
-          .class("path-gate", waiting && "pending-gate")
+          .class("path-gate", approval && "pending-gate")
           .on("click", set("detail", s.id))
           .children(
             Icon(h, "UserRound", 12),
             gate?.kind === "answer"
               ? gate.text.split(" · ")[0]
-              : waiting
+              : approval
                 ? "Awaiting approval"
                 : "Human approval",
           ),
@@ -294,7 +319,7 @@ export function runPath(
   const complete = path.filter(
     (s) =>
       p.status(s) === "completed" &&
-      !(p.stage === s && (r?.status === "waiting" || p.routing)),
+      !(p.stage === s && r?.status === "waiting"),
   ).length;
 
   const skipped = path.filter((s) => p.status(s) === "skipped").length;
@@ -348,7 +373,14 @@ export function runPath(
               .class("path-count")
               .children(r ? tally : String(path.length)),
         ),
-      decision && h.p.class("muted").children("Intake · " + decision.when),
+      decision &&
+        h.p
+          .class("muted")
+          .children(
+            decision.to === "blocked"
+              ? "Intake blocked"
+              : "Intake chose " + playbookName(decision.to),
+          ),
       h.div.class("path-list").children(show.map((s) => row(h, f, p, s, r))),
       large &&
         visited.length < path.length &&
@@ -369,7 +401,10 @@ export function runPath(
               .key(book.id)
               .class("path-book")
               .children(
-                h.summary(Icon(h, "ChevronRight", 13), label(book.id)),
+                h.summary(
+                  Icon(h, "ChevronRight", 13),
+                  f.builtIn ? playbookName(book.id) : label(book.id),
+                ),
                 h.p(book.description),
                 f.steps.flatMap((s) =>
                   (routes ? s.id === book.id : s.id.startsWith(book.id + "-"))

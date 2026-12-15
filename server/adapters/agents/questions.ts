@@ -79,7 +79,7 @@ export function codexQuestions(
         return false;
 
       try {
-        const close = ask(
+        const { close } = ask(
           qs.map((q) => ({
             question: q.question,
             header: q.header,
@@ -240,7 +240,7 @@ export function claudeQuestions(
         options: options(q.options),
       }));
 
-      const close = ask(items, async (answers) => {
+      const { close } = ask(items, async (answers) => {
         const pairs = await Promise.all(
           (answers ?? []).map(async (answer, i) => [
             qs[i].question,

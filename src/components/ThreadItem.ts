@@ -51,6 +51,7 @@ const meta =
 const states = {
   ready: { icon: "GitBranch", color: "tw:text-success" },
   waiting: { icon: "ShieldCheck", color: "tw:text-attention" },
+  blocked: { icon: "CircleAlert", color: "tw:text-attention" },
   completed: { icon: "CircleCheck", color: "tw:text-success" },
   running: { icon: "LoaderCircle", color: "tw:text-running" },
   failed: { icon: "CircleAlert", color: "tw:text-error" },
@@ -73,7 +74,7 @@ export const ThreadItem = Html.component({
     unread: Schema.Boolean,
     sidebar: Schema.Boolean,
     marked: Schema.Boolean,
-    status: Run.fields.status,
+    status: Schema.Union([Run.fields.status, Schema.Literal("blocked")]),
     label: Schema.String,
     age: Schema.String,
     pinned: Schema.Boolean,

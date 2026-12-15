@@ -20,6 +20,7 @@
   color: var(--blue);
 }
 .task-trigger.attention,
+.task-state.blocked,
 .task-state.failed,
 .task-state.waiting,
 .task-state.interrupted {

@@ -186,6 +186,7 @@ export function banners(h: H, m: Model) {
                 {
                   completed: "CircleCheck",
                   waiting: "ShieldCheck",
+                  blocked: "CircleAlert",
                   question: "MessageSquare",
                   failed: "CircleAlert",
                 } as const

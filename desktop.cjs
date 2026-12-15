@@ -91,6 +91,7 @@ else
       ["waiting", "Approval needed"],
       ["question", "Agent needs input"],
       ["completed", "Thread completed"],
+      ["blocked", "Factory blocked"],
       ["failed", "Thread failed"],
       ["test", "Factory Code"],
     ]);

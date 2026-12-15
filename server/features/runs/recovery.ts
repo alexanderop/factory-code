@@ -10,7 +10,7 @@ import { append, entry } from "./events.ts";
 import { pauseQueue } from "./queue.ts";
 
 export type Resume =
-  false | "worker" | "route" | "selected" | "continue" | "ready";
+  false | "input" | "worker" | "route" | "selected" | "continue" | "ready";
 
 export const continuation =
   "This is a continuation after a server restart. Inspect prior activity and the workspace before continuing the original task. A previous command may have completed or may still be running. Never repeat a state-changing action unless you have verified it did not happen and is no longer running. If uncertain, stop and ask the user.";
@@ -213,6 +213,8 @@ export function checkpointProblem(
 
 export function checkpointResume(cursor: Cursor): Resume {
   switch (cursor.phase) {
+    case "input":
+      return "input";
     case "worker":
       return "continue";
     case "selected":

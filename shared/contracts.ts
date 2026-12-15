@@ -33,7 +33,7 @@ import {
   BatchResult,
 } from "./models.ts";
 import { ThreadAccess } from "./context.ts";
-import { QuestionSet, replyFields } from "./questions.ts";
+import { QuestionSet, StageDecision, replyFields } from "./questions.ts";
 import { Attachment, optionalAttachments } from "./uploads.ts";
 import { FileRequest, FileResult } from "./files.ts";
 import { TurnCheckpoint, GitRequest, GitReview, Publication } from "./git.ts";
@@ -354,6 +354,7 @@ export const Proposal = S.Struct({
 export type Proposal = typeof Proposal.Type;
 
 export const Entry = S.Struct({
+  outcome: S.optionalKey(S.String),
   newSession: S.optionalKey(S.Boolean),
   compactRequest: S.optionalKey(S.Boolean),
   compaction: S.optionalKey(
@@ -390,6 +391,14 @@ export const Entry = S.Struct({
   ),
   factoryPlan: S.optionalKey(FactoryPlan),
   factoryQuestions: S.optionalKey(S.Int),
+  approvedReport: S.optionalKey(S.Int),
+  stageAnswer: S.optionalKey(
+    S.Struct({
+      invocation: S.Int,
+      required: S.Boolean,
+      decisions: S.optionalKey(S.Array(StageDecision)),
+    }),
+  ),
   hookStatus: S.optionalKey(
     S.Literals(["configured", "passed", "denied", "warning"]),
   ),
@@ -545,6 +554,7 @@ export const Run = S.Struct({
   checkpoints: S.optionalKey(S.Array(TurnCheckpoint)),
   comparison: S.optionalKey(S.Struct({ id: S.String, ...ModelChoice.fields })),
   questions: S.optionalKey(S.Array(QuestionSet)),
+  interruptedQuestions: S.optionalKey(S.Array(QuestionSet)),
   queue: S.optionalKey(FollowUps),
   organization: S.optionalKey(Organization),
   remote: S.optionalKey(

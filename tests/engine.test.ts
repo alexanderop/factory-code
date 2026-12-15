@@ -187,6 +187,576 @@ describe("legacy example repositories", () => {
 });
 
 describe("factory execution", () => {
+  const currency = {
+    header: "Currency",
+    decisionKey: "invoice.currency",
+    question: "Which currency?",
+    options: [{ label: "USD", description: "" }],
+    multiple: false,
+    custom: true,
+  };
+
+  async function startPStack(engine: ReturnType<typeof boot>) {
+    await until(engine, "waiting");
+
+    const {
+      projects: [project],
+      pstack,
+    } = engine.store.state();
+
+    return engine.act(
+      Action.cases.Start.make({
+        project: project.id,
+        revision: project.revision,
+        prompt: "Invoice export",
+        provider: "codex",
+        model: "",
+        from: "",
+        factorySelection: {
+          source: "pstack",
+          revision: pstack!.builtIn!.revision,
+        },
+      }),
+    );
+  }
+
+  function respond(run: Run) {
+    return Action.cases.ReplyQuestion.make({
+      id: run.id,
+      key: run.questions![0].key,
+      version: run.updated,
+      token: "",
+      mode: "reply",
+      answers: [{ choices: [0], text: "Round down", attachments: [] }],
+    });
+  }
+
+  it("resumes decisions after restart before approval and routes checked reports without a foreman", async () => {
+    const home = temporary();
+    const calls: string[] = [];
+
+    const agent: Agent = async (...args) => {
+      const [run, worker, task] = args;
+      calls.push(worker.role === "foreman" ? "foreman" : run.stage);
+
+      if (run.stage === "feature") {
+        args[8]?.ask?.([{ ...currency, question: "Which monetary unit?" }]);
+
+        if (!task.includes("Round down")) return "Waiting";
+      }
+
+      const result = new Map([
+        ["intake", "feature"],
+        ["feature", "public_api"],
+        ["verify", "passed"],
+        ["review", "passed"],
+      ]).get(run.stage);
+
+      return result
+        ? "Evidence for " + run.stage + "\nPSTACK_OUTCOME=" + result
+        : "Done";
+    };
+
+    const first = boot(home, agent);
+    const id = await startPStack(first);
+    const pending = await until(first, "waiting", id);
+    expect(pending.execution?.phase).toBe("input");
+    expect(pending.attention?.kind).toBe("question");
+    expect(() =>
+      first.act(
+        Action.cases.Answer.make({
+          id,
+          version: pending.updated,
+          approve: true,
+          note: "",
+        }),
+      ),
+    ).toThrow();
+    first.close();
+    const engine = boot(home, agent);
+    await engine.handle(respond(pending));
+    const gate = await until(engine, "waiting", id);
+    expect(gate.stage).toBe("approve");
+    expect(gate.questions).toHaveLength(0);
+    expect(gate.entries.find((e) => e.stageAnswer)?.text).toContain(
+      "USD, Round down",
+    );
+    await expect(engine.handle(respond(pending))).rejects.toThrow();
+    engine.act(
+      Action.cases.Answer.make({
+        id,
+        version: gate.updated,
+        approve: true,
+        note: "",
+      }),
+    );
+    const done = await until(engine, "completed", id);
+    expect(calls).toEqual([
+      "intake",
+      "feature",
+      "feature",
+      "approve",
+      "build",
+      "verify",
+      "review",
+      "deliver",
+    ]);
+    expect(done.entries.filter((e) => e.kind === "request")).toHaveLength(1);
+    expect(done.entries.some((e) => e.text.includes("PSTACK_OUTCOME"))).toBe(
+      false,
+    );
+  });
+
+  it("uses early answers once, retires optional prompts and leaves no questions after rejection", async () => {
+    const ready = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<string>();
+    const calls: string[] = [];
+
+    const engine = boot(temporary(), async (...args) => {
+      const [run, , task] = args;
+      calls.push(run.stage);
+
+      if (run.stage === "intake") {
+        args[8]?.ask?.([currency]);
+
+        if (!task.includes("Round down")) {
+          ready.resolve();
+
+          return finish.promise;
+        }
+
+        args[8]?.ask?.(
+          [{ ...currency, decisionKey: "extras" }],
+          undefined,
+          true,
+        );
+
+        return "Design\nPSTACK_OUTCOME=feature";
+      }
+
+      return "Public\nPSTACK_OUTCOME=public_api";
+    });
+
+    const id = await startPStack(engine);
+    await ready.promise;
+    await engine.handle(respond(engine.store.get(id)));
+    finish.resolve("Premature\nPSTACK_OUTCOME=blocked");
+    const gate = await until(engine, "waiting", id);
+    expect(calls).toEqual(["intake", "intake", "feature", "approve"]);
+    expect(gate.questions).toHaveLength(0);
+    engine.act(
+      Action.cases.Answer.make({
+        id,
+        version: gate.updated,
+        approve: false,
+        note: "Pause",
+      }),
+    );
+    expect(engine.store.get(id).questions).toHaveLength(0);
+  });
+
+  it.each([
+    ["reproduce", "reproduced_local", "deliver"],
+    ["contract", "baseline_passed", "deliver"],
+    ["contract", "missing_baseline", "blocked"],
+    ["reproduce", "unconfirmed", "blocked"],
+    ["feature", "internal_low_risk", "deliver"],
+  ] as const)(
+    "follows the intake model to %s with %s",
+    async (playbook, outcome, end) => {
+      const calls: string[] = [];
+
+      const engine = boot(temporary(), async (run, worker) => {
+        if (worker.role === "foreman") throw Error("Unexpected route call");
+        calls.push(run.stage);
+
+        if (run.stage === "intake") return "Chosen\nPSTACK_OUTCOME=" + playbook;
+
+        if (run.stage === playbook)
+          return "Evidence\nPSTACK_OUTCOME=" + outcome;
+
+        if (run.stage === "verify" || run.stage === "review")
+          return "Checks passed\nPSTACK_OUTCOME=passed";
+
+        return "Report";
+      });
+
+      const id = await startPStack(engine);
+      const done = await until(engine, "completed", id);
+      expect(calls).toEqual([
+        "intake",
+        playbook,
+        ...(end === "deliver" ? ["build", "verify", "review"] : []),
+        end,
+      ]);
+      const progress = factoryProgress(done.factory, done);
+      expect(progress.status(progress.stage!)).toBe(
+        end === "blocked" ? "blocked" : "completed",
+      );
+    },
+  );
+
+  it("waits for all required sets, then stops cleanly without a stale reply", async () => {
+    const engine = boot(temporary(), async (...args) => {
+      args[8]?.ask?.([currency]);
+      args[8]?.ask?.([
+        { ...currency, decisionKey: "address", question: "Include address?" },
+      ]);
+
+      return "Pending";
+    });
+
+    const id = await startPStack(engine);
+    const run = await until(engine, "waiting", id);
+    expect(run.questions).toHaveLength(2);
+    await engine.handle(respond(run));
+    const remaining = engine.store.get(id);
+    expect(remaining.questions).toHaveLength(1);
+    expect(remaining.status).toBe("waiting");
+    engine.act(Action.cases.Stop.make({ id }));
+    expect(engine.store.get(id).questions).toHaveLength(0);
+    await expect(engine.handle(respond(remaining))).rejects.toThrow();
+  });
+
+  it.each([
+    ["public_api", "internal_low_risk"],
+    ["internal_low_risk", "public_api"],
+    ["internal_low_risk", "internal_low_risk"],
+  ])(
+    "holds conflicting feature outcomes %s then %s for review",
+    async (a, b) => {
+      const engine = boot(temporary(), async (run, worker) => {
+        if (worker.role === "foreman")
+          throw Error("A second classification cannot confer approval");
+
+        if (run.stage === "intake") return "Invoice\nPSTACK_OUTCOME=feature";
+
+        if (run.stage === "feature")
+          return "Add an export\nPSTACK_OUTCOME=" + a + "\nPSTACK_OUTCOME=" + b;
+
+        return "Review this plan";
+      });
+
+      const run = await until(engine, "waiting", await startPStack(engine));
+      expect(run.stage).toBe("approve");
+      expect(
+        run.entries.some(
+          (e) => e.stage === "build" || e.text.includes("PSTACK_OUTCOME"),
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it("promotes a single optional decision, retaining its draft and expiring the others", async () => {
+    const engine = boot(temporary(), async (...args) => {
+      const ask = args[8]!.ask!;
+      ask(
+        [
+          { ...currency, decisionKey: "address", question: "Include address?" },
+          currency,
+        ],
+        undefined,
+        true,
+      );
+      ask([currency]);
+      ask([currency], undefined, true);
+
+      return "Incomplete\nPSTACK_OUTCOME=feature";
+    });
+
+    const run = await until(engine, "waiting", await startPStack(engine));
+    expect(run.questions).toHaveLength(1);
+    expect(run.questions?.[0]).toMatchObject({
+      stageInput: "required",
+      items: [currency],
+    });
+    expect(run.questions?.[0].draftIds?.[0]).toMatch(/\/1$/);
+    expect(run.attention?.kind).toBe("question");
+    expect(run.stage).toBe("intake");
+  });
+
+  it("rejects a required question that replaces the choices in an open draft", async () => {
+    const engine = boot(temporary(), async (...args) => {
+      const ask = args[8]!.ask!;
+      ask([currency], undefined, true);
+
+      const changed = {
+        ...currency,
+        options: [{ label: "EUR", description: "" }],
+      };
+
+      expect(() => ask([changed])).toThrow(/answers changed/);
+
+      return "Done\nPSTACK_OUTCOME=feature";
+    });
+
+    const run = await until(engine, "failed", await startPStack(engine));
+    expect(run.stage).toBe("intake");
+    expect(run.entries.at(-1)?.text).toMatch(/answers changed/);
+    expect(retryTarget(run)?.kind).toBe("worker");
+  });
+
+  it("retains two scoped answers through approval and replays only the matching native choice", async () => {
+    const engine = boot(temporary(), async (...args) => {
+      const [run, , task] = args;
+      const ask = args[8]!.ask!;
+      const { decisionKey: _, ...item } = currency;
+
+      const report = {
+        ...item,
+        header: "Report",
+        options: [{ label: "EUR", description: "" }],
+      };
+
+      if (run.stage === "intake") {
+        if (!task.includes("USD")) ask([item, report]);
+
+        return "Invoice\nPSTACK_OUTCOME=feature";
+      }
+
+      if (run.stage === "feature") {
+        expect(
+          ask([{ ...item, decisionKey: "price.currency" }]).receipt,
+        ).toContain("already answered");
+        const response = Promise.withResolvers<unknown>();
+        ask([report, item], async (values) => response.resolve(values));
+        expect(await response.promise).toEqual([
+          { values: ["EUR"], files: [] },
+          { values: ["USD"], files: [] },
+        ]);
+
+        return "Public\nPSTACK_OUTCOME=public_api";
+      }
+
+      return "Review";
+    });
+
+    const id = await startPStack(engine);
+    const input = await until(engine, "waiting", id);
+    const answer = { choices: [0], text: "", attachments: [] };
+    await engine.handle({ ...respond(input), answers: [answer, answer] });
+    const gate = await until(engine, "waiting", id);
+    expect(gate.stage).toBe("approve");
+    const saved = gate.entries.find((e) => e.stageAnswer);
+    expect(saved?.text).toContain(
+      "Currency · Which currency?\nUSD\n\nReport · Which currency?\nEUR",
+    );
+    expect(saved?.stageAnswer?.decisions).toMatchObject([
+      { header: "Currency", choices: ["USD"] },
+      { header: "Report", choices: ["EUR"] },
+    ]);
+  });
+
+  it.each(["overflow", "collision"])(
+    "rejects required input %s even if the provider swallows the error",
+    async (reason) => {
+      const engine = boot(temporary(), async (...args) => {
+        const ask = args[8]!.ask!;
+
+        if (reason === "overflow") {
+          for (let i = 0; i < 12; i++)
+            ask([
+              {
+                ...currency,
+                question: "Which account " + i + "?",
+                decisionKey: "account." + i,
+              },
+            ]);
+          expect(() => ask([currency])).toThrow(/12 sets/);
+        } else
+          expect(() =>
+            ask([currency, { ...currency, question: "Include tax?" }]),
+          ).toThrow(/Duplicate/);
+
+        return "Premature\nPSTACK_OUTCOME=feature";
+      });
+
+      const run = await until(engine, "failed", await startPStack(engine));
+      expect(run.stage).toBe("intake");
+      expect(run.entries.at(-1)?.text).toMatch(/12 sets|Duplicate question/);
+      expect(retryTarget(run)?.kind).toBe("worker");
+    },
+  );
+
+  it("reviews a partial Intake reply even when Feature reports a low-risk plan", async () => {
+    const engine = boot(temporary(), async (...args) => {
+      const [run, , task] = args;
+
+      if (run.stage === "intake") {
+        if (!task.includes("Round down")) args[8]!.ask!([currency]);
+
+        return "Design\nPSTACK_OUTCOME=feature";
+      }
+
+      if (run.stage === "feature")
+        return "Internal\nPSTACK_OUTCOME=internal_low_risk";
+
+      expect(args[8]?.ask).toBeUndefined();
+
+      return "Review rounding scope";
+    });
+
+    const id = await startPStack(engine);
+    const input = await until(engine, "waiting", id);
+    await engine.handle(respond(input));
+    const gate = await until(engine, "waiting", id);
+    expect(gate.stage).toBe("approve");
+    expect(gate.entries.some((e) => e.stage === "build")).toBe(false);
+  });
+
+  it("requires explicit contract review before a written reply can relax refactoring scope", async () => {
+    const engine = boot(temporary(), async (...args) => {
+      const [run, , task] = args;
+
+      if (run.stage === "intake")
+        return "Preserve behavior\nPSTACK_OUTCOME=contract";
+
+      if (run.stage === "contract") {
+        if (!task.includes("Existing fields"))
+          args[8]!.ask!([
+            {
+              ...currency,
+              question: "May accessors change?",
+              decisionKey: "accessors",
+            },
+          ]);
+
+        return "Assume stable inputs\nPSTACK_OUTCOME=baseline_passed";
+      }
+
+      return "Getter reads would change";
+    });
+
+    const id = await startPStack(engine);
+    const input = await until(engine, "waiting", id);
+    await engine.handle({
+      ...respond(input),
+      answers: [{ choices: [], text: "Existing fields", attachments: [] }],
+    });
+    const gate = await until(engine, "waiting", id);
+    expect(gate.stage).toBe("approve");
+    expect(gate.entries.at(-1)?.text).toMatch(/behavior contract/);
+    expect(gate.entries.some((e) => e.stage === "build")).toBe(false);
+  });
+
+  it("rejects edits made by an investigation and keeps the local evidence", async () => {
+    const engine = boot(temporary(), async (run) => {
+      if (run.stage === "intake")
+        return "Explain only\nPSTACK_OUTCOME=investigation";
+      writeFileSync(join(run.cwd, "unexpected.txt"), "unexpected change");
+
+      return "Done";
+    });
+
+    const failed = await until(engine, "failed", await startPStack(engine));
+    expect(failed.entries.at(-1)?.text).toMatch(/denied unexpected.txt/);
+    expect(failed.diff).toContain("unexpected change");
+    expect(retryTarget(failed)).toBeUndefined();
+  });
+
+  it("binds a written clarification to the approved plan through Build without asking twice", async () => {
+    const engine = boot(temporary(), async (...args) => {
+      const [run, , task] = args;
+      const ask = args[8]?.ask;
+
+      if (run.stage === "intake") return "Feature\nPSTACK_OUTCOME=feature";
+
+      if (run.stage === "feature") {
+        if (!task.includes("Existing rows")) ask!([currency]);
+        else expect(ask).toBeUndefined();
+
+        return "Internal\nPSTACK_OUTCOME=internal_low_risk";
+      }
+
+      if (run.stage === "approve") {
+        expect(ask).toBeUndefined();
+
+        return "Recommend USD, no tax";
+      }
+
+      if (run.stage === "build") {
+        expect(task).toContain("Recommend USD, no tax");
+        expect(task).toContain("Approved · Include shipping");
+        expect(ask!([currency]).receipt).toContain("Use the approved plan");
+
+        return "Built";
+      }
+
+      if (run.stage === "deliver") return "Invoice added";
+
+      return "Checks passed (`PSTACK_OUTCOME=passed`)\nPSTACK_OUTCOME=passed";
+    });
+
+    const id = await startPStack(engine);
+    const input = await until(engine, "waiting", id);
+    await engine.handle({
+      ...respond(input),
+      answers: [{ choices: [], text: "Existing rows", attachments: [] }],
+    });
+    const gate = await until(engine, "waiting", id);
+    expect(gate.stage).toBe("approve");
+    engine.act(
+      Action.cases.Answer.make({
+        id,
+        approve: true,
+        note: "Include shipping",
+        version: gate.updated,
+      }),
+    );
+    const run = await until(engine, "completed", id);
+    expect(run.entries.filter((e) => e.stageAnswer)).toHaveLength(1);
+    expect(run.entries.some((e) => e.text.includes("PSTACK_OUTCOME"))).toBe(
+      false,
+    );
+  });
+
+  it("recovers a malformed verification outcome by retrying Verify without repeating Build", async () => {
+    let checks = 0;
+
+    const engine = boot(temporary(), async (run, worker) => {
+      if (worker.role === "foreman") return "[]";
+
+      if (run.stage === "intake") return "Bug\nPSTACK_OUTCOME=reproduce";
+
+      if (run.stage === "reproduce")
+        return "Reproduced\nPSTACK_OUTCOME=reproduced_local";
+
+      if (run.stage === "verify" && !checks++)
+        return "Evidence\nPSTACK_OUTCOME=pass";
+
+      if (run.stage === "verify" || run.stage === "review")
+        return "Evidence\nPSTACK_OUTCOME=passed";
+
+      return "Done";
+    });
+
+    const id = await startPStack(engine);
+    const failed = await until(engine, "failed", id);
+    expect(failed.entries.at(-1)?.text).toMatch(/no usable outcome/);
+    expect(retryTarget(failed)?.kind).toBe("worker");
+    engine.act(Action.cases.RetryFactory.make({ id, version: failed.updated }));
+    const done = await until(engine, "completed", id);
+    expect(
+      done.entries.filter((e) => e.stage === "build" && e.kind === "running"),
+    ).toHaveLength(1);
+    expect(checks).toBe(2);
+  });
+
+  it("requires plan approval when a fallback feature report lacks a low-risk classification", async () => {
+    const engine = boot(temporary(), async (run, worker) => {
+      if (worker.role === "foreman") return "[3]";
+
+      if (run.stage === "intake") return "Feature\nPSTACK_OUTCOME=feature";
+
+      return "Export a public API\nPSTACK_OUTCOME=unknown";
+    });
+
+    const id = await startPStack(engine);
+    const gate = await until(engine, "waiting", id);
+    expect(gate.stage).toBe("approve");
+    expect(gate.entries.some((e) => e.stage === "build")).toBe(false);
+  });
+
   it("pins PStack per project, checks revisions and snapshots an approved rework loop", async () => {
     const home = temporary();
     const calls: string[] = [];

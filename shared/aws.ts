@@ -91,8 +91,40 @@ export const Incident = S.Struct({
 
 export type Incident = typeof Incident.Type;
 
+export const IncidentChart = S.Struct({
+  id: S.String,
+  group,
+  region: S.String,
+  end: S.Int,
+  minutes: IncidentWindow.fields.minutes,
+  scanned: S.NullOr(S.Number),
+  truncated: S.Boolean,
+  bins: S.Array(
+    S.Struct({
+      time: S.Int,
+      errors: S.Int,
+      events: S.Int,
+      p95: S.NullOr(S.Number),
+      previous: S.Int,
+      previousP95: S.NullOr(S.Number),
+      incomplete: S.Boolean,
+    }),
+  ).check(S.isMinLength(1), S.isMaxLength(120)),
+});
+
+export type IncidentChart = typeof IncidentChart.Type;
+
+export const AwsAgentQuery = S.Union([
+  AwsQuery,
+  S.Struct({ mode: S.Literal("Incident"), ...IncidentWindow.fields }),
+  S.Struct({ mode: S.Literal("Read"), id: S.NullOr(S.String) }),
+]);
+
+export type AwsAgentQuery = typeof AwsAgentQuery.Type;
+
 export const AwsAction = S.TaggedUnion({
   Profiles: {},
+  Snapshot: { id: S.String },
   Connect: { target: AwsTarget },
   Login: { target: AwsTarget },
   Groups: { identity: AwsIdentity, prefix: S.String.check(S.isMaxLength(512)) },
@@ -118,10 +150,14 @@ export const AwsFailure = S.Literals([
 export type AwsFailure = typeof AwsFailure.Type;
 
 export const AwsReply = S.TaggedUnion({
-  Profiles: { items: S.Array(AwsProfile), enabled: S.NullOr(AwsSource) },
+  Profiles: {
+    items: S.Array(AwsProfile),
+    enabled: S.NullOr(AwsSource),
+    cli: S.Boolean,
+  },
   Connected: { identity: AwsIdentity },
   Groups: { items: S.Array(group), more: S.Boolean },
-  Incident: { snapshot: Incident },
+  Incident: { snapshot: Incident, id: S.optionalKey(S.String) },
   Result: { result: AwsResult },
   Access: { enabled: S.NullOr(AwsSource) },
   Error: { kind: AwsFailure, message: S.String },

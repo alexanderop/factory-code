@@ -10,7 +10,11 @@ import {
 } from "../../../shared/evaluations.ts";
 import { DesignRequest, type DesignReply } from "../../../shared/design.ts";
 import { designJobs } from "../design/service.ts";
-import { AwsRequest, AwsQuery, type AwsReply } from "../../../shared/aws.ts";
+import {
+  AwsRequest,
+  AwsAgentQuery,
+  type AwsReply,
+} from "../../../shared/aws.ts";
 import { localThread } from "../../../shared/linkedPulls.ts";
 import type { AwsHost } from "../aws/host.ts";
 import {
@@ -438,14 +442,14 @@ export function listener(
                 req.headers.authorization ?? "",
               )?.[1];
 
-              if (!token || !Schema.is(AwsQuery)(data))
+              if (!token || !Schema.is(AwsAgentQuery)(data))
                 return send(res, "Invalid investigation.", 403);
 
               return send(
                 res,
                 await aws.agent(
                   token,
-                  Schema.decodeUnknownSync(AwsQuery)(data),
+                  Schema.decodeUnknownSync(AwsAgentQuery)(data),
                   controller.signal,
                 ),
               );

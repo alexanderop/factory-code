@@ -59,6 +59,50 @@ exit 1
 );
 
 let trend = false;
+let incident = false;
+let scans = 0;
+let queryEnd = 0;
+const started = Promise.withResolvers<void>();
+const finish = Promise.withResolvers<void>();
+
+function events() {
+  const end = queryEnd;
+
+  function event(
+    min: number,
+    ms: number,
+    message: string,
+    durationMs: number,
+    requestId = "",
+  ) {
+    const error = message.startsWith("Timeout");
+
+    return [
+      { field: "@timestamp", value: String(end - min * 60000 + ms) },
+      { field: "@logStream", value: error ? "payments" : "checkout" },
+      {
+        field: "@message",
+        value: JSON.stringify({
+          message,
+          durationMs,
+          requestId,
+          level: error ? "error" : "info",
+          token: "sensitive",
+        }),
+      },
+    ];
+  }
+
+  return [
+    event(13, 5200, "Timeout from payment", 4200, "req-checkout"),
+    event(13, 3100, "Timeout from payment", 3000, "req-second"),
+    event(13, 1000, "Payment started", 0, "req-checkout"),
+    event(14, 150, "Checkout", 400),
+    event(15, 100, "Checkout", 310),
+    event(43, 1200, "Timeout from payment", 1350),
+  ];
+}
+
 let partial = true;
 
 const aws = createServer(async (req, res) => {
@@ -91,6 +135,15 @@ const aws = createServer(async (req, res) => {
   else if (operation === "StartQuery") {
     assert.equal(JSON.parse(text).logGroupName, "/checkout");
     trend = text.includes("stats count");
+    incident = text.includes("@logStream");
+    scans++;
+
+    if (incident) {
+      queryEnd = (JSON.parse(text).endTime + 1) * 1000;
+      started.resolve();
+      await finish.promise;
+    }
+
     res.end(JSON.stringify({ queryId: "fixture" }));
   } else if (operation === "GetQueryResults") {
     if (partial) {
@@ -100,22 +153,24 @@ const aws = createServer(async (req, res) => {
       return;
     }
 
-    const results = trend
-      ? [
-          [
-            {
-              field: "minute",
-              value: String(Math.floor(Date.now() / 60000) - 2),
-            },
-            { field: "hits", value: "17" },
-          ],
-        ]
-      : [
-          [
-            { field: "@timestamp", value: "2026-03-08 10:42:00.000" },
-            { field: "@message", value: "Timeout token=sensitive" },
-          ],
-        ];
+    const results = incident
+      ? events()
+      : trend
+        ? [
+            [
+              {
+                field: "minute",
+                value: String(Math.floor(Date.now() / 60000) - 2),
+              },
+              { field: "hits", value: "17" },
+            ],
+          ]
+        : [
+            [
+              { field: "@timestamp", value: "2026-03-08 10:42:00.000" },
+              { field: "@message", value: "Timeout token=sensitive" },
+            ],
+          ];
 
     res.end(
       JSON.stringify({
@@ -146,6 +201,10 @@ input=$(cat)
 option=""
 if echo "$input" | grep -q "call approved tool"; then option="--enabled"; fi
 if echo "$input" | grep -q "inspect after revocation"; then option=""; fi
+if test -f "$FACTORY_CODE_HOME/inline"; then
+  option="--setup"
+  if echo "$input" | grep -q "Continue the original CloudWatch investigation"; then option="--enabled --incident"; fi
+fi
 "${process.execPath}" "${join(import.meta.dirname, "aws-client.ts")}" "$@" $option
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"Checked tools"}}'
 echo '{"type":"turn.completed"}'
@@ -269,15 +328,98 @@ try {
   await click("Toggle right panel");
   await panel.waitFor();
   assert(await panel.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
+  await page.setViewportSize({ width: 1360, height: 875 });
+  await click("Toggle right panel");
+  await panel.waitFor({ state: "hidden" });
+  const before = scans;
+  writeFileSync(join(home, "inline"), "");
+  await message.fill("Investigate in CloudWatch why checkout is slow.");
+  await click("Send request");
+  const setup = page.locator(".aws-inline-setup");
+  await setup.waitFor();
+  await page.reload();
+  await setup
+    .getByRole("combobox", { name: "AWS profile" })
+    .selectOption("team");
+  await setup.getByRole("button", { name: "Connect", exact: true }).click();
+  await setup
+    .getByRole("combobox", { name: "Available log groups" })
+    .selectOption("/checkout");
+  assert.equal(scans, before);
+  await click("Allow & investigate");
+
+  const timeout = setTimeout(
+    () => started.reject(Error("Inline approval did not start a log query.")),
+    7500,
+  );
+
+  await started.promise.finally(() => clearTimeout(timeout));
+  await page.keyboard.press("Control+Alt+n");
+  await message.fill("Unrelated draft");
+  await page.reload();
+  await message.getByText("Unrelated draft").waitFor();
+  await click("Agent activity");
+  const activity = page.getByRole("region", { name: "Agent activity" });
+  await activity
+    .getByRole("button", { name: /inspect available tools/i })
+    .first()
+    .waitFor();
+  finish.resolve();
+  await activity
+    .getByRole("button", { name: /inspect available tools.*Open thread/i })
+    .first()
+    .click();
+  const card = page.getByRole("article", { name: "CloudWatch investigation" });
+  await card.getByText("2 error logs", { exact: true }).waitFor();
+  await page.getByText("Checked tools", { exact: true }).nth(4).waitFor();
+  await card.getByText("Timeout from payment", { exact: true }).waitFor();
+
+  if (process.env.AWS_PROOF)
+    await page
+      .locator(".cw-chat")
+      .screenshot({ path: process.env.AWS_PROOF + "/chat.png" });
+  await click("Compare");
+  await see("2 error logs · 1 previously");
+  await card.getByRole("button", { name: /4.2 s p95/ }).click();
+  await card.getByText("Payment started", { exact: true }).click();
+  await click("Trace req-checkout");
+  await see("+4200 ms");
+  await click("Find it in code");
+  assert.match(await readPrompt(message), /req-checkout/);
+  await panel.waitFor({ state: "hidden" });
+  await page.reload();
+  await card.getByText("Timeout from payment", { exact: true }).click();
+  await card.getByText("Timeout from payment", { exact: true }).first().click();
+  await click("Add to draft");
+  assert.doesNotMatch(await readPrompt(message), /sensitive/);
+  await click("All patterns");
+  await message.fill("");
+  await page.setViewportSize({ width: 375, height: 950 });
+  assert(await card.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
+
+  if (process.env.AWS_PROOF)
+    await page
+      .locator(".cw-chat")
+      .screenshot({ path: process.env.AWS_PROOF + "/mobile.png" });
+  assert.equal(scans, before + 1);
+  await click("Manage CloudWatch connection");
+  await panel.getByRole("switch", { checked: true }).click();
+  await panel.getByRole("switch", { checked: false }).waitFor();
+  await click("Toggle right panel");
+  await card.getByText(/Log details expired/).waitFor();
+  await page.reload();
+  await card.getByText(/Log details expired/).waitFor();
+  assert.equal(scans, before + 1);
   assert.deepEqual(errors, []);
   console.log(
-    "CloudWatch profile discovery, IAM verification, queries, draft and MCP passed.",
+    "CloudWatch setup, background investigation, charts, follow-ups, access revocation and manual queries passed.",
   );
 } catch (error) {
   console.error(errors, (await page.locator("body").innerText()).slice(-900));
   await captureFailure(browser);
   throw error;
 } finally {
+  finish.resolve();
   aws.close();
   await browser.close();
 

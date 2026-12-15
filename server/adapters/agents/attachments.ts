@@ -52,6 +52,7 @@ export function attachments(
   ask?: Ask,
   aws?: Grant,
   design?: import("../../../shared/design.ts").Book,
+  setup = false,
 ) {
   const dir = mkdtempSync(join(tmpdir(), "factory-code-html-"));
   const command = process.execPath;
@@ -95,7 +96,7 @@ export function attachments(
     scope,
     ...(design ? ["design"] : []),
     ...(browser ? ["browser"] : []),
-    ...(aws ? ["aws"] : []),
+    ...(aws ? ["aws"] : setup ? ["aws-setup"] : []),
     ...(threads.length ? ["threads"] : []),
     ...(ask ? ["questions"] : []),
   ];
@@ -225,7 +226,14 @@ export function attachments(
       "mcp__factory_code__watch_pull_request",
       "mcp__factory_code__unwatch_pull_request",
       ...(ask ? ["mcp__factory_code__ask_user"] : []),
-      ...(aws ? ["mcp__factory_code__cloudwatch_investigate"] : []),
+      ...(aws
+        ? [
+            "mcp__factory_code__cloudwatch_investigate",
+            "mcp__factory_code__cloudwatch_read",
+          ]
+        : setup
+          ? ["mcp__factory_code__cloudwatch_status"]
+          : []),
       ...(design ? ["mcp__factory_code__design_context"] : []),
       "mcp__factory_code__html_preview",
       "mcp__factory_code__html_render",

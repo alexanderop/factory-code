@@ -1,5 +1,5 @@
 import { Option, Schema as S } from "effect";
-import type { Incident, IncidentLog } from "../../../shared/aws.ts";
+import type { Incident, IncidentLog } from "./aws.ts";
 
 export const levels = ["Error", "Warning", "Other"] as const;
 
@@ -101,6 +101,7 @@ export function analyze(snapshot: Incident) {
     Other: 0,
     previous: 0,
     delays: Array<number>(),
+    previousDelays: Array<number>(),
   }));
 
   const patterns = new Map<
@@ -109,6 +110,7 @@ export function analyze(snapshot: Incident) {
   >();
 
   const rows: Row[] = [];
+  const requestCounts = new Map<string, number>();
   const totals = { Error: 0, Warning: 0, Other: 0 };
   let previous = 0;
   const latencies: number[] = [];
@@ -136,10 +138,20 @@ export function analyze(snapshot: Incident) {
       patterns.set(row.pattern, group);
     }
 
-    if (prior) continue;
+    if (prior) {
+      if (row.latency !== null) bin.previousDelays.push(row.latency);
+      continue;
+    }
+
     bin[row.level]++;
     totals[row.level]++;
     rows.push(row);
+
+    if (row.requestId)
+      requestCounts.set(
+        row.requestId,
+        (requestCounts.get(row.requestId) ?? 0) + 1,
+      );
 
     if (row.latency !== null) {
       latencies.push(row.latency);
@@ -155,7 +167,12 @@ export function analyze(snapshot: Incident) {
 
   return {
     rows,
-    bins: bins.map((bin) => ({ ...bin, p95: percentile(bin.delays) })),
+    requestCounts,
+    bins: bins.map((bin) => ({
+      ...bin,
+      p95: percentile(bin.delays),
+      previousP95: percentile(bin.previousDelays),
+    })),
     totals,
     previous,
     peak,
@@ -173,4 +190,28 @@ export function percentile(values: readonly number[]) {
 
 export function clock(time: number) {
   return new Date(time).toISOString().slice(11, 16);
+}
+
+// Keep messages, IDs, stream names and pattern text out of persisted charts.
+export function chart(id: string, snapshot: Incident) {
+  const { group, region, end, minutes, scanned, truncated } = snapshot;
+
+  return {
+    id,
+    group,
+    region,
+    end,
+    minutes,
+    scanned,
+    truncated,
+    bins: analyze(snapshot).bins.map((b) => ({
+      time: b.time,
+      errors: b.Error,
+      events: b.Error + b.Warning + b.Other,
+      p95: b.p95,
+      previous: b.previous,
+      previousP95: b.previousP95,
+      incomplete: b.incomplete,
+    })),
+  };
 }

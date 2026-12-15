@@ -236,7 +236,8 @@ export function toolStream(
     if (
       details &&
       process.env.FACTORY_CODE_TOOL_PAYLOADS === "1" &&
-      !call.name.endsWith("cloudwatch_investigate")
+      !call.name.endsWith("cloudwatch_investigate") &&
+      !call.name.endsWith("cloudwatch_read")
     )
       toolPackets.set(next, packet);
     report(call.name, { tool: next });

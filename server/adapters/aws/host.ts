@@ -1,10 +1,14 @@
+import { available } from "../executable.ts";
+import { chart } from "../../../shared/incident.ts";
 import { Effect } from "effect";
 import {
   AwsAction,
   AwsReply,
   sameIdentity,
   type AwsSource,
-  type AwsQuery,
+  type AwsAgentQuery,
+  type Incident,
+  type IncidentChart,
   type AwsSummary,
 } from "../../../shared/aws.ts";
 import * as sdk from "./sdk.ts";
@@ -14,6 +18,7 @@ type Access = {
   id: string;
   source: AwsSource;
   report: (summary: AwsSummary) => void;
+  publish: (incident: IncidentChart) => void;
   controller: AbortController;
 };
 
@@ -24,7 +29,11 @@ const expired = () =>
   });
 
 export function awsHost(api = sdk) {
-  const enabled = new Map<string, AwsSource>();
+  const enabled = new Map<
+    string,
+    { source: AwsSource; snapshots: { id: string; snapshot: Incident }[] }
+  >();
+
   const grants = new Map<string, Access>();
   const running = new Map<string, AbortController>();
   let url = "";
@@ -42,7 +51,7 @@ export function awsHost(api = sdk) {
 
   const perform = Effect.fn("AWS.perform")(function* (
     id: string,
-    action: AwsAction,
+    action: Exclude<AwsAction, { _tag: "Snapshot" | "Disconnect" }>,
   ) {
     const profiles = yield* request("AWS profile discovery", () =>
       api.profiles(),
@@ -51,11 +60,9 @@ export function awsHost(api = sdk) {
     if (AwsAction.guards.Profiles(action))
       return AwsReply.cases.Profiles.make({
         items: profiles,
-        enabled: enabled.get(id) ?? null,
+        enabled: enabled.get(id)?.source ?? null,
+        cli: available("aws"),
       });
-
-    if (AwsAction.guards.Disconnect(action))
-      return AwsReply.cases.Access.make({ enabled: null });
 
     const target =
       "target" in action
@@ -102,7 +109,7 @@ export function awsHost(api = sdk) {
         return yield* Effect.fail(expired());
 
       if (AwsAction.guards.Enable(action)) {
-        enabled.set(id, action.source);
+        enabled.set(id, { source: action.source, snapshots: [] });
 
         return AwsReply.cases.Access.make({ enabled: action.source });
       }
@@ -139,11 +146,28 @@ export function awsHost(api = sdk) {
     }).pipe(Effect.ensuring(Effect.sync(client.close)));
   });
 
+  function snapshotFor(id: string, key: string | null) {
+    const snapshots = enabled.get(id)?.snapshots;
+
+    const saved =
+      key === null ? snapshots?.[0] : snapshots?.find((s) => s.id === key);
+
+    return saved
+      ? AwsReply.cases.Incident.make(saved)
+      : failure({
+          kind: "Unavailable",
+          message:
+            "Log details expired. Ask for a new CloudWatch investigation to reload events.",
+        });
+  }
+
   async function handle(
     id: string,
     action: AwsAction,
     signal: AbortSignal,
   ): Promise<AwsReply> {
+    if (AwsAction.guards.Snapshot(action)) return snapshotFor(id, action.id);
+
     if (AwsAction.guards.Disconnect(action)) {
       revoke(id);
 
@@ -203,13 +227,17 @@ export function awsHost(api = sdk) {
     }
   }
 
-  function grant(id: string, report: Access["report"]) {
-    const source = enabled.get(id);
+  function grant(
+    id: string,
+    report: Access["report"],
+    publish: Access["publish"] = () => {},
+  ) {
+    const source = enabled.get(id)?.source;
 
     if (!source || !url) return;
     const token = crypto.randomUUID();
     const controller = new AbortController();
-    grants.set(token, { id, source, report, controller });
+    grants.set(token, { id, source, report, controller, publish });
 
     return {
       url,
@@ -221,20 +249,44 @@ export function awsHost(api = sdk) {
     };
   }
 
-  async function agent(token: string, query: AwsQuery, signal: AbortSignal) {
+  async function agent(
+    token: string,
+    query: AwsAgentQuery,
+    signal: AbortSignal,
+  ) {
     const access = grants.get(token);
 
     if (!access) return expired();
-    const { id, source, report, controller } = access;
+    const { id, source, report, controller, publish } = access;
+
+    if (query.mode === "Read") return snapshotFor(id, query.id);
 
     const response = await handle(
       id,
-      AwsAction.cases.Query.make({ source, query }),
+      query.mode === "Incident"
+        ? AwsAction.cases.Inspect.make({
+            source,
+            window: { minutes: query.minutes, end: query.end },
+          })
+        : AwsAction.cases.Query.make({ source, query }),
       AbortSignal.any([signal, controller.signal]),
     );
 
     if (!grants.has(token) && !AwsReply.guards.Error(response))
       return expired();
+
+    if (AwsReply.guards.Incident(response)) {
+      const session = enabled.get(id);
+
+      if (!session || signal.aborted) return expired();
+      const saved = { id: crypto.randomUUID(), snapshot: response.snapshot };
+      // Bounded by the thread's current grant. Disconnect drops all excerpts.
+      session.snapshots.unshift(saved);
+      session.snapshots.length = Math.min(5, session.snapshots.length);
+      publish(chart(saved.id, saved.snapshot));
+
+      return AwsReply.cases.Incident.make(saved);
+    }
 
     if (AwsReply.guards.Result(response)) report(response.result.summary);
 

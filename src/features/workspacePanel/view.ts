@@ -193,9 +193,14 @@ function content(
       return (
         r &&
         CloudWatch(h, {
-          key: r.id,
+          key:
+            r.id +
+            (r.questions?.find((q) => q.items[0]?.cloudWatch)?.key ?? ""),
           props: { id: r.id },
-          onEmit: { Quote: ({ text }) => Msg.AwsQuote({ id: r.id, text }) },
+          onEmit: {
+            Revoked: () => Msg.AwsRevoked(),
+            Quote: ({ text }) => Msg.AwsQuote({ id: r.id, text }),
+          },
         })
       );
     case "Subagents":

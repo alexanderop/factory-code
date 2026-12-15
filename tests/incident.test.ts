@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Incident } from "../shared/aws.ts";
-import { analyze, classify, percentile } from "../src/features/aws/analysis.ts";
+import { analyze, classify, percentile } from "../shared/incident.ts";
 import { clean } from "../server/adapters/agents/activity.ts";
 
 const end = Date.parse("2026-03-08T00:05:00Z") / 1000;

@@ -1,4 +1,4 @@
-import { Mount } from "@effect/ui";
+import { Mount, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Schema as S, Stream } from "effect";
 import {
@@ -23,7 +23,7 @@ import { Draft, Event, Panel, initial, update } from "./state.ts";
 import "./aws.css";
 import { incidentView } from "./incident.ts";
 
-const request = Mount.makeStream(
+export const request = Mount.makeStream(
   "CloudWatchRequest",
   { args: { id: S.String, attempt: S.Number, action: AwsAction } },
   (_node: HTMLElement, { id, attempt, action }) =>
@@ -195,9 +195,13 @@ function connection(h: H, m: Panel) {
         .children(
           h.strong("No AWS profiles found"),
           h.p(
-            "Configure a profile on this machine with the AWS CLI, then refresh profiles.",
+            "Add a trusted AWS profile on this machine, then refresh profiles.",
           ),
-          h.code("aws configure sso"),
+          m.cli
+            ? h.code("aws configure sso")
+            : h.small(
+                "AWS CLI unavailable. You can also configure a shared AWS profile manually.",
+              ),
         ),
     !!m.profiles.length &&
       h.div.class("aws-inputs").children(
@@ -235,6 +239,7 @@ function connection(h: H, m: Panel) {
             : send(actions.Connect.make({ target })),
         }),
         profile?.sso &&
+          m.cli &&
           Button(h, {
             label: "Sign in with AWS SSO",
             variant: "plain",
@@ -244,6 +249,11 @@ function connection(h: H, m: Panel) {
               : send(actions.Login.make({ target })),
           }),
       ),
+    profile?.sso &&
+      !m.cli &&
+      h.small(
+        "AWS CLI unavailable. Connect using a cached SSO session or install the CLI to sign in.",
+      ),
     !!profile &&
       h.small(
         "Uses your local AWS configuration. Connect only with a trusted profile.",
@@ -251,7 +261,7 @@ function connection(h: H, m: Panel) {
   );
 }
 
-function investigation(h: H, m: Panel) {
+function investigation(h: H, m: Panel, inline = false, locked = false) {
   const identity = m.identity;
 
   if (!identity) return false;
@@ -306,23 +316,39 @@ function investigation(h: H, m: Panel) {
       m.more &&
       h.small("First 50 · enter a narrower prefix to search"),
     h.div.class("aws-line").children(
-      h.strong("Agent access"),
-      Switch(h, {
-        label: "Allow CloudWatch queries in this thread",
-        checked: !!m.enabled,
-        disabled: !m.enabled && (busy || !valid),
-        onToggle: () =>
-          send(
-            m.enabled
-              ? actions.Disconnect.make({})
-              : actions.Enable.make({ source }),
-          ),
-      }),
+      inline
+        ? Button(h, {
+            label: m.enabled ? "Continue investigation" : "Allow & investigate",
+            icon: "ShieldCheck",
+            variant: "primary",
+            disabled: locked || busy || !valid,
+            onClick: m.enabled
+              ? Event.Continue()
+              : valid
+                ? send(actions.Enable.make({ source }))
+                : Event.Cancel(),
+          })
+        : [
+            h.strong("Agent access"),
+            Switch(h, {
+              label: "Allow CloudWatch queries in this thread",
+              checked: !!m.enabled,
+              disabled: !m.enabled && (busy || !valid),
+              onToggle: () =>
+                send(
+                  m.enabled
+                    ? actions.Disconnect.make({})
+                    : actions.Enable.make({ source }),
+                ),
+            }),
+          ],
     ),
     h.small(
-      "Allow Codex and Claude to query this group and receive log excerpts in this thread until disabled or the server restarts.",
+      "Allow this thread’s agent to query the selected group until disconnected or the server restarts. Queries can incur AWS charges. Your provider may retain log excerpts.",
     ),
   );
+
+  if (inline) return scope;
 
   return h.section.class("aws-investigation").children(
     m.compact
@@ -557,37 +583,95 @@ export const CloudWatch = Html.component({
   events: Draft,
 }).make({
   init: () => initial,
-  update: ($, e) =>
-    Event.guards.Quote(e)
-      ? $.emit(Draft.Quote({ text: e.text }))
-      : update($.model, e),
+  update: ($, e) => {
+    if (Event.guards.Quote(e)) return $.emit(Draft.Quote({ text: e.text }));
+    const next = update($.model, e);
+
+    if ($.model.enabled && !next.enabled)
+      return $.evolve(next).emit(Draft.Revoked());
+
+    return next;
+  },
   view: (h, m) =>
-    h.div.class("aws-panel scroll").children(
-      h.div
-        .class("line")
-        .children(Icon(h, "Cloud", 20), h.h2("CloudWatch Logs")),
-      m.identity ? investigation(h, m) : connection(h, m),
-      m.request &&
+    h.div
+      .class("aws-panel scroll")
+      .children(
         h.div
-          .key("request-" + m.attempt)
-          .class("aws-line")
-          .attr("role", "status")
-          .onMount(
-            request({ id: h.props.id, attempt: m.attempt, action: m.request }),
-          )
-          .children(
-            AwsAction.guards.Login(m.request)
-              ? "Complete sign-in in your browser…"
-              : AwsAction.guards.Query(m.request) ||
-                  AwsAction.guards.Inspect(m.request)
-                ? "Running query…"
-                : "Contacting AWS…",
-            (AwsAction.guards.Query(m.request) ||
-              AwsAction.guards.Inspect(m.request) ||
-              AwsAction.guards.Login(m.request)) &&
-              Button(h, { label: "Cancel", onClick: Event.Cancel() }),
-          ),
-      m.error && h.div.class("error").attr("role", "alert").children(m.error),
-      m.snapshot ? incidentView(h, m, m.snapshot) : results(h, m),
+          .class("line")
+          .children(Icon(h, "Cloud", 20), h.h2("CloudWatch Logs")),
+        m.identity ? investigation(h, m) : connection(h, m),
+        status(h, m, h.props.id),
+        m.snapshot ? incidentView(h, m, m.snapshot) : results(h, m),
+      ),
+});
+
+function status(h: H, m: Panel, id: string) {
+  return [
+    m.request &&
+      h.div
+        .key("request-" + m.attempt)
+        .class("aws-line")
+        .attr("role", "status")
+        .onMount(request({ id, attempt: m.attempt, action: m.request }))
+        .children(
+          AwsAction.guards.Login(m.request)
+            ? "Complete sign-in in your browser…"
+            : AwsAction.guards.Query(m.request) ||
+                AwsAction.guards.Inspect(m.request)
+              ? "Running query…"
+              : "Contacting AWS…",
+          (AwsAction.guards.Query(m.request) ||
+            AwsAction.guards.Inspect(m.request) ||
+            AwsAction.guards.Login(m.request)) &&
+            Button(h, { label: "Cancel", onClick: Event.Cancel() }),
+        ),
+    m.error && h.div.class("error").attr("role", "alert").children(m.error),
+  ];
+}
+
+const SetupResult = UiSchema.TaggedEnum({ Approved: {}, Dismissed: {} });
+
+export const CloudWatchSetup = Html.component({
+  name: "CloudWatchSetup",
+  props: S.Struct({ id: S.String, locked: S.Boolean }),
+  model: Panel,
+  message: Event,
+  events: SetupResult,
+}).make({
+  init: () => initial,
+  update: ($, e) => {
+    if (Event.guards.Continue(e) && $.model.enabled && !$.props.locked)
+      return $.emit(SetupResult.Approved());
+
+    if (Event.guards.Dismiss(e)) return $.emit(SetupResult.Dismissed());
+    const next = update($.model, e);
+
+    if (
+      Event.guards.Loaded(e) &&
+      next.enabled &&
+      !$.props.locked &&
+      $.model.request &&
+      AwsAction.guards.Enable($.model.request) &&
+      next.request === null
+    )
+      return $.evolve(next).emit(SetupResult.Approved());
+
+    return next;
+  },
+  view: (h, m) =>
+    h.div.class("aws-panel aws-inline-setup").children(
+      h.div.class("aws-line").children(
+        h.div
+          .class("line")
+          .children(Icon(h, "Cloud", 18), h.h2("Connect CloudWatch")),
+        Button(h, {
+          label: "Dismiss",
+          variant: "plain",
+          disabled: !!m.request && AwsAction.guards.Enable(m.request),
+          onClick: Event.Dismiss(),
+        }),
+      ),
+      m.identity ? investigation(h, m, true, h.props.locked) : connection(h, m),
+      status(h, m, h.props.id),
     ),
 });

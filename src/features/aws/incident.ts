@@ -7,7 +7,13 @@ import {
   Segmented,
   inputStyle,
 } from "../../components/controls.ts";
-import { analyze, clock, levels, percentile, type Row } from "./analysis.ts";
+import {
+  analyze,
+  clock,
+  levels,
+  percentile,
+  type Row,
+} from "../../../shared/incident.ts";
 import { Charts, Event, type Panel } from "./state.ts";
 import "./incident.css";
 
@@ -270,7 +276,7 @@ function breakdown(h: H, m: Panel, r: Report, s: Incident) {
   );
 }
 
-function eventRow(h: H, row: Row, context: string, index: number) {
+export function eventRow(h: H, row: Row, context: string, index: number) {
   return h.details
     .key(String(index) + ":" + row.time + ":" + row.stream + ":" + row.message)
     .class("inc-log")
@@ -314,9 +320,15 @@ function eventRow(h: H, row: Row, context: string, index: number) {
     );
 }
 
-export function incidentView(h: H, m: Panel, s: Incident) {
+export function reportFor(s: Incident) {
   const r = reports.get(s) ?? analyze(s);
   reports.set(s, r);
+
+  return r;
+}
+
+export function incidentView(h: H, m: Panel, s: Incident) {
+  const r = reportFor(s);
   const { minute, pattern, level, trace } = m.focus;
   const filter = m.filter.toLowerCase();
 

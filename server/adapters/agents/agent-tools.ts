@@ -632,6 +632,53 @@ if (features.includes("threads")) {
   );
 }
 
+if (features.includes("aws-setup")) {
+  let opened = false;
+  server.registerTool(
+    "cloudwatch_status",
+    {
+      description:
+        "Start thread-local CloudWatch setup only when the user asks to investigate CloudWatch logs. Does not grant access or query AWS. End the turn after opening setup.",
+      inputSchema: {},
+    },
+    async () => {
+      if (!opened) {
+        const file = attach({
+          questions: [
+            {
+              cloudWatch: true,
+              header: "CloudWatch",
+              question: "Connect CloudWatch for this investigation?",
+              options: [
+                {
+                  label:
+                    "Continue the original CloudWatch investigation using the approved log group.",
+                  description: "",
+                },
+              ],
+              multiple: false,
+              custom: false,
+            },
+          ],
+          optional: false,
+        });
+
+        await questionReceipt(file);
+        opened = true;
+      }
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: "Inline CloudWatch setup opened. End this turn now. Approval starts a new turn.",
+          },
+        ],
+      };
+    },
+  );
+}
+
 if (features.includes("aws")) {
   const { registerAws } = await import("../aws/tools.ts");
   registerAws(server, join(output, "aws.json"));

@@ -339,3 +339,68 @@ it("rejects invalid time ranges before scanning and fails closed on malformed ev
     kind: "Query",
   });
 });
+
+it("publishes only numeric incident data and binds local log reads to the current thread approval", async () => {
+  const { host, client, enable } = fixture({
+    poll: async () => ({
+      ...metadata,
+      status: "Complete",
+      results: [
+        log(
+          "2026-03-08 00:04:59.999",
+          '{"level":"error","message":"Private log","durationMs":2300,"requestId":"req-private"}',
+        ),
+        log("2026-03-07 23:59:51.000", '{"durationMs":700}'),
+      ],
+    }),
+  });
+
+  const published = vi.fn();
+  await enable();
+  const grant = host.grant("a", vi.fn(), published);
+
+  if (!grant) throw Error("Expected access");
+
+  const reply = await host.agent(
+    grant.token,
+    { mode: "Incident", minutes: 5, end: incidentEnd },
+    signal,
+  );
+
+  if (!AwsReply.guards.Incident(reply) || !reply.id)
+    throw Error("Expected incident");
+  expect(published).toHaveBeenCalledOnce();
+  const chart = published.mock.calls[0][0];
+  expect(chart.id).toBe(reply.id);
+  expect(chart.bins[4]).toMatchObject({
+    p95: 2300,
+    previousP95: 700,
+    errors: 1,
+  });
+  expect(JSON.stringify(chart)).not.toMatch(
+    /Private log|req-private|checkout\/a/,
+  );
+  grant.release();
+  const action = actions.Snapshot.make({ id: reply.id });
+  expect(AwsReply.guards.Error(await host.handle("b", action, signal))).toBe(
+    true,
+  );
+  expect(AwsReply.guards.Incident(await host.handle("a", action, signal))).toBe(
+    true,
+  );
+  const next = host.grant("a", vi.fn());
+
+  if (!next) throw Error("Expected follow-up access");
+
+  const read = () =>
+    host.agent(next.token, { mode: "Read", id: action.id }, signal);
+
+  expect(AwsReply.guards.Incident(await read())).toBe(true);
+  expect(client.start).toHaveBeenCalledOnce();
+  await host.handle("a", actions.Disconnect.make({}), signal);
+  await enable();
+  expect(AwsReply.guards.Error(await host.handle("a", action, signal))).toBe(
+    true,
+  );
+  expect(AwsReply.guards.Error(await read())).toBe(true);
+});

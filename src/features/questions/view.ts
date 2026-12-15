@@ -1,3 +1,4 @@
+import { CloudWatchSetup } from "../aws/view.ts";
 import { runnerTrust } from "../threads/runnerTrust.ts";
 import {
   Action,
@@ -116,6 +117,39 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
       ),
     );
   };
+
+  if (
+    item.cloudWatch &&
+    items.length === 1 &&
+    !blocking &&
+    !factoryStage &&
+    !set.stageInput &&
+    !run.remote &&
+    !run.design
+  ) {
+    return CloudWatchSetup(h, {
+      key: set.key,
+      props: {
+        id: run.id,
+        locked:
+          locked || !m.online || !idle || !!run.pendingMerge || !!run.missing,
+      },
+      onEmit: {
+        Dismissed: () => message("dismiss"),
+        Approved: () =>
+          send(
+            Action.cases.ReplyQuestion.make({
+              id: run.id,
+              key: set.key,
+              version: run.updated,
+              token: "",
+              mode: "start",
+              answers: [{ choices: [0], text: "", attachments: [] }],
+            }),
+          ),
+      },
+    });
+  }
 
   const page = (i: number) => Msg.QuestionPage({ key: set.key, index: i });
 

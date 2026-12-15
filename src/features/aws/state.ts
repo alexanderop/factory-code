@@ -33,6 +33,8 @@ const reset = {
 
 export const Panel = S.Struct({
   profiles: S.Array(AwsProfile),
+  cli: S.Boolean,
+  compare: S.Boolean,
   profile: S.String,
   region: S.String,
   identity: S.NullOr(AwsIdentity),
@@ -60,6 +62,8 @@ export type Panel = typeof Panel.Type;
 
 export const initial = Panel.make({
   profiles: [],
+  cli: false,
+  compare: false,
   profile: "",
   region: "",
   identity: null,
@@ -83,7 +87,10 @@ export const initial = Panel.make({
   error: "",
 });
 
-export const Draft = UiSchema.TaggedEnum({ Quote: { text: S.String } });
+export const Draft = UiSchema.TaggedEnum({
+  Quote: { text: S.String },
+  Revoked: {},
+});
 
 export const Event = UiSchema.TaggedEnum({
   Field: {
@@ -99,6 +106,10 @@ export const Event = UiSchema.TaggedEnum({
   More: {},
   Request: { action: AwsAction },
   Cancel: {},
+  Continue: {},
+  Dismiss: {},
+  Compare: {},
+  Settings: {},
   Manual: {},
   Loaded: { attempt: S.Int, reply: AwsReply },
   Quote: { text: S.String },
@@ -128,6 +139,7 @@ export function update(m: Panel, event: Event): Panel {
       return {
         ...initial,
         profiles: m.profiles,
+        cli: m.cli,
         profile: name === "profile" ? value : m.profile,
         region,
         request: null,
@@ -135,6 +147,10 @@ export function update(m: Panel, event: Event): Panel {
       };
     },
     Quote: () => m,
+    Settings: () => m,
+    Continue: () => m,
+    Dismiss: () => m,
+    Compare: () => ({ ...m, compare: !m.compare }),
     Change: ({ query }) =>
       m.request ||
       (!m.overview &&
@@ -165,7 +181,7 @@ export function update(m: Panel, event: Event): Panel {
       const next = { ...m, request: null };
 
       return AwsReply.match(reply, {
-        Profiles: ({ items, enabled }) => {
+        Profiles: ({ items, enabled, cli }) => {
           const profile =
             items.find((p) => p.name === (enabled?.profile || m.profile)) ??
             items.find((p) => p.name === "default") ??
@@ -176,6 +192,7 @@ export function update(m: Panel, event: Event): Panel {
             attempt,
             request: null,
             profiles: items,
+            cli,
             profile: enabled?.profile ?? profile?.name ?? "",
             region: enabled?.region ?? profile?.region ?? "",
             enabled,

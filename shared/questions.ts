@@ -4,6 +4,7 @@ import { Attachments, attachmentProblem } from "./uploads.ts";
 import { currentPreview } from "./streaming.ts";
 
 export const QuestionItem = S.Struct({
+  cloudWatch: S.optionalKey(S.Boolean),
   decisionKey: S.optionalKey(S.String),
   header: S.String,
   question: S.String,

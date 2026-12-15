@@ -1,4 +1,4 @@
-import { AwsSummary } from "./aws.ts";
+import { AwsSummary, IncidentChart } from "./aws.ts";
 import { ProjectIntent } from "./projectPicker.ts";
 import { Preview } from "./streaming.ts";
 import { InputContext, Meter } from "./usage.ts";
@@ -62,6 +62,7 @@ export const WorkspaceOffer = S.TaggedUnion({
 });
 
 export const activityFields = {
+  incident: S.optionalKey(IncidentChart),
   investigation: S.optionalKey(AwsSummary),
   offer: S.optionalKey(WorkspaceOffer),
   session: S.optionalKey(SessionState),

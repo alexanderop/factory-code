@@ -1,3 +1,4 @@
+import { ChatIncident } from "../aws/chat.ts";
 import { summary as awsSummary } from "../aws/view.ts";
 
 import { retryPanel } from "../studio/runView.ts";
@@ -187,6 +188,16 @@ export function Transcript(
           }),
         );
     }
+
+    if (e.incident)
+      return ChatIncident(h, {
+        key: e.incident.id + "-" + m.awsEpoch,
+        props: { id: r.id, chart: e.incident },
+        onEmit: {
+          Settings: () => Msg.OpenSurface({ tab: "CloudWatch" }),
+          Quote: ({ text }) => Msg.AwsQuote({ id: r.id, text, inline: true }),
+        },
+      });
 
     if (e.investigation)
       return h.article

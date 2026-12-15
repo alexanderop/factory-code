@@ -471,3 +471,44 @@
     gap: 0;
   }
 }
+
+.ev-examples,
+.ev-case,
+.ev-check-result {
+  margin: 14px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.ev-examples p,
+.ev-case .ev-line {
+  margin-bottom: 12px;
+}
+.ev-case code,
+.ev-check-result code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 5px 0;
+  font: 12px/1.5 var(--mono);
+}
+.ev-guidance {
+  background: var(--hover);
+  border-left: 3px solid var(--orange);
+  padding: 10px 14px;
+  margin: 12px 0;
+}
+.ev-guidance p {
+  margin-top: 5px;
+}
+.ev-field input,
+.ev-field {
+  min-width: 0;
+}
+.ev-models .ev-flex input,
+.ev-models .ev-flex .ev-choice {
+  flex: 1;
+  min-width: 120px;
+}
+.ev-models p {
+  margin: 10px 0 16px;
+}

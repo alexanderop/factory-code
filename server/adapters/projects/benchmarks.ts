@@ -1,5 +1,5 @@
 import { checkModel } from "../../../shared/models.ts";
-import { Predicate } from "effect";
+import { Predicate, Schema as S } from "effect";
 import { createHash, randomUUID } from "node:crypto";
 import {
   lstatSync,
@@ -17,7 +17,12 @@ import {
   type Factory,
   type Project,
 } from "../../../shared/contracts.ts";
-import type { EvalAction, Suite } from "../../../shared/evaluations.ts";
+import {
+  Examples,
+  modelLabel,
+  type EvalAction,
+  type Suite,
+} from "../../../shared/evaluations.ts";
 import { explain } from "../../domain/errors.ts";
 import { git } from "../workspace.ts";
 import { check } from "./manifest.ts";
@@ -47,7 +52,7 @@ type TaskFile = {
   startingRepoRefs?: (
     string | { codeForge: string; owner: string; repo: string; ref: string }
   )[];
-  "x-factory-code"?: { base?: string };
+  "x-factory-code"?: { base?: string; examples?: unknown };
 };
 
 export type Label = {
@@ -271,7 +276,18 @@ function load(
     const file = safePath(dir, task + ".yaml");
     const t = check<TaskFile>(file, "benchmark-task", readText(file));
 
+    const rawExamples = t["x-factory-code"]?.examples;
+
+    if (rawExamples !== undefined && factory.sketchcastRunner)
+      throw Error("The project runner cannot grade local examples.");
+
+    const examples =
+      rawExamples === undefined
+        ? undefined
+        : S.decodeUnknownSync(Examples)(rawExamples);
+
     return {
+      ...(examples ? { examples } : undefined),
       id: task,
       title: t.title,
       prompt: t.prompt,
@@ -378,6 +394,9 @@ export function capture(
   )
     throw Error("Choose an existing starting commit.");
 
+  if (data.factory.sketchcastRunner && a.examples)
+    throw Error("The project runner cannot grade local examples.");
+
   if (data.factory.sketchcastRunner && !p.githubRepo)
     throw Error("Connect the GitHub origin first.");
   const dir = safePath(root, "benchmarks", a.suite);
@@ -409,7 +428,15 @@ export function capture(
     successCriteria: a.criteria,
     ...(p.githubRepo
       ? { startingRepoRefs: ["github.com:" + p.githubRepo + "@" + a.base] }
-      : { "x-factory-code": { base: a.base } }),
+      : undefined),
+    ...(!p.githubRepo || a.examples
+      ? {
+          "x-factory-code": {
+            ...(!p.githubRepo ? { base: a.base } : undefined),
+            ...(a.examples ? { examples: a.examples } : undefined),
+          },
+        }
+      : undefined),
   });
 
   check(file, "benchmark-suite", yaml);
@@ -444,12 +471,21 @@ function select(p: Project, data: Benchmarks, a: Start) {
   if (!plan) throw Error("Select an available benchmark.");
   const variants = [...plan.suite.variants];
 
+  if (data.factory.sketchcastRunner && (a.omitSkills || a.models?.length))
+    throw Error("The project runner chooses its models and skills.");
+
+  const factory = a.omitSkills
+    ? readFactory(p.path, undefined, true)
+    : data.factory;
+
+  if (!factory) throw Error("Factory unavailable.");
+
   const definitions = new Map(
-    plan.configs.map((v) => [v.name, configured(data.factory, v)]),
+    plan.configs.map((v) => [v.name, configured(factory, v)]),
   );
 
   if (a.draft) {
-    const draft = readFactory(p.path, a.draft);
+    const draft = readFactory(p.path, a.draft, a.omitSkills);
 
     if (
       !draft ||
@@ -464,6 +500,23 @@ function select(p: Project, data: Benchmarks, a: Start) {
       description: "Unsaved blueprint · " + hash(a.draft).slice(0, 8),
     });
     definitions.set("Studio draft", draft);
+  }
+
+  for (const choice of a.models ?? []) {
+    checkModel(choice.model);
+    const name = modelLabel(choice);
+
+    if (definitions.has(name))
+      throw Error("Duplicate model comparison: " + name);
+    definitions.set(name, {
+      ...factory,
+      workers: factory.workers.map((w) => ({ ...w, ...choice })),
+    });
+    variants.push({
+      name,
+      model: choice,
+      description: "All workers · " + name,
+    });
   }
 
   if (
@@ -501,12 +554,52 @@ function select(p: Project, data: Benchmarks, a: Start) {
   };
 }
 
+function editExamples(
+  data: Benchmarks,
+  a: Extract<EvalAction, { _tag: "EditExamples" }>,
+) {
+  const task = data.plans
+    .find((x) => x.suite.id === a.suite)
+    ?.suite.tasks.find((t) => t.id === a.task);
+
+  if (!task || data.factory.sketchcastRunner)
+    throw Error("Choose an existing local task.");
+
+  const path = safePath(
+    data.root,
+    "benchmarks",
+    a.suite,
+    "tasks",
+    a.task + ".yaml",
+  );
+
+  const raw = readText(path);
+  const doc = parseDocument(raw);
+  doc.setIn(["x-factory-code", "examples"], a.examples);
+  const updated = doc.toString();
+  check(path, "benchmark-task", updated);
+
+  if (Buffer.byteLength(updated) > 262144)
+    throw Error("The updated task exceeds 256 KiB.");
+  const tmp = path + "." + randomUUID();
+  writeFileSync(tmp, updated, { flag: "wx", mode: lstatSync(path).mode });
+
+  try {
+    if (readText(path) !== raw) throw Error("Task changed. Refresh first.");
+    renameSync(tmp, path);
+  } finally {
+    if (lstatSync(tmp, { throwIfNoEntry: false })) unlinkSync(tmp);
+  }
+}
+
 export function inspectBenchmarks(p: Project) {
   const data = benchmarks(p);
 
   return {
     ...data,
     select: (a: Start) => select(p, data, a),
+    editExamples: (a: Extract<EvalAction, { _tag: "EditExamples" }>) =>
+      editExamples(data, a),
     capture: (a: Extract<EvalAction, { _tag: "Capture" }>) =>
       capture(p, data, a),
   };

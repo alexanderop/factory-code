@@ -14,6 +14,12 @@ import {
   type Catalog,
   type Evaluation,
   type EvalRequest,
+  noAgent,
+  type OfflinePolicy,
+  type SandboxCatalog,
+  type BenchmarkTask,
+  type Examples,
+  type ExampleResult,
   EvalAction,
   type Trial,
   type Suite,
@@ -30,6 +36,7 @@ type Job = { record: Evaluation; abort: AbortController };
 type Selection = {
   suite: Suite;
   definitions: Map<string, Factory>;
+  offlineModels?: Map<string, string>;
   model: string;
 };
 
@@ -41,10 +48,26 @@ type Benchmarks = {
   plans: { suite: Suite; model: string }[];
   scorer: { labels: { value: string; score: number }[] };
   select: (a: Start) => Selection;
+  editExamples: (a: Extract<EvalAction, { _tag: "EditExamples" }>) => void;
   capture: (a: Extract<EvalAction, { _tag: "Capture" }>) => void;
 };
 
 interface EvaluationPorts {
+  sandboxCatalog: () => SandboxCatalog | undefined;
+  sandboxTrial: (
+    project: string,
+    task: BenchmarkTask,
+    t: Trial,
+    policy: OfflinePolicy,
+    modelId: string,
+    signal: AbortSignal,
+  ) => Promise<Trial>;
+  runExamples: (
+    cwd: string,
+    commit: string | undefined,
+    examples: Examples,
+    signal: AbortSignal,
+  ) => Promise<readonly ExampleResult[]>;
   benchmarks: (p: Project) => Benchmarks;
   evaluationStore: (home: string) => {
     list: (project: string) => Evaluation[];
@@ -208,6 +231,16 @@ export function evaluations(
     return providers.find((p) => p === "codex" || p === "claude-code") ?? "";
   }
 
+  function examplesAllowed(data: Benchmarks) {
+    const modes = store.state().managedModes;
+
+    return (
+      !data.factory.sketchcastRunner &&
+      permitted(data.factory, "local") &&
+      (!modes || modes.includes("full"))
+    );
+  }
+
   function blocked(p: Project, data: Benchmarks) {
     if (!permitted(data.factory, "local"))
       return "Local factory runs are disabled.";
@@ -234,6 +267,7 @@ export function evaluations(
     const issues = [...data.issues];
     const sketchcast = !!data.factory.sketchcastRunner;
     const runs = db.list(p.id);
+    const sandbox = examplesAllowed(data) ? ports.sandboxCatalog() : undefined;
 
     if (sketchcast)
       for (const plan of data.plans)
@@ -244,6 +278,7 @@ export function evaluations(
         }
 
     return {
+      ...(sandbox ? { sandbox } : undefined),
       suites: data.plans.map((x) => x.suite),
       revision: data.digest,
       head: data.head,
@@ -267,6 +302,7 @@ export function evaluations(
     const signal = job.abort.signal;
     const provider = judge(data);
     const simulation = record.source === "Simulation";
+    const calibrating = record.source === "Calibration";
 
     const save = (i: number, trial: Trial) => {
       if (closed || signal.aborted) return;
@@ -281,7 +317,12 @@ export function evaluations(
       signal.throwIfAborted();
       const current = project(p.id);
 
-      if (benchmarks(current).digest !== data.digest || blocked(current, data))
+      if (
+        benchmarks(current).digest !== data.digest ||
+        (calibrating || record.source === "Sandbox"
+          ? !examplesAllowed(data)
+          : blocked(current, data))
+      )
         throw Error("Project or runner changed. Review before retrying.");
       const total = totals(job.record.trials.filter((t) => !pending(t)));
 
@@ -298,6 +339,54 @@ export function evaluations(
 
       if (t.status === "Queued") {
         save(i, { ...t, status: "Running" });
+
+        if (record.source === "Sandbox") {
+          const id = selection.offlineModels?.get(t.variant);
+
+          if (!id || !record.sandbox)
+            throw Error("Offline settings unavailable.");
+          save(
+            i,
+            await ports.sandboxTrial(
+              p.path,
+              task,
+              t,
+              record.sandbox,
+              id,
+              signal,
+            ),
+          );
+
+          return;
+        }
+
+        if (calibrating && task.examples) {
+          const commit =
+            t.variant === record.suite.variants[0].name ? task.base : data.head;
+
+          const started = Date.now();
+
+          const checks = await ports.runExamples(
+            p.path,
+            commit,
+            task.examples,
+            signal,
+          );
+
+          const passed = checks.filter((c) => c.passed).length;
+          save(i, {
+            ...t,
+            checks,
+            status: passed === checks.length ? "Passed" : "Failed",
+            reason: passed + " of " + checks.length + " examples matched.",
+            trace: [commit, task.examples.file + " · " + task.examples.export],
+            seconds: (Date.now() - started) / 1000,
+            cost: 0,
+            judgeCost: 0,
+          });
+
+          return;
+        }
 
         if (data.factory.sketchcastRunner) {
           save(
@@ -338,6 +427,47 @@ export function evaluations(
         });
 
         next = evidence(r, t);
+
+        if (next.status === "Scoring" && task.examples) {
+          if (!examplesAllowed(data))
+            throw Error("Local examples are disabled.");
+          // Only persist Scoring after verification so rescore cannot bypass failed checks.
+          save(i, { ...next, status: "Running" });
+
+          const checks = await ports.runExamples(
+            r.cwd,
+            undefined,
+            task.examples,
+            signal,
+          );
+
+          const failed = checks.filter((c) => !c.passed).length;
+          next = {
+            ...next,
+            checks,
+            trace: [
+              ...next.trace,
+              checks.length -
+                failed +
+                " of " +
+                checks.length +
+                " examples matched.",
+            ],
+            ...(failed
+              ? {
+                  status: "Failed" as const,
+                  reason:
+                    failed +
+                    (failed === 1
+                      ? " required example failed."
+                      : " required examples failed.") +
+                    " Judge skipped.",
+                  judgeCost: 0,
+                }
+              : undefined),
+          };
+        }
+
         save(i, next);
 
         if (next.status !== "Scoring") return;
@@ -421,12 +551,150 @@ export function evaluations(
 
     if (job) throw Error("Another evaluation is running in this project.");
 
+    if (EvalAction.guards.EditExamples(a)) {
+      if (data.digest !== a.revision)
+        throw Error("Task changed. Refresh before editing.");
+      data.editExamples(a);
+
+      return list(p, benchmarks(p));
+    }
+
     if (EvalAction.guards.Capture(a)) {
       if (data.digest !== a.revision)
         throw Error("The suite changed. Reload before saving.");
       data.capture(a);
 
       return list(p, benchmarks(p));
+    }
+
+    if (EvalAction.guards.Sandbox(a)) {
+      if (data.digest !== a.revision)
+        throw Error("Benchmark changed. Refresh first.");
+
+      const available = examplesAllowed(data)
+        ? ports.sandboxCatalog()
+        : undefined;
+
+      if (!available)
+        throw Error(
+          "No internet mode is unavailable. Check this Mac’s sandbox and local execution policy.",
+        );
+      const plan = data.plans.find((x) => x.suite.id === a.suite);
+
+      if (
+        !plan ||
+        !a.tasks.length ||
+        a.tasks.length * a.models.length * a.reps > 60 ||
+        new Set(a.tasks).size !== a.tasks.length ||
+        new Set(a.models).size !== a.models.length
+      )
+        throw Error("Choose 1–60 distinct sandbox trials.");
+
+      const tasks = a.tasks.map((id) => {
+        const task = plan.suite.tasks.find((t) => t.id === id);
+
+        if (!task?.examples)
+          throw Error("Each offline task needs automatic examples.");
+
+        return task;
+      });
+
+      const offlineModels = new Map<string, string>();
+
+      const variants = a.models.map((id) => {
+        const model = available.models.find((m) => m.id === id);
+        const name = id === noAgent ? noAgent : model?.name;
+
+        if (!name || offlineModels.has(name))
+          throw Error(
+            "Local model unavailable or duplicated. Refresh the selection.",
+          );
+        offlineModels.set(name, id);
+
+        return {
+          name,
+          localId: id,
+          description:
+            id === noAgent
+              ? "Unmodified pinned source"
+              : "Local GGUF · " + id.slice(0, 12),
+        };
+      });
+
+      const suite = {
+        ...plan.suite,
+        tasks,
+        variants,
+        scorer: "Example",
+        threshold: 1,
+        rubric:
+          "Each hidden example must match. No agent uses the unchanged starting file.",
+      };
+
+      launch(
+        p,
+        data,
+        {
+          id: randomUUID(),
+          project: id,
+          created: Date.now(),
+          suite,
+          revision: data.digest,
+          source: "Sandbox",
+          sandbox: a.policy,
+          trials: matrix(suite, a.reps),
+        },
+        { suite, definitions: new Map(), offlineModels, model: "" },
+        0,
+      );
+
+      return list(p, data);
+    }
+
+    if (EvalAction.guards.Calibrate(a)) {
+      if (data.digest !== a.revision)
+        throw Error("Benchmark changed. Refresh first.");
+
+      if (!examplesAllowed(data))
+        throw Error("Local examples are disabled for this project.");
+      const plan = data.plans.find((x) => x.suite.id === a.suite);
+      const tasks = plan?.suite.tasks.filter((t) => t.examples);
+
+      if (!plan || !tasks?.length || tasks.length > 30)
+        throw Error("Choose a suite with 1–30 example tasks.");
+
+      const suite = {
+        ...plan.suite,
+        tasks,
+        scorer: "Example",
+        rubric: "Every example must match its expected JSON output.",
+        threshold: 1,
+        variants: [
+          {
+            name: "Starting commit",
+            description: "The commit pinned for each task",
+          },
+          { name: "HEAD · " + data.head.slice(0, 8), description: data.head },
+        ],
+      };
+
+      launch(
+        p,
+        data,
+        {
+          id: randomUUID(),
+          project: id,
+          created: Date.now(),
+          suite,
+          revision: data.digest,
+          source: "Calibration",
+          trials: matrix(suite, 1),
+        },
+        { suite, definitions: new Map(), model: "" },
+        0,
+      );
+
+      return list(p, data);
     }
 
     const problem = blocked(p, data);
@@ -439,6 +707,7 @@ export function evaluations(
 
       if (
         !r ||
+        r.source !== "Live" ||
         !plan ||
         r.revision !== data.digest ||
         data.factory.sketchcastRunner ||
@@ -466,6 +735,26 @@ export function evaluations(
       if (a.simulation && !data.factory.sketchcastRunner)
         throw Error("This factory has no offline runner.");
       const selection = data.select(a);
+
+      for (const variant of selection.suite.variants) {
+        if (
+          variant.model &&
+          !store.state().providers.includes(variant.model.provider)
+        )
+          throw Error(
+            "Provider unavailable for " +
+              variant.name +
+              ". Check your provider settings.",
+          );
+      }
+
+      if (
+        selection.suite.tasks.some((t) => t.examples) &&
+        (!a.approveExamples || !examplesAllowed(data))
+      )
+        throw Error(
+          "Review and approve the local example checks before launching.",
+        );
       launch(
         p,
         data,
@@ -476,6 +765,7 @@ export function evaluations(
           suite: selection.suite,
           revision: data.digest,
           source: a.simulation ? "Simulation" : "Live",
+          ...(a.omitSkills ? { omitSkills: true } : undefined),
           trials: matrix(selection.suite, a.reps),
         },
         selection,

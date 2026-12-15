@@ -1,0 +1,13 @@
+title: Reversed source ranges
+prompt: Fix generateCodeFrame when start offset is greater than end. Return an empty string in that case.
+successCriteria: Return an empty string for reversed ranges and preserve the caret alignment for valid ranges.
+startingRepoRefs: [github.com:vuejs/core@bdeac377c7b85888193b49ac187e927636cc40bc]
+x-factory-code:
+  examples:
+    file: packages/shared/src/codeframe.ts
+    export: generateCodeFrame
+    cases:
+      - args: [Vue, 2, 1]
+        expected: ""
+      - args: [Vue, 1, 2]
+        expected: "1  |  Vue\n   |   ^"

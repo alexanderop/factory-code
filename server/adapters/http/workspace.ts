@@ -1,3 +1,5 @@
+import { sandboxCatalog, sandboxTrial } from "../evaluationSandbox.ts";
+import { runExamples } from "../evaluationExamples.ts";
 import { inspectBenchmarks } from "../projects/benchmarks.ts";
 import { evaluationStore } from "../evaluationStore.ts";
 import { sketchcastTrial, judgeTrial, imported } from "../evaluationRunner.ts";
@@ -137,6 +139,9 @@ export function listener(
     ? evaluations(home, engine, {
         benchmarks: inspectBenchmarks,
         evaluationStore,
+        runExamples,
+        sandboxCatalog,
+        sandboxTrial,
         sketchcastTrial,
         judgeTrial,
         imported,

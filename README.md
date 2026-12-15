@@ -799,6 +799,52 @@ Local history in `evaluations.sqlite` includes prompts, patches, verdicts and tr
 
 Sketchcast uses its own trusted `bench.mjs` runner and shows existing local reports. **Offline** runs the project script with simulated workers and judges. Simulations receive no quality score. **Live** runs local project commands and paid Claude calls and writes reports under `.factory/bench` in that checkout. Imported reports can lack the original prompts, rubric and traces. If the historical threshold is missing, the current suite threshold is used.
 
+### Compare models and control what they see
+
+In **New evaluation**, choose one execution environment for the entire comparison.
+
+- **Factory defaults** runs the workflow with its usual permissions. Under **Compare worker models**, enter a provider and model ID for each candidate. Each candidate uses the saved workflow and replaces every worker’s provider and model, including the foreman. The judge stays fixed. Deselect the saved configurations to compare just the models. **Factory skills → Omit** removes shared and worker skill text from the factory prompts, including drafts. Provider tools can still discover their own instructions, skills and files. Live runs may use the internet.
+- **No internet** runs a narrower experiment with standalone JS or TypeScript tasks that have automatic examples. Choose **No agent** to score the untouched file at each starting commit. Add one or more local models to compare against it. A passing baseline means the checks already accept the original code. Strengthen them before crediting a model for a fix.
+
+For the sandbox, start with **Root AGENTS.md → Exclude**. Each model sees the request, module path and pinned source, plus the root instructions at that commit only if enabled and present. It gets one attempt to replace a unique snippet in memory. It has no shell, Git, skills, provider tools, rubric, test cases or feedback loop. Keep the combined input under 20 KB. Give the worker a clear behavioral requirement in the request, then test edge cases and unchanged behavior privately.
+
+A separate process runs the examples. The parent compares the returned JSON with the expected values. Every example must match. Invalid edits and broken submissions count as failures. Setup and runner errors remain visible outside the pass rate. Inspect **Trace** for the model identifier, seed and rejected responses, and **Patch** for applied edits. **Rerun task** restores the sandbox settings and selected models, using the current task definition. A missing model must be deselected or restored.
+
+Use up to eight sandbox configurations and 60 trials total. Temperature and response timeout apply to inference only. Repetitions use the same seed sequence across models. A temperature of zero may repeat identical edits. There are no provider or judge charges.
+
+#### Local sandbox requirements
+
+The sandbox needs macOS with `/usr/bin/sandbox-exec` and permission to execute local examples. **No agent** works without a model. For inference, install a compatible `llama-completion` binary in a Homebrew bin directory or set `FACTORY_CODE_LLAMA` to its absolute path. Install models before the run. Factory Code looks for local Ollama library model blobs under `OLLAMA_MODELS` or `~/.ollama/models`, plus standalone `.gguf` files in the absolute directory set by `FACTORY_CODE_GGUF_DIR`. The app reads weights directly. It never needs an Ollama server or downloads a model. Only use trusted binaries and compatible text models.
+
+Inference and verification use separate temporary directories and stripped environments. The macOS profile denies network connections, process forks, checkout and home directory reads, and writes outside the temporary directory except for the null device. It allows the selected executable and model. The host app reads the pinned Git blobs and stores the results. If isolation is unavailable, the run cannot switch to a live provider. This protects the evaluation from ordinary tool use and answer leakage. It is not a VM for hostile code. Review the project, model and instructions before running. A model can still know a public fix from training or guess behavior from the source.
+
+### Check examples before paying for trials
+
+A good regression task fails on a known broken version and passes on the fixed version. Add a second input that already works so you can catch changes that break existing behavior. Try the [Vue example suite](examples/vue/README.md) to see how one additional input changes the result.
+
+In **Add task**, choose **Add example**. Enter a repository-relative module path, an exported function name, a JSON array of arguments and the expected JSON value. Use **Check examples** to compare each starting commit with the current committed HEAD without a worker or judge. Local edits to the source file are excluded. Review the inputs and only approve trusted code.
+
+- **Passed both** means these examples alone cannot distinguish the versions. Try a boundary case in **Edit examples** and run the check again.
+- If HEAD fails, check the expectation and the implementation. A missing file, unavailable import or execution failure is a separate error.
+- If the commits are identical, choose a starting commit from before the fix. The comparison needs two different snapshots.
+
+For example, the following optional Factory Code extension in a task YAML file checks a standalone checkout function.
+
+```yaml
+x-factory-code:
+  examples:
+    file: src/checkout.ts
+    export: total
+    cases:
+      - args: [24, 0]
+        expected: 0
+      - args: [24, 2]
+        expected: 48
+```
+
+Local checks support up to 12 cases per task and 30 tasks per replay. Use standalone JS or erasable TypeScript ES modules with JSON inputs and results. Each case gets fresh module state. Imports, package dependencies and browser APIs are unavailable. The runner limits time and memory. It still executes project code, so review the named functions and trust the checkout before running them.
+
+A regular evaluation with examples also checks the worker’s resulting file before judging. A mismatch fails that trial and skips the judge. Matching examples still require the rubric judge to pass. Sketchcast uses its own runner and cannot run these checks.
 
 ## Create or edit a factory
 

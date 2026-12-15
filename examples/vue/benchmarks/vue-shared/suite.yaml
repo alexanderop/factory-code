@@ -1,0 +1,6 @@
+name: Vue shared helpers
+description: Check which examples catch historical regressions in Vue's code frames and CSS variables.
+scopeMode: task
+tasks: [reversed-range, css-quotes, ordinary-range]
+configurations:
+  - name: Current factory

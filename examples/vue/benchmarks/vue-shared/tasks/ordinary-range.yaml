@@ -1,0 +1,11 @@
+title: Multiline source ranges
+prompt: In generateCodeFrame, return an empty string for a reversed range even when it crosses a line break. Preserve the caret position for forward selections.
+successCriteria: A valid one-character selection should preserve the caret. Reversed selections should return an empty string.
+startingRepoRefs: [github.com:vuejs/core@bdeac377c7b85888193b49ac187e927636cc40bc]
+x-factory-code:
+  examples:
+    file: packages/shared/src/codeframe.ts
+    export: generateCodeFrame
+    cases:
+      - args: ["one\ntwo", 0, 1]
+        expected: "1  |  one\n   |  ^\n2  |  two"

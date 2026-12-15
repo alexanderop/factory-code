@@ -1,3 +1,19 @@
+import { modelLabel, noAgent } from "../../../shared/evaluations.ts";
+import {
+  networkSwitch,
+  offlineControls,
+  modelControls,
+  option,
+} from "./sandbox.ts";
+import {
+  editExamples,
+  parseExamples,
+  editor,
+  calibration,
+  checks,
+  guidance,
+  reviewExamples,
+} from "./examples.ts";
 import { Html } from "@effect/ui/html";
 import {
   EvalAction,
@@ -120,7 +136,10 @@ function capture(h: H, m: Panel, c: Catalog) {
     );
   }
 
+  const example = parseExamples(m);
+
   const valid =
+    !example.error &&
     f.title.length <= 200 &&
     [f.title, f.prompt, f.criteria].every(
       (x) => x.trim() && x.length <= 32000,
@@ -156,6 +175,7 @@ function capture(h: H, m: Panel, c: Catalog) {
           "List observable requirements and the tests that prove them.",
         ),
         input("base", "Starting commit", c.head),
+        !c.sketchcast && editor(h, m, example.error),
         h.p(
           "Check for private data. This writes the task and suite YAML in your checkout. Nothing is committed.",
         ),
@@ -177,6 +197,9 @@ function capture(h: H, m: Panel, c: Catalog) {
                 prompt: f.prompt,
                 criteria: f.criteria,
                 base: f.base,
+                ...(example.examples
+                  ? { examples: example.examples }
+                  : undefined),
               }),
             )
           : Event.Back(),
@@ -186,48 +209,68 @@ function capture(h: H, m: Panel, c: Catalog) {
 }
 
 function setup(h: H, m: Panel, p: Props, c: Catalog, suite: Suite) {
-  const n = m.tasks.length * m.variants.length * Number(m.fields.reps);
-  const budget = m.simulation ? 0 : Number(m.fields.budget);
+  const count = m.offline ? m.localIds.length : m.variants.length;
+
+  const examples = suite.tasks.filter(
+    (t) => m.tasks.includes(t.id) && t.examples,
+  );
+
+  const tasks = m.offline ? examples.map((t) => t.id) : m.tasks;
+  const n = tasks.length * count * Number(m.fields.reps);
+  const budget = m.simulation || m.offline ? 0 : Number(m.fields.budget);
 
   const oversized =
-    m.variants.includes("Studio draft") && p.draft.length > 262144;
+    !m.offline &&
+    m.variants.includes("Studio draft") &&
+    p.draft.length > 262144;
 
   const ready = !!n && n <= 60 && budget >= 0 && budget <= 10000 && !oversized;
 
-  function option(
-    kind: "tasks" | "variants",
-    value: string,
-    name: string,
-    detail: string,
-  ) {
-    const yes = m[kind].includes(value);
+  const available = choices(suite, p, c);
 
-    return h.button
-      .key(value)
-      .class("ev-choice", yes && "chosen")
-      .attrs({ "aria-pressed": String(yes), "aria-label": name })
-      .on("click", Event.Toggle({ kind, value }))
-      .children(
-        h.span.class("ev-check").children(yes && Icon(h, "Check", 14)),
-        h.span.children(h.strong(name), h.small(detail)),
-      );
-  }
+  const localReady =
+    !!c.sandbox &&
+    m.localIds.length <= 8 &&
+    m.localIds.every(
+      (id) =>
+        id === noAgent || c.sandbox?.models.some((model) => model.id === id),
+    );
+
+  const launchable =
+    ready && (m.offline ? localReady : !c.blocked) && !m.request;
 
   return h.div.class("ev-form").children(
     back(h),
     heading(h, "New evaluation", suite.name + " · " + p.name),
+    !c.sketchcast && networkSwitch(h, m),
+    m.offline
+      ? offlineControls(h, m, c, suite)
+      : h.div.class("ev-box").children(
+          h.h3("Compare configurations"),
+          oversized && h.p("Limit the Studio draft to 262,144 characters."),
+          available.map((v) =>
+            option(h, m, "variants", v.name, v.name, v.description),
+          ),
+          !c.sketchcast &&
+            modelControls(
+              h,
+              m,
+              available.map((x) => x.name),
+            ),
+          h.div.class("ev-rule"),
+          h.h3("Benchmark tasks"),
+          suite.tasks.map((t) =>
+            option(
+              h,
+              m,
+              "tasks",
+              t.id,
+              t.title,
+              t.base.slice(0, 8) + " · " + t.id,
+            ),
+          ),
+        ),
     h.div.class("ev-box").children(
-      h.h3("Compare configurations"),
-      oversized && h.p("Limit the Studio draft to 262,144 characters."),
-      choices(suite, p, c).map((v) =>
-        option("variants", v.name, v.name, v.description),
-      ),
-      h.div.class("ev-rule"),
-      h.h3("Benchmark tasks"),
-      suite.tasks.map((t) =>
-        option("tasks", t.id, t.title, t.base.slice(0, 8) + " · " + t.id),
-      ),
-      h.div.class("ev-rule"),
       h.div.class("ev-line").children(
         "Repetitions per task",
         dropdown(
@@ -249,7 +292,8 @@ function setup(h: H, m: Panel, p: Props, c: Catalog, suite: Suite) {
             (v) => Event.Mode({ simulation: v === "Offline" }),
           ),
         ),
-      !m.simulation &&
+      !m.offline &&
+        !m.simulation &&
         h.div.class("ev-line").children(
           "Stop after reported spend (USD)",
           h.input
@@ -264,6 +308,23 @@ function setup(h: H, m: Panel, p: Props, c: Catalog, suite: Suite) {
             .value(m.fields.budget)
             .on("input", (e) => field("budget", e.value)),
         ),
+      examples.length > 0 &&
+        h.div
+          .class("ev-examples")
+          .children(
+            h.strong("Required examples"),
+            h.p(
+              m.offline
+                ? "Run only trusted modules. A separate local process checks each result. Models never receive these examples."
+                : "Confirm only if you trust this code. These functions run locally on each worker’s changes. A mismatch fails the trial before judging.",
+            ),
+            m.offline &&
+              m.localIds.some((id) => id !== noAgent) &&
+              h.p(
+                "Describe the required behavior in the request. Models cannot see the rubric.",
+              ),
+            reviewExamples(h, examples, m.offline),
+          ),
       !m.simulation &&
         budget > 0 &&
         h.p(
@@ -272,11 +333,13 @@ function setup(h: H, m: Panel, p: Props, c: Catalog, suite: Suite) {
       h.p(
         m.simulation
           ? "Runs the trusted Sketchcast project script with simulated workers and judge. No quality scores."
-          : c.sketchcast
-            ? "Runs the project’s bench.mjs with unrestricted local commands and paid Claude calls. Writes reports to .factory/bench."
-            : "Each trial starts a local factory thread in a fresh worktree. Approve gates in that thread. The " +
-              c.judge +
-              " judge receives criteria, reports and a patch. Provider charges may apply.",
+          : m.offline
+            ? "No cloud calls or judge. Every example must pass."
+            : c.sketchcast
+              ? "Runs the project’s bench.mjs with unrestricted local commands and paid Claude calls. Writes reports to .factory/bench."
+              : "Each trial starts a local factory thread in a fresh worktree. Approve gates in that thread. The " +
+                c.judge +
+                " judge receives criteria, reports and a patch. Provider charges may apply.",
       ),
     ),
     h.div.class("ev-line").children(
@@ -286,8 +349,8 @@ function setup(h: H, m: Panel, p: Props, c: Catalog, suite: Suite) {
           n > 60
             ? "Limit the selection to 60 trials."
             : [
-                plural(m.tasks.length, "task"),
-                plural(m.variants.length, "setup"),
+                plural(tasks.length, "task"),
+                plural(count, "setup"),
                 plural(Number(m.fields.reps), "repetition"),
               ].join(" × "),
         ),
@@ -296,27 +359,47 @@ function setup(h: H, m: Panel, p: Props, c: Catalog, suite: Suite) {
         ? Button(h, {
             label: "Review launch",
             icon: "Play",
-            disabled: !ready || !!m.request || !!c.blocked,
+            disabled: !launchable,
             onClick: Event.Confirm(),
           })
         : Button(h, {
             variant: "primary",
             icon: "Play",
-            label: m.simulation ? "Run offline" : "Confirm paid run",
-            disabled: !ready || !!m.request || !!c.blocked,
-            onClick: ready
-              ? request(
-                  EvalAction.cases.Start.make({
-                    suite: suite.id,
-                    revision: c.revision,
-                    tasks: m.tasks,
-                    variants: m.variants,
-                    reps: Number(m.fields.reps),
-                    simulation: m.simulation,
-                    budget,
-                    draft: m.variants.includes("Studio draft") ? p.draft : "",
-                  }),
-                )
+            label: m.offline
+              ? "Run in sandbox"
+              : m.simulation
+                ? "Run offline"
+                : "Confirm paid run",
+            disabled: !launchable,
+            onClick: launchable
+              ? m.offline
+                ? request(
+                    EvalAction.cases.Sandbox.make({
+                      revision: c.revision,
+                      suite: suite.id,
+                      tasks,
+                      reps: Number(m.fields.reps),
+                      models: m.localIds,
+                      policy: m.policy,
+                    }),
+                  )
+                : request(
+                    EvalAction.cases.Start.make({
+                      suite: suite.id,
+                      revision: c.revision,
+                      tasks,
+                      variants: m.variants,
+                      models: m.models.filter((x) =>
+                        m.variants.includes(modelLabel(x)),
+                      ),
+                      omitSkills: m.omitSkills,
+                      reps: Number(m.fields.reps),
+                      simulation: m.simulation,
+                      budget,
+                      approveExamples: examples.length > 0,
+                      draft: m.variants.includes("Studio draft") ? p.draft : "",
+                    }),
+                  )
               : Event.Back(),
           }),
     ),
@@ -324,9 +407,13 @@ function setup(h: H, m: Panel, p: Props, c: Catalog, suite: Suite) {
       h.p
         .class("ev-warning")
         .children(
-          "Confirm " +
-            n +
-            " local trials. Workers may run commands, edit files and incur charges.",
+          m.offline
+            ? "Confirm " +
+                n +
+                " sandbox trials with network and skills disabled."
+            : "Confirm " +
+                n +
+                " local trials. Workers may run commands, edit files and incur charges.",
         ),
   );
 }
@@ -356,6 +443,23 @@ type Row = ReturnType<typeof groups>[number];
 function matrix(h: H, m: Panel, r: Evaluation, rows: Row[], selected: string) {
   const changes = rows.filter((x) => x.change === "Improved").length;
   const bad = rows.filter((x) => x.change === "Regressed");
+
+  const controls = rows.filter(
+    (x) => x.change === "Unchanged" && x.trials[0][0]?.status === "Passed",
+  );
+
+  const alreadyPassing =
+    r.source === "Sandbox"
+      ? r.suite.tasks.filter((task) =>
+          r.trials.some(
+            (t) =>
+              t.task === task.id &&
+              t.variant === noAgent &&
+              t.status === "Passed",
+          ),
+        )
+      : [];
+
   const done = r.trials.filter((t) => !pending(t)).length;
 
   return h.div.class("ev-box", "ev-matrix").children(
@@ -406,25 +510,37 @@ function matrix(h: H, m: Panel, r: Evaluation, rows: Row[], selected: string) {
           ? h.span(
               "Offline check · Simulated results are excluded from pass rates.",
             )
-          : r.suite.variants.length >= 2
+          : r.source === "Calibration"
             ? h.div
                 .class("ev-flex")
                 .children(
-                  h.strong.class("Improved").children(changes + " improved"),
                   h.strong
-                    .class("Regressed")
-                    .children(bad.length + " regressed"),
+                    .class("Improved")
+                    .children(changes + " caught a difference"),
+                  h.span(controls.length + " passed both"),
                   h.span(
-                    rows.filter((x) => x.change === "Unchanged").length +
-                      " unchanged",
+                    rows.length - changes - controls.length + " need review",
                   ),
-                  r.suite.variants.length > 2 && "A vs B",
                 )
-            : h.span(
-                r.trials.length +
-                  " recorded trial" +
-                  (r.trials.length === 1 ? "" : "s"),
-              ),
+            : r.suite.variants.length >= 2
+              ? h.div
+                  .class("ev-flex")
+                  .children(
+                    h.strong.class("Improved").children(changes + " improved"),
+                    h.strong
+                      .class("Regressed")
+                      .children(bad.length + " regressed"),
+                    h.span(
+                      rows.filter((x) => x.change === "Unchanged").length +
+                        " unchanged",
+                    ),
+                    r.suite.variants.length > 2 && "A vs B",
+                  )
+              : h.span(
+                  r.trials.length +
+                    " recorded trial" +
+                    (r.trials.length === 1 ? "" : "s"),
+                ),
       bad.length > 0 &&
         Button(h, {
           variant: "plain",
@@ -439,6 +555,14 @@ function matrix(h: H, m: Panel, r: Evaluation, rows: Row[], selected: string) {
           onClick: request(EvalAction.cases.Cancel.make({ id: r.id })),
         }),
     ),
+    alreadyPassing.length > 0 &&
+      h.p
+        .class("ev-warning")
+        .children(
+          "Already passes without an agent · " +
+            alreadyPassing.map((task) => task.title).join(", ") +
+            ". Add an example that fails on the starting commit before crediting a fix.",
+        ),
     r.source !== "Simulation" &&
       r.trials.some((t) => !["Passed", "Failed"].includes(t.status)) &&
       h.p(
@@ -447,14 +571,23 @@ function matrix(h: H, m: Panel, r: Evaluation, rows: Row[], selected: string) {
   );
 }
 
-function trialCard(h: H, m: Panel, t: Trial, variant: string) {
+function trialCard(
+  h: H,
+  m: Panel,
+  t: Trial,
+  task: Suite["tasks"][number],
+  offline: boolean,
+) {
   const showTrace = m.fields.tab === "Trace";
 
   return h.article.class("ev-trial").children(
     h.div
       .class("ev-line")
       .children(
-        h.strong(variant + " · " + t.repetition),
+        h.strong(
+          t.variant +
+            (t.checks && !t.thread && !offline ? "" : " · " + t.repetition),
+        ),
         h.span
           .class("ev-status", t.status)
           .children(mark(h, t.status), t.status),
@@ -466,6 +599,7 @@ function trialCard(h: H, m: Panel, t: Trial, variant: string) {
       : m.fields.tab === "Patch"
         ? h.pre(t.patch || "No patch retained for this trial.")
         : h.div.children(
+            checks(h, t, task),
             t.label &&
               !["pass", "fail"].includes(t.label) &&
               h.strong
@@ -479,11 +613,15 @@ function trialCard(h: H, m: Panel, t: Trial, variant: string) {
             ),
           ),
     h.small(
-      [
-        time(t.seconds),
-        "Worker " + money(t.cost),
-        "Judge " + money(t.judgeCost),
-      ].join("  ·  "),
+      offline
+        ? time(t.seconds) + " · Offline sandbox"
+        : t.checks && !t.thread
+          ? time(t.seconds) + " · Local check"
+          : [
+              time(t.seconds),
+              "Worker " + money(t.cost),
+              "Judge " + money(t.judgeCost),
+            ].join("  ·  "),
     ),
     t.thread &&
       Button(h, {
@@ -555,7 +693,17 @@ function breakdown(h: H, m: Panel, r: Evaluation, rows: Row[], row: Row) {
                 ),
               h.span.children(
                 x.task.title,
-                h.small.class(status).children(status),
+                h.small
+                  .class(status)
+                  .children(
+                    r.source === "Calibration" && x.change
+                      ? x.change === "Improved"
+                        ? "Caught a difference"
+                        : x.trials[1][0]?.status === "Passed"
+                          ? "Passed both"
+                          : "Review HEAD"
+                      : status,
+                  ),
               ),
             );
         }),
@@ -567,8 +715,17 @@ function breakdown(h: H, m: Panel, r: Evaluation, rows: Row[], row: Row) {
             h.h3(task.title),
             task.base && h.code(task.base.slice(0, 8)),
           ),
+        r.source === "Calibration" &&
+          guidance(
+            h,
+            current.trials,
+            task.base === r.suite.variants[1]?.description,
+          ),
         h.div.class("ev-tabs").children(
-          ["Evidence", "Trace", "Patch", "Task"].map((tab) =>
+          (r.source === "Calibration"
+            ? ["Evidence", "Trace", "Task"]
+            : ["Evidence", "Trace", "Patch", "Task"]
+          ).map((tab) =>
             h.button
               .attr("aria-pressed", String(m.fields.tab === tab))
               .on("click", field("tab", tab))
@@ -585,12 +742,15 @@ function breakdown(h: H, m: Panel, r: Evaluation, rows: Row[], row: Row) {
                 task.criteria && h.pre(task.criteria),
                 h.strong(r.suite.scorer),
                 h.pre(r.suite.rubric),
+                reviewExamples(h, [task]),
               )
           : h.div
               .class("ev-pair")
               .children(
                 current.trials.flatMap((group) =>
-                  group.map((t) => trialCard(h, m, t, t.variant)),
+                  group.map((t) =>
+                    trialCard(h, m, t, task, r.source === "Sandbox"),
+                  ),
                 ),
               ),
         !m.catalog?.active &&
@@ -598,6 +758,12 @@ function breakdown(h: H, m: Panel, r: Evaluation, rows: Row[], row: Row) {
             .find((s) => s.id === r.suite.id)
             ?.tasks.some((t) => t.id === task.id) &&
           h.div.class("ev-end").children(
+            !m.catalog?.sketchcast &&
+              Button(h, {
+                label: "Edit examples",
+                variant: "plain",
+                onClick: Event.EditExamples({ task: task.id }),
+              }),
             r.source === "Live" &&
               current.trials.flat().some((t) => t.status === "Failed") &&
               Button(h, {
@@ -619,12 +785,13 @@ function breakdown(h: H, m: Panel, r: Evaluation, rows: Row[], row: Row) {
                     .slice(0, 8000),
                 }),
               }),
-            Button(h, {
-              label: "Rerun task",
-              variant: "plain",
-              icon: "RotateCcw",
-              onClick: Event.Setup({ task: task.id }),
-            }),
+            r.source !== "Calibration" &&
+              Button(h, {
+                label: "Rerun task",
+                variant: "plain",
+                icon: "RotateCcw",
+                onClick: Event.Setup({ task: task.id }),
+              }),
           ),
       ),
     ),
@@ -662,6 +829,13 @@ function results(h: H, m: Panel, c: Catalog) {
           onClick: Event.Capture(),
           disabled: !!c.active,
         }),
+        suite.tasks.some((t) => t.examples) &&
+          Button(h, {
+            label: "Check examples",
+            icon: "FlaskConical",
+            onClick: Event.Calibrate(),
+            disabled: !!c.active,
+          }),
         Button(h, {
           label: "New evaluation",
           icon: "Play",
@@ -684,13 +858,17 @@ function results(h: H, m: Panel, c: Catalog) {
             .class("ev-tag", run?.source)
             .children(
               Icon(h, "FlaskConical", 14),
-              run?.source === "History"
-                ? "Imported report"
-                : run?.source === "Simulation"
-                  ? "Offline simulation"
-                  : run
-                    ? "Live evaluation"
-                    : "Benchmark suite",
+              run?.source === "Sandbox"
+                ? "Offline sandbox"
+                : run?.source === "Calibration"
+                  ? "Example check"
+                  : run?.source === "History"
+                    ? "Imported report"
+                    : run?.source === "Simulation"
+                      ? "Offline simulation"
+                      : run
+                        ? "Live evaluation"
+                        : "Benchmark suite",
             ),
           h.span(plural((run?.suite ?? suite).tasks.length, "task")),
           run && h.span(plural(run.trials.length, "trial")),
@@ -709,6 +887,33 @@ function results(h: H, m: Panel, c: Catalog) {
           run?.id,
         ),
     ),
+    run?.sandbox &&
+      h.p
+        .class("ev-desc")
+        .children(
+          "Network, tools and skills disabled · AGENTS.md " +
+            (run.sandbox.agentsFile ? "allowed" : "excluded") +
+            " · Temperature " +
+            run.sandbox.temperature +
+            " · " +
+            run.sandbox.seconds +
+            "s per response",
+        ),
+    run?.omitSkills &&
+      h.p.class("ev-desc").children("Factory skill prompts omitted"),
+    (run?.source === "Calibration" || run?.source === "Sandbox") &&
+      run.revision !== c.revision &&
+      h.p
+        .class("ev-warning")
+        .children(
+          "The project or examples changed since this check. Run it again for current results.",
+        ),
+    run?.source === "Calibration" &&
+      h.p
+        .class("ev-help")
+        .children(
+          "Local example check · Starting commit vs committed HEAD. No workers or judges ran.",
+        ),
     run?.source === "History" &&
       h.p
         .class("ev-help")
@@ -731,13 +936,17 @@ function results(h: H, m: Panel, c: Catalog) {
       : h.div.class("ev-box").children(
           h.h3("Ready to evaluate"),
           suite.tasks.map((t) =>
-            h.div
-              .class("ev-ready")
-              .children(
-                h.strong(t.title),
-                h.code(t.base.slice(0, 8)),
-                h.p(t.prompt),
-              ),
+            h.div.class("ev-ready").children(
+              h.strong(t.title),
+              h.code(t.base.slice(0, 8)),
+              h.p(t.prompt),
+              !c.sketchcast &&
+                Button(h, {
+                  label: t.examples ? "Edit examples" : "Add examples",
+                  variant: "plain",
+                  onClick: Event.EditExamples({ task: t.id }),
+                }),
+            ),
           ),
         ),
   );
@@ -824,13 +1033,19 @@ export const Evaluations = Html.component({
                 .attr("role", "status")
                 .children(m.notice),
             c?.issues.map((issue) => h.div.class("ev-warning").children(issue)),
-            c?.blocked && h.div.class("ev-warning").children(c.blocked),
+            c?.blocked &&
+              !(m.view === "Setup" && m.offline) &&
+              h.div.class("ev-warning").children(c.blocked),
             c &&
               (m.view === "Capture"
                 ? capture(h, m, c)
-                : m.view === "Setup" && suite
-                  ? setup(h, m, h.props, c, suite)
-                  : results(h, m, c)),
+                : m.view === "EditExamples" && suite
+                  ? editExamples(h, m, c, suite)
+                  : m.view === "Calibrate" && suite
+                    ? calibration(h, m, c, suite)
+                    : m.view === "Setup" && suite
+                      ? setup(h, m, h.props, c, suite)
+                      : results(h, m, c)),
           ),
         ),
     );

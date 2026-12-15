@@ -1,0 +1,13 @@
+title: Quotes in CSS variable names
+prompt: In getEscapedCssVarName, a double quote needs three preceding backslashes when doubleEscape is true and one otherwise. Preserve how other punctuation is escaped.
+successCriteria: Verify both the double-escaped server value and the single-escaped client value.
+startingRepoRefs: [github.com:vuejs/core@9817c80187bec6a3344c74d65fac92262de0fcdd]
+x-factory-code:
+  examples:
+    file: packages/shared/src/escapeHtml.ts
+    export: getEscapedCssVarName
+    cases:
+      - args: ['a"b', true]
+        expected: 'a\\\"b'
+      - args: ['a"b', false]
+        expected: 'a\"b'

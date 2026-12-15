@@ -67,7 +67,11 @@ function routes(to: Routes): Edge[] {
     : to.map((e) => ({ to: e.stage, when: e.when }));
 }
 
-export function readFactory(project: string, draft?: string): Factory | null {
+export function readFactory(
+  project: string,
+  draft?: string,
+  omitSkills = false,
+): Factory | null {
   const paths = [
     "factory.yaml",
     "factory/factory.yaml",
@@ -240,7 +244,7 @@ export function readFactory(project: string, draft?: string): Factory | null {
       "The Sketchcast runner needs its attached repository and local runner files.",
     );
   const loadHooks = hookLoader(project, def, localRepo, sketchcast);
-  const shared = skills("skills");
+  const shared = omitSkills ? [] : skills("skills");
   const workers: Worker[] = [];
 
   for (const dir of readdirSync(safe("workers"), { withFileTypes: true })) {
@@ -275,7 +279,7 @@ export function readFactory(project: string, draft?: string): Factory | null {
 
     const assigned = new Map([
       ...shared,
-      ...skills("workers/" + dir.name + "/skills"),
+      ...(omitSkills ? [] : skills("workers/" + dir.name + "/skills")),
     ]);
 
     const body = [match[2].trim(), ...assigned.values()].join("\n\n");

@@ -16,8 +16,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=5">
-  <script defer src="page.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=7">
+  <script defer src="page.js?v=7"></script>
 </head>
 <body id="top">
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -92,6 +92,17 @@
         <li><h3>Review before continuing</h3><p>At an approval gate, open the diff, leave a note and decide whether the next stage should run.</p></li>
       </ol>
     </section>
+    <section class="wrap split" id="prototypes" aria-labelledby="prototypes-title">
+      <div>
+        <p class="label">Prototypes in chat</p>
+        <h2 id="prototypes-title">Try the idea before you build it.</h2>
+        <p>Ask for a night train seat picker and try it right in the conversation. Add a live fare with a follow-up, then see how it looks in your project’s colors.</p>
+        <a class="link" data-film="prototypes" href="assets/prototypes.mp4">Watch the demo · 0:45 <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/></svg></a>
+      </div>
+      <a class="frame film-preview" data-film="prototypes" href="assets/prototypes.mp4" aria-label="Play Prototypes in chat">
+        <img src="assets/prototypes.jpg" width="1920" height="1080" loading="lazy" alt="">
+      </a>
+    </section>
     <section class="wrap split" id="install" aria-labelledby="start">
       <div>
         <p class="label">Installation</p>
@@ -146,6 +157,14 @@
         <option value="109.98">1:50 · Watch the fix</option>
         <option value="118.48">1:58 · Workflow and skill</option>
       </select>
+      <select aria-label="Jump to chapter" id="prototypes-chapters" hidden>
+        <option value="0">0:00 · A night train seat picker</option>
+        <option value="2.91">0:03 · Ask in chat</option>
+        <option value="13.12">0:13 · Add a live fare</option>
+        <option value="22.5">0:23 · Generate a design system</option>
+        <option value="33.5">0:34 · Apply project styles</option>
+        <option value="41.18">0:41 · Revisit earlier versions</option>
+      </select>
       <select aria-label="Jump to chapter" id="checkout-chapters" hidden>
         <option value="0">0:00 · Define it once</option>
         <option value="14.7">0:15 · Build the workflow</option>
@@ -167,6 +186,20 @@
         <option value="157.7">2:38 · Code without a factory</option>
       </select>
       <a id="version" data-film="explainer" href="assets/explainer.mp4">How it works · 2:50</a>
+    </div>
+    <div id="prototypes-notes" hidden>
+      <p>This development preview shows Factory Code with scripted agent replies and synthetic narration. Generating a design system is optional.</p>
+      <details>
+        <summary>Read the transcript</summary>
+        <h3>Ask in chat</h3>
+        <p>How would you book two seats on a night train? In Factory Code, start by asking for a seat picker in chat. The prototype appears right in the conversation. Pick two seats. Now, what’s the total?</p>
+        <h3>Add a live fare</h3>
+        <p>Ask the agent to add a live price. Here’s the new version. One seat costs forty-nine euros. Two cost ninety-eight.</p>
+        <h3>Generate a design system</h3>
+        <p>Want it to match your app? Open Design System and choose Generate design system. Factory Code reads the colors, spacing, and typography in your project.</p>
+        <h3>Apply project styles</h3>
+        <p>Back in chat, ask the agent to use those styles. There’s our mint green. The seat picker still works. And the earlier versions stay in the thread.</p>
+      </details>
     </div>
     <div id="proof-notes">
       <p>We used scripted agents, synthetic narration and a custom skill in an isolated copy of Sketchcast. The editor recordings and 76 focused tests are real. The local runner used saved layout checks to route the work. <a data-film="checkout" href="assets/lifecycle.mp4">Watch the checkout demo · 1:44</a></p>
@@ -266,6 +299,6 @@
     <p class="disclaimer">Open Factory Spec 0.2.0 preview. This simulation uses scripted changes and runs checkout checks in your browser. The desktop app runs workflows locally. <a href="assets/checkout/runs.json">View the checkout test results</a>.</p>
     <script type="application/json" id="sample-paths">[{"path": [{"id": "investigate", "worker": "reviewer"}, {"id": "implement", "worker": "developer"}, {"id": "review", "worker": "reviewer", "approval": "Run the checkout tests?"}, {"id": "verify", "worker": "developer"}], "excerpt": "review:\n  worker: reviewer\n  gates:\n    release:\n      prompt: Run the checkout tests?", "revision": "430c0486"}, {"path": [{"id": "investigate", "worker": "reviewer"}, {"id": "implement", "worker": "developer"}, {"id": "review", "worker": "reviewer"}, {"id": "verify", "worker": "developer"}], "excerpt": "review:\n  worker: reviewer\n  to: verify", "revision": "8b3b56b8"}]</script>
   </dialog>
-  <script src="review.js?v=5" defer></script>
+  <script src="review.js?v=7" defer></script>
 </body>
 </html>

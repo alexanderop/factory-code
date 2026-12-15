@@ -3,7 +3,14 @@ const video = dialog.querySelector("video");
 const version = document.getElementById("version");
 const movie = document.querySelector(".movie");
 
+const filmLinks = new Map([
+  ["#watch", "proof"],
+  ["#explainer", "explainer"],
+  ["#watch-prototypes", "prototypes"],
+]);
+
 const films = {
+  prototypes: ["prototypes", "prototypes-portrait", "prototypes", "Prototypes in chat · Factory Code"],
   proof: ["first-feature", "first-feature-portrait", "first-feature", "Sam’s first feature"],
   checkout: ["lifecycle", "lifecycle-portrait", "lifecycle", "Checkout workflow"],
   explainer: ["explainer", "explainer-portrait", "explainer", "How a software factory works"],
@@ -11,6 +18,7 @@ const films = {
 };
 
 const chapterMenus = {
+  prototypes: document.getElementById("prototypes-chapters"),
   proof: document.getElementById("chapters"),
   checkout: document.getElementById("checkout-chapters"),
   explainer: document.getElementById("long-chapters"),
@@ -38,6 +46,16 @@ function playFilm(id) {
   }
 
   video.setAttribute("aria-label", title);
+  const action = dialog.querySelector(".film-tools .primary");
+
+  if (id === "prototypes") {
+    action.textContent = "Install locally →";
+    action.href = "#install";
+  } else {
+    action.textContent = "Try checkout →";
+    action.href = "#try";
+  }
+
   version.dataset.film = id === "proof" ? "explainer" : "proof";
   version.textContent = id === "proof" ? "How it works · 2:50" : "Sam’s first feature · 2:14";
   version.href = id === "proof" ? "assets/explainer.mp4" : movie.href;
@@ -91,7 +109,7 @@ dialog.addEventListener("click", (event) => {
 dialog.addEventListener("close", () => {
   video.pause();
 
-  if (["#watch", "#explainer"].includes(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  if (filmLinks.has(location.hash)) history.replaceState(null, "", location.pathname + location.search);
 });
 
 function switchChoice(button, key) {

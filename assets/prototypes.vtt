@@ -1,0 +1,46 @@
+WEBVTT
+
+00:00:00.450 --> 00:00:02.862
+How would you book two seats on a night train?
+
+00:00:03.212 --> 00:00:07.053
+In Factory Code, start by asking for a seat picker in chat.
+
+00:00:07.753 --> 00:00:10.571
+The prototype appears right in the conversation.
+
+00:00:10.871 --> 00:00:13.304
+Pick two seats. Now, what's the total?
+
+00:00:13.854 --> 00:00:16.074
+Ask the agent to add a live price.
+
+00:00:16.774 --> 00:00:18.050
+Here’s the new version.
+
+00:00:18.050 --> 00:00:21.800
+One seat costs €49. Two cost €98.
+
+00:00:22.510 --> 00:00:24.068
+Want it to match your app?
+
+00:00:24.368 --> 00:00:26.080
+Open Design system
+
+00:00:26.080 --> 00:00:28.050
+and choose Generate design system.
+
+00:00:28.610 --> 00:00:31.250
+Factory Code reads the colors, spacing,
+
+00:00:31.250 --> 00:00:33.316
+and typography in your project.
+
+00:00:34.026 --> 00:00:37.142
+Back in chat, ask the agent to use those styles.
+
+00:00:37.892 --> 00:00:40.838
+There’s our mint green. The seat picker still works.
+
+00:00:41.188 --> 00:00:43.493
+And the earlier versions stay in the thread.

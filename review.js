@@ -146,18 +146,19 @@
 
   function navigate() {
     const hash = location.hash;
+    const film = filmLinks.get(hash);
 
     if (hash !== "#try" && panel.open) panel.close();
 
-    if (hash !== "#watch" && hash !== "#explainer" && dialog.open) dialog.close();
+    if (!film && dialog.open) dialog.close();
 
     if (hash === "#try" && !panel.open) {
       approval.checked = true;
       reset();
       panel.showModal();
       panel.scrollTop = 0;
-    } else if (hash === "#watch" || hash === "#explainer") {
-      playFilm(hash === "#watch" ? "proof" : "explainer");
+    } else if (film) {
+      playFilm(film);
     }
 
     if (hash === "#install") document.getElementById("install").scrollIntoView();

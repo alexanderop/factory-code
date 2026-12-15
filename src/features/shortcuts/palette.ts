@@ -1,3 +1,4 @@
+import { availability } from "../workspacePanel/state.ts";
 import { matchingProjects } from "../projects/state.ts";
 import { available, launchRequest } from "../actions/state.ts";
 import { canAsk } from "../../../shared/sideChats.ts";
@@ -51,6 +52,13 @@ function extraActions(m: Model): PaletteItem[] {
     m.data.projects[0];
 
   const links = [
+    {
+      icon: "Palette",
+      label: "Project design",
+      aliases: "design system tokens prototypes",
+      message: Msg.OpenSurface({ tab: "Design" }),
+      available: availability(m).Design,
+    },
     {
       icon: "Cloud",
       label: "AWS CloudWatch Logs",

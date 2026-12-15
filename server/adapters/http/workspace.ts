@@ -6,6 +6,8 @@ import {
   EvalRequest,
   type Catalog as EvaluationCatalog,
 } from "../../../shared/evaluations.ts";
+import { DesignRequest, type DesignReply } from "../../../shared/design.ts";
+import { designJobs } from "../design/service.ts";
 import { AwsRequest, AwsQuery, type AwsReply } from "../../../shared/aws.ts";
 import { localThread } from "../../../shared/linkedPulls.ts";
 import type { AwsHost } from "../aws/host.ts";
@@ -128,6 +130,7 @@ export function listener(
   aws?: AwsHost,
 ) {
   const { store } = engine;
+  const designs = designJobs(store);
   const machine = hostName();
 
   const benchmarks = home
@@ -178,6 +181,7 @@ export function listener(
       | ReturnType<typeof store.state>
       | typeof Reply.Type
       | BrowserReply
+      | DesignReply
       | AwsReply
       | EvaluationCatalog
       | ContextResult
@@ -234,6 +238,31 @@ export function listener(
 
         if (url === "/api/uploads" || url.startsWith("/api/uploads/"))
           return await uploadRequest(req, res, origin, uploads);
+
+        const version =
+          /^\/api\/prototype\/([a-zA-Z0-9_-]+)\/(showcase|proposed|[a-f0-9-]+)$/.exec(
+            url,
+          );
+
+        if (version && req.method === "GET") {
+          const book = store.designBook(version[1]);
+
+          let item: string | undefined;
+
+          if (version[2] === "proposed") item = book.review?.proposal?.showcase;
+          else if (version[2] === "showcase") item = book.kit?.showcase;
+          else item = book.versions.find((v) => v.id === version[2])?.html;
+
+          if (!item) return send(res, "Missing prototype", 404);
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": policy,
+          });
+
+          return res.end(documentFor(item));
+        }
 
         const preview = /^\/api\/html\/((?:remote-)?[a-f0-9-]+)\/(\d+)$/.exec(
           url,
@@ -341,6 +370,7 @@ export function listener(
             "/api/servers",
             "/api/terminal",
             "/api/evaluations",
+            "/api/design",
             "/api/aws",
             "/api/agent-aws",
             "/api/browser",
@@ -377,6 +407,13 @@ export function listener(
               res,
               benchmarks.request(Schema.decodeUnknownSync(EvalRequest)(data)),
             );
+          }
+
+          if (url === "/api/design") {
+            if (!Schema.is(DesignRequest)(data))
+              return send(res, "Invalid design request.", 400);
+
+            return send(res, await designs.run(data));
           }
 
           if (url === "/api/aws" || url === "/api/agent-aws") {
@@ -709,6 +746,7 @@ export function listener(
   )
     .once("close", () => clearInterval(cleanupTimer))
     .once("close", () => benchmarks?.close())
+    .once("close", designs.close)
     .once("close", disconnectActions)
     .once("close", () => aws?.prune(new Set()))
     .once("close", stopLogins)

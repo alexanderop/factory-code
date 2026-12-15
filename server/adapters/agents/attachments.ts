@@ -47,11 +47,22 @@ export function attachments(
   threads: readonly Source[] = [],
   ask?: Ask,
   aws?: Grant,
+  design?: import("../../../shared/design.ts").Book,
 ) {
   const dir = mkdtempSync(join(tmpdir(), "factory-code-html-"));
   const command = process.execPath;
 
   try {
+    if (design)
+      writeFileSync(
+        join(dir, "design.json"),
+        JSON.stringify({ ...design, review: undefined }),
+        {
+          flag: "wx",
+          mode: 0o600,
+        },
+      );
+
     if (aws)
       writeFileSync(
         join(dir, "aws.json"),
@@ -78,6 +89,7 @@ export function attachments(
     dir,
     target,
     scope,
+    ...(design ? ["design"] : []),
     ...(browser ? ["browser"] : []),
     ...(aws ? ["aws"] : []),
     ...(threads.length ? ["threads"] : []),
@@ -184,6 +196,7 @@ export function attachments(
       "mcp__factory_code__unwatch_pull_request",
       ...(ask ? ["mcp__factory_code__ask_user"] : []),
       ...(aws ? ["mcp__factory_code__cloudwatch_investigate"] : []),
+      ...(design ? ["mcp__factory_code__design_context"] : []),
       "mcp__factory_code__html_preview",
       "mcp__factory_code__html_render",
       "mcp__factory_code__factory_inspect",

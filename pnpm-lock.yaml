@@ -110,6 +110,9 @@ importers:
       playwright:
         specifier: 1.65.1
         version: 1.65.1
+      postcss:
+        specifier: 8.5.35
+        version: 8.5.35
       sql.js:
         specifier: ^1.17.0
         version: 1.17.0

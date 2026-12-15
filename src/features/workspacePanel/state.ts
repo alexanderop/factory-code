@@ -1,3 +1,4 @@
+import { scratchId } from "../../../shared/contracts.ts";
 import { closedIssue } from "../issues/state.ts";
 import { canAsk } from "../../../shared/sideChats.ts";
 import { localThread } from "../../../shared/linkedPulls.ts";
@@ -27,6 +28,11 @@ export function availability(m: Model): Record<Surface, boolean> {
 
   return {
     Browser: workspace,
+    Design:
+      !!p &&
+      p.id !== scratchId &&
+      !p.example &&
+      (r ? localThread(r) && !r.design : m.runner === "local"),
     CloudWatch: !!r && localThread(r) && !r.design,
     Terminal: canOpenTerminal(m),
     Files: workspace && !r.missing,

@@ -1,0 +1,344 @@
+.ds-panel {
+  flex: 1;
+  min-height: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  container-type: inline-size;
+  --ds-round: calc(12px * var(--corner-scale, 1));
+}
+.ds-body,
+.ds-stack,
+.ds-start,
+.ds-card,
+.ds-frames,
+.ds-grid,
+.ds-pickers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  gap: 12px;
+}
+.ds-body {
+  padding: 18px;
+  max-width: 1280px;
+  margin: auto;
+  gap: 18px;
+}
+.ds-panel :is(h2, h3, p, pre) {
+  margin: 0;
+}
+.ds-panel h2 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+}
+.ds-panel h3 {
+  font-size: 14px;
+  font-weight: 640;
+}
+.ds-panel p {
+  color: var(--text);
+  line-height: 1.6;
+}
+.ds-panel :is(small, code, label) {
+  font-size: 12px;
+  color: var(--dim);
+}
+.ds-panel code {
+  font: 11.5px/1.5 var(--mono);
+  user-select: text;
+  white-space: pre-wrap;
+}
+.ds-panel .segments {
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.ds-panel .segments button {
+  white-space: normal;
+}
+.ds-panel .input {
+  width: 100%;
+  font-size: 13px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--text);
+}
+.ds-panel textarea {
+  resize: vertical;
+  min-height: 90px;
+  line-height: 1.55;
+}
+.ds-row,
+.ds-between {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.ds-row > .input {
+  flex: 1 1 155px;
+}
+.ds-between {
+  justify-content: space-between;
+}
+.ds-card,
+.ds-start,
+.ds-summary,
+.ds-token,
+.ds-warning {
+  background: var(--card);
+  border-radius: var(--ds-round);
+  border: 1px solid var(--edge);
+  padding: 16px;
+}
+.ds-start {
+  margin: 4cqw auto 0;
+  max-width: 510px;
+  gap: 16px;
+  padding: clamp(16px, 5cqw, 34px);
+  justify-items: start;
+}
+.ds-start h3 {
+  font-size: 21px;
+  letter-spacing: -0.6px;
+  line-height: 1.25;
+}
+.ds-start p,
+.ds-card p,
+.ds-frame p {
+  color: var(--dim);
+}
+.ds-print {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.ds-print i {
+  height: 52px;
+  flex: 0 1 36px;
+  border-radius: calc(var(--ds-round) * 0.5);
+}
+.ds-print b {
+  margin-left: 10px;
+  font:
+    44px Georgia,
+    serif;
+  letter-spacing: -4px;
+}
+.ds-warning {
+  color: var(--orange);
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.ds-summary {
+  padding: 0;
+  overflow: hidden;
+}
+.ds-summary > .ds-stack {
+  padding: 16px;
+  gap: 9px;
+}
+.ds-summary strong {
+  font-size: 12px;
+  margin-right: 8px;
+}
+.ds-spectrum {
+  display: flex;
+  height: 52px;
+}
+.ds-spectrum i {
+  flex: 1;
+  transition: flex 0.2s;
+}
+.ds-spectrum i:hover {
+  flex: 2;
+}
+.ds-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr));
+  align-items: start;
+}
+.ds-card {
+  gap: 9px;
+}
+.ds-badge,
+.ds-filter {
+  border-radius: calc(var(--ds-round) * 0.55);
+  font-size: 11.5px;
+  padding: 3px 8px;
+  background: var(--line);
+  color: var(--dim);
+}
+.ds-filter {
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.ds-filter:hover,
+.ds-filter[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--outline);
+  background: var(--hover);
+}
+.ds-tokens {
+  gap: 8px;
+}
+.ds-token {
+  padding: 0;
+}
+.ds-token > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px;
+  cursor: pointer;
+}
+.ds-token:hover {
+  border-color: var(--outline);
+}
+.ds-token > summary::-webkit-details-marker {
+  display: none;
+}
+.ds-token span {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.ds-token i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  font:
+    18px Georgia,
+    serif;
+  border: 1px solid var(--edge);
+  border-radius: calc(var(--ds-round) * 0.7);
+  background: var(--line);
+}
+.ds-token strong {
+  font: 600 12px/1.5 var(--mono);
+}
+.ds-token .ds-stack {
+  padding: 0 12px 12px;
+  gap: 6px;
+}
+.ds-token[open] svg {
+  transform: rotate(180deg);
+}
+.ds-panel iframe,
+.ds-panel pre {
+  height: 200px;
+  width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: var(--ds-round);
+  background: var(--card);
+  display: block;
+}
+.ds-panel pre {
+  white-space: pre-wrap;
+  padding: 14px;
+  font: 12px/1.55 var(--mono);
+}
+.ds-pickers {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+.ds-pickers label {
+  gap: 5px;
+}
+.ds-frame {
+  gap: 7px;
+  min-width: 0;
+}
+.ds-frame :is(iframe, pre) {
+  height: clamp(415px, 55vh, 700px);
+}
+.ds-frame iframe.ds-phone {
+  max-width: 375px;
+  margin: auto;
+}
+.ds-frame summary {
+  cursor: pointer;
+  color: var(--dim);
+}
+.ds-progress {
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent)
+    var(--line);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: ds-loading 1.6s ease infinite alternate;
+}
+@keyframes ds-loading {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-progress {
+    animation: none;
+  }
+  .ds-spectrum i {
+    transition: none;
+  }
+}
+@container (min-width:780px) {
+  .ds-frames.paired {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  .ds-frames.paired .ds-frame {
+    grid-row: span 5;
+    grid-template-rows: subgrid;
+  }
+  .ds-body {
+    padding: 26px 32px;
+  }
+  .ds-summary > .ds-stack {
+    padding: 20px;
+  }
+}
+
+.ds-update,
+.ds-change,
+.ds-change-values {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ds-change-list {
+  max-height: 45vh;
+  min-width: 0;
+}
+.ds-change {
+  border-top: 1px solid var(--edge);
+  padding: 12px 0;
+}
+.ds-change-values > div {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+}
+.ds-change-values span {
+  user-select: text;
+}
+.ds-review .ds-change-values small {
+  font-weight: 600;
+}
+.ds-review .ds-row svg {
+  color: var(--green);
+}
+.ds-review button svg {
+  color: inherit;
+}

@@ -686,6 +686,7 @@ export const initial: Model = {
 };
 
 export const Msg = UiSchema.TaggedEnum({
+  ImplementDesign: { project: S.String, text: S.String },
   AwsQuote: { id: S.String, text: S.String },
   ShowIssue: { url: S.String },
   IssueView: {

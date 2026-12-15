@@ -52,7 +52,7 @@ const parseSelection = Schema.decodeOption(
 import { WorkerError, activity, dispatch } from "./workflow.ts";
 
 export function execution(
-  store: Pick<Store, "get" | "save" | "state">,
+  store: Pick<Store, "get" | "save" | "state" | "designBook">,
   scope: Scope.Scope,
   workers: Execution,
   publishing?: ReadonlySet<string>,
@@ -488,6 +488,10 @@ export function execution(
                 }
               : undefined),
             permission: approvals?.request,
+            designBook:
+              !summarizing && !run.design && !run.remote && !run.cloud
+                ? store.designBook(run.project)
+                : undefined,
             handoffDetails: !!store.state().threadSettings.handoffDetails,
             nativeSessions: show && !!models.nativeSessions,
             streamCodex: !!models.streamCodex,

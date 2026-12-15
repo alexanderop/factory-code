@@ -1,3 +1,4 @@
+import { blankDraft } from "../drafts/sessions.ts";
 import { Workspace } from "../../app/definition.ts";
 import { SaveTerminal } from "../../app/ports.ts";
 import { arrange, layoutOf } from "../terminal/layout.ts";
@@ -11,6 +12,37 @@ import {
 } from "./state.ts";
 
 export const panelUpdates = {
+  ImplementDesign: Workspace.update(
+    "ImplementDesign",
+    ($, { project, text }) => {
+      const draft = blankDraft($.model, project);
+
+      const provider = ["codex", "claude-code"].includes(draft.provider)
+        ? draft.provider
+        : draft.data.providers.includes("codex")
+          ? "codex"
+          : "claude-code";
+
+      const next = {
+        ...draft,
+        workflow: "direct",
+        provider,
+        comparisons: [],
+        model: provider === draft.provider ? draft.model : "",
+        effort: provider === draft.provider ? draft.effort : "",
+        speed: provider === draft.provider ? draft.speed : "",
+        draft: text,
+        draftEpoch: draft.draftEpoch + 1,
+        recall: -1,
+      };
+
+      return changePanel(next, {
+        ...panelOf(next),
+        open: false,
+        maximized: false,
+      });
+    },
+  ),
   AwsQuote: Workspace.update("AwsQuote", ($, { id, text }) => {
     const m = $.model;
 

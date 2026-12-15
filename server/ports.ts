@@ -25,6 +25,11 @@ import type {
 import type { RunnerRequest } from "../shared/runner.ts";
 
 export interface Store {
+  readonly designBook: (project: string) => import("../shared/design.ts").Book;
+  readonly saveDesign: (
+    project: string,
+    book: import("../shared/design.ts").Book,
+  ) => void;
   readonly state: () => State;
   readonly subscribe: (listener: () => void) => () => void;
   readonly get: (id: string) => Run;
@@ -172,6 +177,7 @@ export type RequestPermission = (
 ) => () => void;
 
 export type AgentControl = {
+  readonly designBook?: import("../shared/design.ts").Book | undefined;
   readonly started?: (pid: number) => void;
   readonly onCompacted?: () => void;
   readonly summarizing?: boolean;

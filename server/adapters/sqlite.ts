@@ -1,3 +1,4 @@
+import { Book, emptyBook } from "../../shared/design.ts";
 import { IssueSnapshot } from "../../shared/issues.ts";
 import type { SnapshotWrite } from "../features/runs/linkedIssues.ts";
 import { PermissionMode } from "../../shared/permissions.ts";
@@ -63,6 +64,7 @@ export function openStore(home: string, providers: readonly string[]) {
  PRAGMA foreign_keys=ON;
  PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, path TEXT UNIQUE, doc TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS design_books(project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, doc TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, updated INTEGER, doc TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS issue_snapshots(run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, url TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY(run,url));
  CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, position INTEGER, doc TEXT NOT NULL, UNIQUE(run,position));
@@ -482,6 +484,26 @@ export function openStore(home: string, providers: readonly string[]) {
 
   return {
     home,
+    designBook(project: string) {
+      const row = db
+        .prepare("SELECT doc FROM design_books WHERE project=?")
+        .get(project);
+
+      return row
+        ? Schema.decodeSync(Schema.fromJsonString(Book))(String(row.doc))
+        : emptyBook;
+    },
+    saveDesign(project: string, book: Book) {
+      const doc = Schema.encodeSync(Schema.fromJsonString(Book))(book);
+
+      if (Buffer.byteLength(doc) > 6 * 1024 * 1024)
+        throw Error(
+          "Design storage is full for this project. Remove an unused version first.",
+        );
+      db.prepare(
+        "INSERT INTO design_books VALUES(?,?) ON CONFLICT(project) DO UPDATE SET doc=excluded.doc",
+      ).run(project, doc);
+    },
     currentDefaults,
     reloadDefaults,
     setEnvironments,

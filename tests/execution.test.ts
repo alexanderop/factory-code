@@ -1,3 +1,4 @@
+import { emptyBook } from "../shared/design.ts";
 import { defaultThreads } from "../shared/triage.ts";
 import { emptyModels } from "../shared/models.ts";
 import { Effect, Exit, Scope } from "effect";
@@ -76,6 +77,7 @@ it("keeps immediate progress and ignores callbacks from a previous stage", async
     const service = execution(
       {
         state: () => state,
+        designBook: () => emptyBook,
         get: () => current,
         save: (run) => {
           current = run;

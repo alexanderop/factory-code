@@ -1,3 +1,4 @@
+import { DesignPanel } from "../design/view.ts";
 import { CloudWatch } from "../aws/view.ts";
 import { Component, Mount } from "@effect/ui";
 import { Effect, Stream } from "effect";
@@ -34,6 +35,7 @@ const definitions: Record<
   Surface,
   { icon: IconName; key: string; reason: string }
 > = {
+  Design: { icon: "Palette", key: "G", reason: "Choose a local project" },
   Browser: {
     icon: "Globe",
     key: "B",
@@ -127,6 +129,19 @@ function content(
         factory &&
         h.div.class("right-panel scroll").children(pipeline(h, m, factory, r))
       );
+    case "Design":
+      return DesignPanel(h, {
+        key: p.id,
+        props: {
+          project: p.id,
+          name: p.name,
+          codex: m.data.providers.includes("codex"),
+          claude: m.data.providers.includes("claude-code"),
+        },
+        onEmit: {
+          Implement: ({ text }) => Msg.ImplementDesign({ project: p.id, text }),
+        },
+      });
     case "Browser":
       return browserPanel(h, m);
     case "Terminal":

@@ -226,6 +226,14 @@ export function DraftActions(h: H, m: Model) {
       !env &&
         !cloud &&
         h.div.class("draft-actions").children(
+          p.id !== scratchId &&
+            !p.example &&
+            Button(h, {
+              label: "Project design",
+              icon: "Palette",
+              variant: "plain",
+              onClick: Msg.OpenSurface({ tab: "Design" }),
+            }),
           m.data.providers.includes(agent) &&
             Button(h, {
               label: "Open draft terminal",

@@ -10,54 +10,88 @@ import { groups } from "../threads/organization.ts";
 import type { Model } from "../../app/model.ts";
 
 export const shortcuts = [
-  ["palette", "Command palette", "mod+k"],
-  ["reference", "Copy link or thread", "mod+shift+c"],
-  ["number", "Copy PR number", "mod+shift+k"],
-  ["new", "New thread", "mod+n"],
-  ["newHere", "New thread in current project", "mod+shift+n"],
-  ["sendQueued", "Send first queued message now", "mod+shift+enter"],
-  ["permissions", "Permissions", "mod+shift+a"],
-  ["models", "Choose models", "mod+shift+m"],
-  ["reasoning", "Pick reasoning", "mod+alt+shift+e"],
-  ["effortUp", "Increase reasoning effort", "mod+alt+."],
-  ["effortDown", "Decrease reasoning effort", "mod+alt+,"],
-  ["scratch", "New thread without a project", "mod+alt+n"],
-  ["add", "Add project", "mod+alt+o"],
-  ["search", "Search threads", "mod+f"],
-  ["findThread", "Find in thread", "mod+shift+f"],
-  ["sidebar", "Toggle sidebar", "mod+b"],
-  ["panel", "Toggle right panel", "mod+alt+b"],
-  ["files", "Browse files", "mod+alt+p"],
-  ["browser", "Toggle browser", "mod+alt+r"],
-  ["terminal", "Toggle terminal", "mod+`"],
-  ["changes", "Toggle changes", "mod+d"],
-  ["preview", "HTML preview", "mod+shift+j"],
-  ["blueprint", "Blueprint", "mod+shift+b"],
-  ["studio", "Edit factory", "mod+shift+e"],
-  ["design", "Design with agent", "mod+alt+e"],
-  ["defaults", "Global defaults", "mod+alt+g"],
-  ["nextUnread", "Next unread thread", "mod+alt+u"],
-  ["previous", "Previous thread", "mod+shift+["],
-  ["next", "Next thread", "mod+shift+]"],
-  ["undoSidebar", "Undo sidebar action", "mod+z"],
-  ["snooze", "Snooze or wake thread", "mod+alt+s"],
-  ["history", "Run history", "mod+alt+h"],
-  ["theme", "Change theme", "mod+alt+a"],
-  ["appearance", "Change appearance", "mod+alt+shift+a"],
-  ["usage", "Usage", "mod+u"],
-  ["settings", "Settings", "mod+,"],
-  ["keys", "Keyboard shortcuts", "mod+/"],
+  ["palette", "Command palette", "mod+k", "Threads and projects"],
+  ["reference", "Copy link or thread", "mod+shift+c", "Workspace"],
+  ["number", "Copy PR number", "mod+shift+k", "Workspace"],
+  ["new", "New thread", "mod+n", "Threads and projects"],
+  [
+    "newHere",
+    "New thread in current project",
+    "mod+shift+n",
+    "Threads and projects",
+  ],
+  [
+    "sendQueued",
+    "Send first queued message now",
+    "mod+shift+enter",
+    "Agent and messages",
+  ],
+  ["permissions", "Permissions", "mod+shift+a", "Agent and messages"],
+  ["models", "Choose models", "mod+shift+m", "Agent and messages"],
+  ["reasoning", "Pick reasoning", "mod+alt+shift+e", "Agent and messages"],
+  ["effortUp", "Increase reasoning effort", "mod+alt+.", "Agent and messages"],
+  [
+    "effortDown",
+    "Decrease reasoning effort",
+    "mod+alt+,",
+    "Agent and messages",
+  ],
+  [
+    "scratch",
+    "New thread without a project",
+    "mod+alt+n",
+    "Threads and projects",
+  ],
+  ["add", "Add project", "mod+alt+o", "Threads and projects"],
+  ["search", "Search threads", "mod+f", "Threads and projects"],
+  ["findThread", "Find in thread", "mod+shift+f", "Threads and projects"],
+  ["sidebar", "Toggle sidebar", "mod+b", "Workspace"],
+  ["panel", "Toggle right panel", "mod+alt+b", "Workspace"],
+  ["files", "Browse files", "mod+alt+p", "Workspace"],
+  ["browser", "Toggle browser", "mod+alt+r", "Workspace"],
+  ["terminal", "Toggle terminal", "mod+`", "Workspace"],
+  ["changes", "Toggle changes", "mod+d", "Workspace"],
+  ["preview", "HTML preview", "mod+shift+j", "Workspace"],
+  ["blueprint", "Blueprint", "mod+shift+b", "Factory"],
+  ["studio", "Edit factory", "mod+shift+e", "Factory"],
+  ["design", "Design with agent", "mod+alt+e", "Factory"],
+  ["defaults", "Global defaults", "mod+alt+g", "Factory"],
+  ["nextUnread", "Next unread thread", "mod+alt+u", "Threads and projects"],
+  ["previous", "Previous thread", "mod+shift+[", "Threads and projects"],
+  ["next", "Next thread", "mod+shift+]", "Threads and projects"],
+  ["undoSidebar", "Undo sidebar action", "mod+z", "Threads and projects"],
+  ["snooze", "Snooze or wake thread", "mod+alt+s", "Threads and projects"],
+  ["history", "Run history", "mod+alt+h", "Threads and projects"],
+  ["theme", "Change theme", "mod+alt+a", "App and settings"],
+  ["appearance", "Change appearance", "mod+alt+shift+a", "App and settings"],
+  ["usage", "Usage", "mod+u", "App and settings"],
+  ["settings", "Settings", "mod+,", "App and settings"],
+  ["keys", "Keyboard shortcuts", "mod+/", "App and settings"],
 ] as const;
 
 export type CommandId = (typeof shortcuts)[number][0];
+
+export const aliases: Partial<Record<CommandId, string>> = {
+  newHere: "chat create draft current project",
+  new: "choose pick select project",
+  scratch: "no project scratch chat",
+  add: "open import folder repository clone directory url browse",
+  theme: "color colours theme",
+  files: "go to file explorer",
+  settings: "open preferences",
+  keys: "keybindings hotkeys",
+  terminal: "shell console",
+  studio: "workflow yaml editor",
+  changes: "git diff",
+};
 
 export const defaultKeys = Object.fromEntries(
   shortcuts.map(([id, , key]) => [id, key]),
 );
 
-export function rebind(m: Model, key: string) {
+export function rebind(m: Model, key: string, command = m.recording) {
   const conflict = shortcuts.find(
-    ([id]) => id !== m.recording && m.keys[id] === key,
+    ([id]) => id !== command && m.keys[id] === key,
   );
 
   if (key && (conflict || key === "mod+enter" || /^mod\+[1-9]$/.test(key)))
@@ -68,9 +102,8 @@ export function rebind(m: Model, key: string) {
           (key === "mod+enter" ? "the composer" : "thread navigation")) +
         ". Choose another shortcut.",
     };
-  const keys = key ? { ...m.keys, [m.recording]: key } : defaultKeys;
 
-  return { keys };
+  return { keys: { ...m.keys, [command]: key } };
 }
 
 function modifierLabels(mac: boolean) {

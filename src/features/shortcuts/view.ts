@@ -1,5 +1,5 @@
-import { Button, Icon, Property, Actions } from "../../components/controls.ts";
-import { Msg, set, type Model } from "../../app/model.ts";
+import { Icon } from "../../components/controls.ts";
+import { Msg, type Model } from "../../app/model.ts";
 import { type H } from "../../app/ui.ts";
 import {
   pickerInput,
@@ -9,7 +9,7 @@ import {
 } from "../../app/picker.ts";
 import { ProjectMark } from "../../components/ThreadItem.ts";
 import { excerptView } from "../threads/excerptView.ts";
-import { shortcuts, formatKey } from "./shortcuts.ts";
+import { formatKey } from "./shortcuts.ts";
 import { paletteGroups, type PaletteItem } from "./palette.ts";
 
 function commandRow(
@@ -125,55 +125,5 @@ export function palette(h: H, m: Model) {
             .children("No results found."),
       ),
     pickerFooter(h),
-  );
-}
-
-export function keyboard(h: H, m: Model) {
-  return h.div.class("key-list").children(
-    h.p
-      .class("muted")
-      .children(
-        "Select a shortcut and press a new combination with ⌘ or Ctrl. Escape cancels. Changes stay on this device.",
-      ),
-    shortcuts.map(([id, label]) =>
-      h.div.class("apart key-row").children(
-        h.span(label),
-        h.button
-          .class("keycap", m.recording === id && "recording")
-          .attr("aria-label", "Change " + label)
-          .attr("data-recording", m.recording === id ? "true" : undefined)
-          .on("click", set("recording", m.recording === id ? "" : id))
-          .children(
-            h.kbd(
-              m.recording === id ? "Press keys…" : formatKey(m.mac, m.keys[id]),
-            ),
-          ),
-        m.recording === id && m.error && h.small.class("red").children(m.error),
-      ),
-    ),
-    Property(h, "Jump to visible draft or thread", formatKey(m.mac, "mod+1–9")),
-    Property(h, "Send request", "Enter"),
-    Property(h, "New line", "Shift + Enter"),
-    Property(h, "Stash or restore a prompt", formatKey(m.mac, "mod+s")),
-    Property(h, "Recall sent messages", "↑ / ↓"),
-    Property(h, "Edit latest queued message", formatKey(m.mac, "alt+↑")),
-    Property(h, "Close", "Escape"),
-    h.h4("While typing in a terminal"),
-    Property(h, "Split horizontally", formatKey(m.mac, "mod+d")),
-    Property(h, "Split vertically", formatKey(m.mac, "mod+shift+d")),
-    Property(h, "New terminal group", formatKey(m.mac, "mod+n")),
-    Property(h, "Close focused shell", formatKey(m.mac, "mod+w")),
-    Property(
-      h,
-      "Previous or next shell",
-      formatKey(m.mac, m.mac ? "mod+shift+[ / ]" : "mod+alt+[ / ]"),
-    ),
-    Actions(h).children(
-      Button(h, {
-        label: "Reset shortcuts",
-        onClick: Msg.ResetKeys(),
-        icon: "RefreshCw",
-      }),
-    ),
   );
 }

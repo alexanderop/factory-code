@@ -164,6 +164,27 @@ it("retains the active shortcut until storage confirms the change", () =>
     expect(story.model).toMatchObject({ keys, recording: "", error: "" });
   }).pipe(Effect.scoped, Effect.runSync));
 
+it("keeps both custom shortcuts when a default has been reassigned", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(app, {});
+
+    const keys = {
+      ...defaultKeys,
+      sidebar: "mod+shift+y",
+      files: defaultKeys.sidebar,
+    };
+
+    story.send(Msg.KeysSaved({ keys })).send(Msg.ResetKey({ id: "sidebar" }));
+    expect(story.pending).toHaveLength(0);
+    expect(story.model.keys).toEqual(keys);
+    expect(story.model.error).toContain("Browse files");
+    story.send(Msg.ResetKey({ id: "files" })).expectExact(SaveKeys);
+    const restored = { ...keys, files: defaultKeys.files };
+    expect(story.pending[0].command.args).toEqual({ keys: restored });
+    story.resolve(SaveKeys, Msg.KeysSaved({ keys: restored }));
+    expect(story.model).toMatchObject({ keys: restored, error: "" });
+  }).pipe(Effect.scoped, Effect.runSync));
+
 it("blocks submission while a file uploads and routes completion to the original draft", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(app, {});

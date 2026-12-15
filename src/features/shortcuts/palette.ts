@@ -23,7 +23,7 @@ import {
   type Model,
 } from "../../app/model.ts";
 import { matchRank, ProjectIntent } from "../../../shared/projectPicker.ts";
-import { availableCommands, type CommandId } from "./shortcuts.ts";
+import { availableCommands, aliases, type CommandId } from "./shortcuts.ts";
 
 export interface PaletteItem {
   label: string;
@@ -227,20 +227,6 @@ const icons: Record<CommandId, IconName> = {
   usage: "ChartColumn",
   settings: "Settings2",
   keys: "Keyboard",
-};
-
-const aliases: Partial<Record<CommandId, string>> = {
-  newHere: "chat create draft current project",
-  new: "choose pick select project",
-  scratch: "no project scratch chat",
-  add: "open import folder repository clone directory url browse",
-  theme: "color colours theme",
-  files: "go to file explorer",
-  settings: "open preferences",
-  keys: "keybindings hotkeys",
-  terminal: "shell console",
-  studio: "workflow yaml editor",
-  changes: "git diff",
 };
 
 const leading: CommandId[] = [

@@ -1,3 +1,4 @@
+import { formatKey } from "../shortcuts/shortcuts.ts";
 import { Schema as S } from "effect";
 import { isAcpProvider } from "../../../shared/models.ts";
 import { Action, type Run, providerName } from "../../../shared/contracts.ts";
@@ -82,7 +83,11 @@ export function permissionButton(h: H, m: Model) {
       "aria-description": label + ". " + description,
       "aria-haspopup": "dialog",
       "aria-expanded": String(m.modal === "Permissions"),
-      title: "Permissions · " + description,
+      title:
+        "Permissions · " +
+        formatKey(m.mac, m.keys.permissions) +
+        "\n" +
+        description,
     })
     .disabled(m.busy)
     .on("click", set("modal", "Permissions"))

@@ -119,6 +119,19 @@ try {
 
   await search.fill("keyboard");
   await search.press("Enter");
+  const keySearch = page.getByRole("textbox", { name: "Search shortcuts" });
+  await keySearch.and(page.locator(":focus")).waitFor();
+  await keySearch.fill("diff");
+  await button("Change Toggle changes").waitFor();
+  assert.equal(await button("Change Toggle sidebar").count(), 0);
+  await keySearch.fill("Ctrl+D");
+  await button("Change Toggle changes").waitFor();
+  await see("Split horizontally");
+  await keySearch.fill("nonexistent command xyz");
+  await see("No matching shortcuts.");
+  await keySearch.press("Escape");
+  assert.equal(await keySearch.inputValue(), "");
+  await keySearch.fill("sidebar");
   await button("Change Toggle sidebar").click();
   await page.keyboard.press("Control+d");
   await page
@@ -134,7 +147,47 @@ try {
   await button("Show sidebar").waitFor();
   await page.keyboard.press("Control+Shift+y");
   await button("Hide sidebar").waitFor();
+  assert.match(
+    (await button("Hide sidebar").getAttribute("title")) ?? "",
+    /Y$/,
+  );
   await page.keyboard.press("Control+/");
+  await keySearch.and(page.locator(":focus")).waitFor();
+  assert.equal(await keySearch.inputValue(), "");
+  await keySearch.fill("browse files");
+  await click("Change Browse files");
+  await page.keyboard.press("Control+b");
+  await button("Change Browse files").getByText(/B$/).waitFor();
+  await page.keyboard.press("Control+f");
+  await keySearch.and(page.locator(":focus")).waitFor();
+  await keySearch.fill("custom");
+
+  const resetSidebar = page.getByRole("button", {
+    name: /^Reset Toggle sidebar to /,
+  });
+
+  await page.getByText(/is assigned to Browse files/).waitFor();
+  assert.ok(await resetSidebar.isDisabled());
+  await click("Change Browse files");
+  await page.keyboard.press("Control+Shift+i");
+  await button("Change Browse files").getByText(/I$/).waitFor();
+
+  if (process.env.FACTORY_SHOTS) {
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "shortcut-settings.png"),
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "shortcut-settings-mobile.png"),
+    });
+    await page.setViewportSize({ width: 1366, height: 850 });
+  }
+
+  await resetSidebar.click();
+  await button("Change Toggle sidebar").waitFor({ state: "hidden" });
+  await button("Change Browse files").getByText(/I$/).waitFor();
+  await click("Clear shortcut search");
+  await button("Change Toggle sidebar").getByText(/B$/).waitFor();
   await click("Reset shortcuts");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Shift+j");

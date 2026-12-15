@@ -119,6 +119,7 @@ export function Sidebar(h: H, m: Model, width: number) {
       h.div.class("brand").children(
         Button(h, {
           label: "Hide sidebar",
+          shortcut: formatKey(m.mac, m.keys.sidebar),
           onClick: Msg.Toggle({ key: "side" }),
           icon: "PanelLeft",
           variant: "icon",
@@ -133,6 +134,7 @@ export function Sidebar(h: H, m: Model, width: number) {
           .children(h.strong("Factory"), " Code"),
         Button(h, {
           label: "Add project",
+          shortcut: formatKey(m.mac, m.keys.add),
           onClick: set("modal", "Add project"),
           icon: "FolderPlus",
           variant: "icon",
@@ -250,6 +252,7 @@ export function Sidebar(h: H, m: Model, width: number) {
         h.div.class("line").children(
           Button(h, {
             label: "Settings",
+            shortcut: formatKey(m.mac, m.keys.settings),
             onClick: set("modal", "Settings"),
             icon: "Settings2",
             variant: "icon",
@@ -271,12 +274,14 @@ export function Sidebar(h: H, m: Model, width: number) {
           }),
           Button(h, {
             label: "Usage",
+            shortcut: formatKey(m.mac, m.keys.usage),
             onClick: Msg.Shortcut({ command: "usage" }),
             icon: "ChartColumn",
             variant: "icon",
           }),
           Button(h, {
             label: "Run history",
+            shortcut: formatKey(m.mac, m.keys.history),
             onClick: set("modal", "Run history"),
             icon: "History",
             variant: "icon",

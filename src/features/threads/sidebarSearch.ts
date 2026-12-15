@@ -1,3 +1,4 @@
+import { formatKey } from "../shortcuts/shortcuts.ts";
 import { selectMatch, type ThreadMatch } from "./search.ts";
 import { excerptView } from "./excerptView.ts";
 import { workspaces } from "../../../shared/contracts.ts";
@@ -19,6 +20,7 @@ export function sidebarSearch(h: H, m: Model, matches: readonly ThreadMatch[]) {
   const field = h.div.class("rail-search").children(
     Button(h, {
       label: "Search",
+      shortcut: formatKey(m.mac, m.keys.search),
       onClick: set("modal", "Search"),
       icon: "Search",
       variant: "icon",

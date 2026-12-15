@@ -619,6 +619,8 @@ export const update = Workspace.update({
         return { ...next, recall: -1 };
       case "editStage":
         return { ...next, insertFrom: "", studioTab: "Stages", error: "" };
+      case "shortcutFilter":
+        return { ...next, recording: "", error: "" };
       case "recording":
         return { ...next, error: "" };
       case "diffQuery":
@@ -661,6 +663,7 @@ export const update = Workspace.update({
           group: selected($.model)?.organization?.group ?? "",
           title: value === "Add HTML" ? "" : (selected($.model)?.title ?? ""),
           recording: "",
+          shortcutFilter: "",
           dailyForm:
             value === "Prompt tools"
               ? { plan: selected($.model)?.planText ?? "" }

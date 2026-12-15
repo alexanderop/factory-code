@@ -54,7 +54,7 @@ Hover over a sent prompt or tab to **Copy message** to copy its original text. H
 
 ## Keyboard shortcuts
 
-Use **Settings → Keyboard shortcuts** or Cmd/Ctrl + / to change a binding or restore the defaults. Changes persist in the current app or browser profile. Some operating systems and browsers reserve combinations. Use the command palette if a shortcut is unavailable.
+Open **Settings → Keyboard shortcuts** with Cmd/Ctrl + /. Search for an action, a key combination such as `Ctrl+D`, or `custom` to see your changes. Click a shortcut to change it. Use the reset arrow beside a changed shortcut to restore just that binding, or clear the search and choose **Reset shortcuts** to restore them all. Changes persist in the current app or browser profile. Some operating systems and browsers reserve combinations. Use the command palette if a shortcut is unavailable.
 
 | Action | Default shortcut |
 | --- | --- |

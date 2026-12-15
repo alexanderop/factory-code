@@ -80,7 +80,8 @@ import {
 } from "../components/controls.ts";
 import { TextInput, CloseButton, type H, focus, active } from "./ui.ts";
 import { addHtml } from "../features/threads/preview.ts";
-import { keyboard, palette } from "../features/shortcuts/view.ts";
+import { keyboard } from "../features/shortcuts/keyboard.ts";
+import { palette } from "../features/shortcuts/view.ts";
 import { formatKey } from "../features/shortcuts/shortcuts.ts";
 import { defaultsPanel } from "../features/settings/defaults.ts";
 import {

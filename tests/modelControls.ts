@@ -39,7 +39,7 @@ export async function chooseEffort(page: Page, effort: Effort) {
 }
 
 export async function selection(page: Page) {
-  const title = await trigger(page).getAttribute("title");
+  const title = await trigger(page).getAttribute("aria-description");
   const [provider, model, effort] = title?.split(" · ") ?? [];
 
   return { provider, model, effort: effort ?? "CLI default" };

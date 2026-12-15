@@ -69,7 +69,8 @@ export function modelTrigger(h: H, m: Model) {
       "aria-expanded": String(m.modal === "Choose models"),
       "aria-label": "Choose models",
       "aria-description": title,
-      title,
+      title:
+        "Choose models · " + formatKey(m.mac, m.keys.models) + "\n" + title,
     })
     .disabled(m.busy)
     .on("click", set("modal", "Choose models"))

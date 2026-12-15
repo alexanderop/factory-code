@@ -45,6 +45,7 @@ export function execute(m: Model, command: string): Model {
     modal: "",
     query: "",
     recording: "",
+    shortcutFilter: "",
     error: "",
     detail: "",
     expanded: "",

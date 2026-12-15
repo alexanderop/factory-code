@@ -1,3 +1,4 @@
+import { formatKey } from "../shortcuts/shortcuts.ts";
 import { DesignPanel } from "../design/view.ts";
 import { CloudWatch } from "../aws/view.ts";
 import { Component, Mount } from "@effect/ui";
@@ -307,6 +308,7 @@ export function workspacePanel(
             }),
           Button(h, {
             label: "Hide right panel",
+            shortcut: formatKey(m.mac, m.keys.panel),
             variant: "icon",
             icon: "PanelRight",
             onClick: Msg.Toggle({ key: "panel" }),

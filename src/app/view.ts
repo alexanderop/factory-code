@@ -1,3 +1,4 @@
+import { formatKey } from "../features/shortcuts/shortcuts.ts";
 import { issueButton, issuePanel } from "../features/issues/view.ts";
 import { panelOf, visibleIssue } from "../features/workspacePanel/state.ts";
 import { workspacePanel } from "../features/workspacePanel/view.ts";
@@ -110,6 +111,7 @@ export function view(h: H, m: Model) {
             !width &&
               Button(h, {
                 label: "Show sidebar",
+                shortcut: formatKey(m.mac, m.keys.sidebar),
                 onClick: Msg.Toggle({ key: "side" }),
                 icon: "PanelLeft",
                 variant: "icon",
@@ -190,6 +192,7 @@ export function view(h: H, m: Model) {
                 canOpenTerminal(m) &&
                   Button(h, {
                     label: "Toggle terminal",
+                    shortcut: formatKey(m.mac, m.keys.terminal),
                     onClick: Msg.Shortcut({ command: "terminal" }),
                     icon: "PanelBottom",
                     selected: m.shell && !m.shellRight,
@@ -198,6 +201,7 @@ export function view(h: H, m: Model) {
                 panelAvailable &&
                   Button(h, {
                     label: "Toggle right panel",
+                    shortcut: formatKey(m.mac, m.keys.panel),
                     onClick: Msg.Toggle({ key: "panel" }),
                     icon: "PanelRight",
                     selected: show,

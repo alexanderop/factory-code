@@ -409,7 +409,7 @@ export function browserEvents(state: BrowserState) {
               document.querySelector(".file-view");
 
             const find = panel?.querySelector<HTMLInputElement>(
-              "[data-preview-find]",
+              "[data-preview-find], .key-search input",
             );
 
             const source = panel?.querySelector<HTMLButtonElement>(
@@ -421,7 +421,7 @@ export function browserEvents(state: BrowserState) {
 
               const focusFind = () => {
                 const field = panel?.querySelector<HTMLInputElement>(
-                  "[data-preview-find]",
+                  "[data-preview-find], .key-search input",
                 );
 
                 field?.focus();

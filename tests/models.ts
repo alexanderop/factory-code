@@ -420,6 +420,10 @@ try {
   await click("Done");
   assert.equal((await selection(page)).model, "fast-a");
   assert.equal((await selection(page)).effort, "CLI default");
+  assert.match(
+    (await button("Choose models").getAttribute("title")) ?? "",
+    /^Choose models · .*M\nCodex · fast-a$/,
+  );
   await message.fill("Switch to Codex for review");
   await chooseEffort(page, "high");
   await page.reload();

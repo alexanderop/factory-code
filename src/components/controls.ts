@@ -6,6 +6,7 @@ export { Icon, type IconName };
 type ButtonProps<M> = {
   readonly label: string;
   readonly accessibleLabel?: string;
+  readonly shortcut?: string;
   readonly onClick: M;
   readonly disabled?: boolean;
   readonly selected?: boolean;
@@ -30,6 +31,8 @@ const normal =
 export function Button<M>(h: Html.H<M>, props: ButtonProps<M>) {
   const { variant = "default", label, icon, selected } = props;
 
+  const name = props.accessibleLabel ?? label;
+
   const styles = {
     icon: "icon-only",
     plain: "plain",
@@ -42,8 +45,8 @@ export function Button<M>(h: Html.H<M>, props: ButtonProps<M>) {
     .class(styles[variant], selected && "selected", props.className)
     .attrs({
       type: "button",
-      "aria-label": props.accessibleLabel ?? label,
-      title: props.accessibleLabel ?? label,
+      "aria-label": name,
+      title: props.shortcut ? name + " · " + props.shortcut : name,
     })
     .attr("aria-pressed", selected === undefined ? undefined : String(selected))
     .disabled(props.disabled ?? false)

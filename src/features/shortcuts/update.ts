@@ -8,7 +8,7 @@ import { Request, SteerRequest } from "../../app/ports.ts";
 import { pullUrl } from "../../../shared/linkedPulls.ts";
 import type { Model } from "../../app/model.ts";
 import { Workspace } from "../../app/definition.ts";
-import { defaultKeys, rebind, currentPull } from "./shortcuts.ts";
+import { defaultKeys, formatKey, rebind, currentPull } from "./shortcuts.ts";
 import { SaveKeys, CopyLink } from "../../app/ports.ts";
 import { execute } from "./commands.ts";
 
@@ -124,6 +124,23 @@ export const shortcutUpdates = {
     const copy = copyCommand(m, command);
 
     return copy ? $.run(copy) : execute(m, command);
+  }),
+  ResetKey: Workspace.update("ResetKey", ($, { id }) => {
+    const key = defaultKeys[id];
+
+    if (!key) return $.model;
+    const result = rebind($.model, key, id);
+
+    return result.keys
+      ? $.run(SaveKeys.make({ keys: result.keys }))
+      : $.evolve({
+          recording: "",
+          error:
+            "Cannot restore " +
+            formatKey($.model.mac, key) +
+            ". " +
+            result.error,
+        });
   }),
   ResetKeys: Workspace.update("ResetKeys", ($) =>
     $.run(SaveKeys.make({ keys: defaultKeys })),

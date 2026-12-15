@@ -1895,24 +1895,66 @@ kbd {
   letter-spacing: 0;
   color: var(--subtle);
 }
+.key-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: calc(8px * var(--corner-scale, 1));
+  padding: 0 9px;
+  min-height: 38px;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--dim);
+}
+.key-search:focus-within {
+  border-color: var(--focus);
+}
+.key-search input {
+  min-width: 0;
+  flex: 1;
+  outline: none;
+  color: var(--text);
+  font-size: 14px;
+}
+.key-list kbd {
+  font:
+    500 13px system-ui,
+    sans-serif;
+  color: var(--text);
+  white-space: nowrap;
+}
 .keycap {
-  padding: 3px 6px;
+  padding: 5px 8px;
   border: 1px solid var(--edge);
   border-radius: calc(5px * var(--corner-scale, 1));
   background: var(--hover);
 }
-.keycap:hover,
-.keycap.recording {
-  background: var(--hover);
+.keycap:hover {
+  border-color: var(--dim);
 }
 .keycap.recording {
   border-color: var(--blue);
 }
 .key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding-block: 5px;
   border-bottom: 1px solid var(--line);
   min-height: 40px;
   font-size: 13px;
   flex-wrap: wrap;
+}
+.key-row > .line {
+  margin-left: auto;
+  gap: 5px;
+}
+.key-row .icon-only {
+  width: 26px;
+  height: 26px;
 }
 .key-row small {
   width: 100%;

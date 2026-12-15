@@ -191,3 +191,52 @@
     height: 26px;
   }
 }
+
+.shell-menu,
+.shell-latest,
+.shell-clipboard {
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: calc(8px * var(--corner-scale, 1));
+  box-shadow: 0 4px 16px #0003;
+  font-size: 12px;
+}
+.shell-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  min-width: 154px;
+  max-height: calc(100dvh - 8px);
+  overflow: auto;
+}
+.shell-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 5px 9px;
+  border-radius: calc(5px * var(--corner-scale, 1));
+}
+.shell-menu button:enabled:hover,
+.shell-menu button:focus-visible,
+.shell-latest:hover {
+  background: var(--hover);
+}
+.shell-latest,
+.shell-clipboard {
+  position: absolute;
+  right: 18px;
+  bottom: 10px;
+  padding: 4px 9px;
+}
+.shell-clipboard {
+  top: 8px;
+  right: 44px;
+  bottom: auto;
+  pointer-events: none;
+}
+.shell-latest[hidden],
+.shell-clipboard:empty {
+  display: none;
+}

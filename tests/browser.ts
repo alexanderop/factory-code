@@ -162,11 +162,21 @@ try {
 
   await printed.waitFor();
   const mac = await page.evaluate(() => navigator.platform.startsWith("Mac"));
-  await page.keyboard.press(mac ? "Meta+a" : "Control+Shift+a");
-  await click("Add selection to message");
-  assert.match(await message.innerText(), /Terminal · Shell 1/);
-  assert((await message.innerText()).includes(site + "/next"));
-  await message.fill("");
+
+  for (const action of ["toolbar", "menu"]) {
+    await page.locator(".xterm-helper-textarea").focus();
+    await page.keyboard.press(mac ? "Meta+a" : "Control+Shift+a");
+
+    if (action === "menu") {
+      await page.keyboard.press("Shift+F10");
+      await page.getByRole("menuitem", { name: "Add to chat" }).click();
+    } else await click("Add selection to message");
+
+    await message.filter({ hasText: "Terminal · Shell 1" }).waitFor();
+    assert((await message.innerText()).includes(site + "/next"));
+    await message.fill("");
+  }
+
   const link = await printed.boundingBox();
   assert(link);
   await page.mouse.move(link.x + 20, link.y + link.height / 2);

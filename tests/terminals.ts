@@ -53,6 +53,9 @@ const pane = (slot: number) =>
 const ready = async (slot: number) =>
   pane(slot).locator(".shell-screen[data-connected=true]").waitFor();
 
+const item = (name: string) =>
+  page.getByRole("menuitem", { name, exact: true });
+
 const active = async (slot: number) => {
   await ready(slot);
   await pane(slot)
@@ -222,6 +225,81 @@ try {
   await page.keyboard.press(mod + "+d");
   await command(2, "export LABEL=two; echo pane-$LABEL", "pane-two");
 
+  // Keep the host clipboard untouched and exercise both success and denial.
+  await page.evaluate(() => {
+    let text = "echo pasted-$LABEL";
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        readText: async () => {
+          if (!text) throw new DOMException("Permission denied");
+
+          const result = text;
+          text = "";
+
+          return result;
+        },
+        writeText: async (value: string) => {
+          text = value;
+        },
+      },
+    });
+  });
+  await pane(1).locator(".xterm-screen").click({ button: "right" });
+  assert(await item("Copy").isDisabled());
+  await item("Paste").click();
+  await active(1);
+  await pane(1)
+    .locator(".xterm-rows")
+    .getByText("echo pasted-$LABEL")
+    .last()
+    .waitFor();
+  await page.keyboard.press("Enter");
+  await pane(1).getByText("pasted-one", { exact: true }).last().waitFor();
+  await page.keyboard.press("Shift+F10");
+  await item("Paste").click();
+  await pane(1)
+    .getByText("Clipboard unavailable. Use the paste shortcut.")
+    .waitFor();
+  await page.keyboard.press("Shift+F10");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await active(1);
+  await pane(1).locator(".xterm-screen").click({ button: "right" });
+  await item("Copy").click();
+  await pane(1).getByText("Copied selection").waitFor();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(copied, /pasted-one/);
+  assert.doesNotMatch(copied, /pane-two/);
+  await page.keyboard.press("Shift+F10");
+  await page.keyboard.press("Escape");
+  await active(1);
+
+  // Returning to the original pane must not revive a delayed paste.
+  await page.evaluate(() => {
+    navigator.clipboard.readText = () =>
+      new Promise<string>((resolve) => {
+        window.addEventListener("permit-paste", () => resolve("echo delayed"), {
+          once: true,
+        });
+      });
+  });
+  await page.keyboard.press("Shift+F10");
+  await item("Paste").click();
+  await click("Shell 2");
+  await active(2);
+  await click("Shell 1");
+  await active(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("permit-paste")));
+  await command(1, "echo still-$LABEL", "still-one");
+
+  await command(1, "seq 1 90; echo latest-$LABEL", "latest-one");
+  await page.keyboard.press("Shift+PageUp");
+  await click("Jump to latest");
+  await button("Jump to latest").waitFor({ state: "hidden" });
+  await pane(1).getByText("latest-one", { exact: true }).last().waitFor();
+  await click("Shell 2");
+  await active(2);
+
   const left = await box(pane(1)),
     right = await box(pane(2));
 
@@ -311,6 +389,9 @@ try {
   await command(3, "echo after-$LABEL", "after-three");
   await click("Kill terminal");
   await pane(3).getByRole("button", { name: "Reconnect" }).waitFor();
+  await pane(3).locator(".xterm-screen").click({ button: "right" });
+  assert(await item("Paste").isDisabled());
+  await item("Select all").click();
   await click("Close shell 3");
   await pane(3).waitFor({ state: "hidden" });
   await command(1, "echo kept-$LABEL", "kept-one");
@@ -328,7 +409,7 @@ try {
   await click("Hide terminal");
   assert.deepEqual(errors, []);
   console.log(
-    "Terminal splits, drawer and pane resizing, four live PTYs, two tabs, focus, shortcuts, detach, reload and mobile layout passed.",
+    "Terminal menus, clipboard, scrollback, splits, resizing, four live PTYs, two tabs, focus, shortcuts, detach, reload and mobile layout passed.",
   );
 } catch (error) {
   await captureFailure(browser);

@@ -24,6 +24,7 @@ const args = Schema.Struct({
   epoch: Schema.Int,
   focus: Schema.Int,
   mac: Schema.Boolean,
+  canAddToChat: Schema.Boolean,
 });
 
 const mount = Mount.makeStream(
@@ -60,6 +61,9 @@ const mount = Mount.makeStream(
                       queue,
                       Msg.ShellSelection({ id, slot, epoch, text }),
                     ),
+                  addToChat: initial.canAddToChat
+                    ? () => Queue.offerUnsafe(queue, Msg.AddTerminal())
+                    : undefined,
                   command: (command) =>
                     Queue.offerUnsafe(queue, Msg.Shell({ id, slot, command })),
                   visit: (url) =>
@@ -207,6 +211,7 @@ export function terminalPanel(h: H, m: Model, branch: string, dock = false) {
               epoch: info.epoch,
               kill: !!info.pending,
               mac: m.mac,
+              canAddToChat: run?.provider !== "example",
               focus: active === slot ? m.shellFocus : -1,
             }),
           ),

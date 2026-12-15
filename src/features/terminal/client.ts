@@ -1,6 +1,7 @@
 import { fields } from "../appearance/palette.ts";
 import { ansi } from "../appearance/state.ts";
 import { currentStyle, subscribeStyle } from "../appearance/runtime.ts";
+import { terminalMenu } from "./menu.ts";
 import { navigation, type ShellEvents } from "./navigation.ts";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -47,6 +48,7 @@ export function start(
     cursorBlink: true,
     ...terminalStyle(currentStyle()),
     scrollback: 5000,
+    rightClickSelectsWord: false,
     allowProposedApi: false,
   });
 
@@ -69,6 +71,7 @@ export function start(
   });
 
   navigation(terminal, mac, events);
+  const menu = terminalMenu(node, terminal, events);
   const controller = new AbortController();
   const { signal } = controller;
   node.addEventListener("focusin", () => events.command("Focus"), { signal });
@@ -177,7 +180,7 @@ export function start(
       events.directory = value;
     },
     focus() {
-      terminal.focus();
+      if (!menu.open()) terminal.focus();
       const nearest = { block: "nearest", inline: "nearest" } as const;
       node.parentElement?.scrollIntoView(nearest);
       node
@@ -196,6 +199,7 @@ export function start(
       observer.disconnect();
       socket.close();
       unsubscribe();
+      menu.dispose();
       terminal.dispose();
     },
   };

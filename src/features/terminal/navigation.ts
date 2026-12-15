@@ -60,6 +60,7 @@ export interface ShellEvents {
   openFile(target: FileTarget): void;
   ended(message: string): void;
   selection(text: string): void;
+  addToChat: (() => void) | undefined;
   command(command: PaneCommand): void;
   visit(url: string): void;
 }

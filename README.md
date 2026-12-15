@@ -550,9 +550,11 @@ Choose **Thread options → Subagents** to delegate a task to Codex or Claude. S
 
 The file editor and Git controls allow writes on finished, unarchived local threads. Read-only inspection remains available during a run. Paired file and shell access require [runner opt-ins](#connected-workspaces). Local Git actions stay on the desktop. GitHub Actions runs have no interactive checkout.
 
+Right-click a terminal pane or press **Shift + F10** to copy, paste, select all or jump to the latest output. In agent threads, **Add to chat** quotes selected output in the draft. Review it for secrets before sending. When you scroll up, **Jump to latest** also appears directly in the pane.
+
 Click a file reference such as `src/app.ts:42:8` or `./README.md#L3-L6` in terminal output to jump to a column or select a range in **Files**. The editor keeps unsaved changes. Paths can wrap across terminal rows. Quote names containing spaces. Relative paths start at the thread’s workspace root, even after a shell `cd`. Absolute paths and local `file://` links must stay inside that workspace.
 
-In a local shell, click a printed loopback HTTP or HTTPS link with a port to open it in the thread browser. In a local agent thread, select terminal text and choose **Add selection to message** to quote it in your unsent draft. Review the selection for secrets before sending.
+In a local shell, click a printed loopback HTTP or HTTPS link with a port to open it in the thread browser. You can also use **Add selection to message** in the terminal toolbar to quote selected text.
 
 | Terminal action | macOS | Windows and Linux |
 | --- | --- | --- |

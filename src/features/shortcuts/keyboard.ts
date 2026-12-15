@@ -32,6 +32,7 @@ function fixedBindings(mac: boolean) {
     ["Previous or next image", "← / →", "Image preview"],
     ["Zoom in", "+", "Image preview"],
     ["Fit image", "0", "Image preview"],
+    ["Terminal actions", "shift+F10", "Terminal"],
     ["Split horizontally", "mod+d", "Terminal"],
     ["Split vertically", "mod+shift+d", "Terminal"],
     ["New terminal group", "mod+n", "Terminal"],

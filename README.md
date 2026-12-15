@@ -910,6 +910,16 @@ Press **Enter** or click **Send request** to start a local thread or send a foll
 
 Review the run's workspace menu to locate its branch, worktree and base. Use Source control or the terminal there to commit or integrate changes. Factory Code does not push, merge, or remove worktrees automatically. Removing a project deletes its local history while keeping the files. To remove an unused worktree, inspect it for changes first and use Git's normal worktree removal procedure.
 
+### Manage projects
+
+Open **Settings → Projects** or use **••• → Project settings** beside a project in the new thread picker or grouped sidebar. Right-clicking a project also opens its menu. Choose the project to manage from the dropdown. Check its folder path when two projects have similar names.
+
+- Set a display name, icon and color, then choose **Save changes**. **Reset** followed by **Save changes** restores the folder name and automatic appearance. The folder itself stays in place. Pins are local to this device.
+- Manage the default workflow, factory, actions, models, permissions and worktree settings. **Refresh project** rereads the repository and keeps the display settings.
+- **Change project folder** reconnects the project to an existing, unused folder of the same kind. Review the path and confirm. Local threads using the old root switch to direct chat with the new instructions, including archived threads. Their queues pause and PR watches stop. Existing worktrees keep their paths. Review saved actions and permissions before running commands. Scheduled automations pause until you resume them.
+- **Archive project** hides it from new thread pickers. Conversations and settings remain available and automations keep running. Select it under **Archived projects** and choose **Restore project** to show it again.
+- **Remove project** permanently deletes local threads including archived ones, designs, automations and project settings. Review the path and counts first. Finish or stop active runs before removing a project or changing its folder. Neither operation moves or deletes repository files or worktrees.
+
 ## Connected workspaces
 
 Open **Settings → Connected workspaces**.

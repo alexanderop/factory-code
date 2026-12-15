@@ -1,3 +1,4 @@
+import { ProjectProfile } from "./projectManagement.ts";
 import { Cursor } from "./recovery.ts";
 import { RewindDraft, RewindPlan } from "./rewind.ts";
 import { Daily, DailyChange } from "./daily.ts";
@@ -309,6 +310,7 @@ export type CloudRun = typeof CloudRun.Type;
 export const scratchId = "scratch";
 
 export const Project = S.Struct({
+  profile: S.optionalKey(ProjectProfile),
   trustedRunner: S.optionalKey(S.String),
   folder: S.optionalKey(S.Boolean),
   githubRepo: S.optionalKey(S.String),
@@ -768,7 +770,13 @@ export const Action = S.TaggedUnion({
   },
   Add: { path: S.String, folder: S.optionalKey(S.Boolean) },
   Refresh: { id: S.String, trustRunner: S.optionalKey(S.String) },
-  Remove: { id: S.String },
+  UpdateProject: {
+    id: S.String,
+    profile: ProjectProfile,
+    expected: ProjectProfile,
+  },
+  RelocateProject: { id: S.String, path: S.String, expected: S.String },
+  Remove: { id: S.String, expected: S.String },
   Start: {
     factorySelection,
     draftShell: S.optionalKey(S.Boolean),

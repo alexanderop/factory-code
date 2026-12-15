@@ -42,6 +42,7 @@ export function pickerRow(
 ) {
   const id = row.id !== scratchId ? row.id : undefined;
 
+  const profile = m.data.projects.find((p) => p.id === id)?.profile;
   const prefix = id ? (row.current ? "Current · Local · " : "Local · ") : "";
 
   const description = prefix + row.detail;
@@ -72,7 +73,9 @@ export function pickerRow(
     .children(
       row.icon
         ? Icon(h, row.icon, projects ? 16 : 17)
-        : projectMark(h, row.label),
+        : profile?.icon || profile?.color
+          ? ProjectMark(h, row.label, profile)
+          : projectMark(h, row.label),
       h.span
         .class("picker-text")
         .children(
@@ -103,8 +106,18 @@ export function pickerRow(
   return h.div
     .key("project-" + id)
     .class("project-option", !m.mac && "ctrl-keys")
+    .attr("data-project-menu", id)
     .children(
       item,
+      h.button
+        .class("project-more")
+        .attrs({
+          type: "button",
+          "aria-label": "Project menu for " + row.label,
+          title: "Project menu",
+        })
+        .on("click", Msg.ManageProject({ id, page: "Project menu" }))
+        .children(Icon(h, "MoreHorizontal", 16)),
       h.button
         .class("project-pin")
         .attrs({

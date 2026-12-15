@@ -18,6 +18,7 @@ import {
 } from "../../shared/contracts.ts";
 import {
   activeDraft,
+  draftAddress,
   choose,
   defaultsForm,
   dropScratchHistory,
@@ -27,6 +28,35 @@ import {
   type Model,
   type Msg,
 } from "./model.ts";
+
+// HTTP responses and live snapshots can arrive in either order. Scope the
+// cleanup to the reviewed project even if another thread is open.
+export function forgetProject(m: Model, id: string, previous: Model["data"]) {
+  const threads = new Set(
+    previous.runs.filter((r) => r.project === id).map((r) => r.id),
+  );
+
+  const keep = (key: string) =>
+    !threads.has(key) && draftAddress(key)?.project !== id;
+
+  const remaining = {
+    ...m,
+    edits: m.edits.filter((e) => e.id !== id),
+    documents: m.documents.filter((d) => !threads.has(d.id)),
+    projectFilter: m.projectFilter === id ? "" : m.projectFilter,
+    discards: m.discards.filter((d) => keep(d.key)),
+    drafts: Object.fromEntries(
+      Object.entries(m.drafts).filter(([key]) => keep(key)),
+    ),
+  };
+
+  if (m.project !== id) return remaining;
+
+  return fresh(
+    { ...remaining, draft: "", note: "", commitMessage: "", attachments: [] },
+    "",
+  );
+}
 
 export function actionResult(
   current: Model,
@@ -495,7 +525,31 @@ export function actionResult(
     ThreadSettings: () => ({ ...ready, modal: "Settings" }),
     Organize: () => ({ ...ready, modal: "" }),
     Rename: () => ({ ...ready, modal: "" }),
-    Refresh: () => closed,
+    Refresh: () => (current.modal === "Projects" ? ready : closed),
+    RelocateProject: () => closed,
+    UpdateProject: ({ id, profile }) => {
+      const updated = {
+        ...ready,
+        projectDraft: profile,
+        originalProfile: profile,
+        modal:
+          current.modal === "Project menu" || current.modal === "Remove project"
+            ? ""
+            : current.modal,
+      };
+
+      if (!profile.archived || updated.thread || updated.project !== id)
+        return updated;
+
+      const next = updated.data.projects.find(
+        (p) => p.id !== id && !p.profile?.archived,
+      );
+
+      return {
+        ...fresh(updated, next?.id ?? updated.data.scratch?.id ?? ""),
+        modal: updated.modal,
+      };
+    },
     RestartSession: ({ id }) =>
       id === current.thread ? { ...closed, query: "" } : idle,
     Goal: ({ prompt, id }) =>
@@ -507,19 +561,18 @@ export function actionResult(
     Answer: () => closed,
     ProjectWorkflow: () => ready,
     SaveDefaults: () => closed,
-    Remove: (removed) =>
-      fresh(
+    Remove: ({ id }) =>
+      forgetProject(
         {
           ...closed,
-          edits: closed.edits.filter((e) => e.id !== removed.id),
-          documents: closed.documents.filter((d) =>
-            closed.data.runs.some(
-              (run) => run.id === d.id && run.project !== removed.id,
-            ),
-          ),
-          projectFilter: "",
+          data: {
+            ...closed.data,
+            projects: closed.data.projects.filter((p) => p.id !== id),
+            runs: closed.data.runs.filter((r) => r.project !== id),
+          },
         },
-        "",
+        id,
+        closed.data,
       ),
     AttachHtml: () => ({
       ...closed,

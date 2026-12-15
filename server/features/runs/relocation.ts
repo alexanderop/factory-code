@@ -13,11 +13,15 @@ import {
   workspaceStamp,
   destination,
 } from "../../../shared/relocation.ts";
+import { projectImpact } from "../../../shared/projectManagement.ts";
 import type { Store, ProjectFiles, Execution } from "../../ports.ts";
 import { chatFactory } from "../../domain/chatFactory.ts";
 import { entry, append } from "./events.ts";
 
-type Change = Extract<Action, { _tag: "MoveThread" | "CheckFolder" }>;
+type Change = Extract<
+  Action,
+  { _tag: "MoveThread" | "CheckFolder" | "RelocateProject" }
+>;
 
 export function relocation(
   store: Store,
@@ -26,34 +30,7 @@ export function relocation(
   publishing: ReadonlySet<string>,
 ) {
   return (action: Change) => {
-    const run = store.get(action.id);
     const { projects, runs, providers } = store.state();
-    const source = projects.find((p) => p.id === run.project);
-    const shared = sharedRoot(run, source);
-
-    if (
-      !(Action.guards.CheckFolder(action)
-        ? canCheckFolder(run)
-        : movable(run)) ||
-      publishing.has(run.id) ||
-      workspaceStamp(run) !== action.expected
-    )
-      throw Error(
-        "Thread changed. Reopen the move dialog when the thread is idle.",
-      );
-
-    if (Action.guards.CheckFolder(action)) {
-      if (!run.missing || !workers.available?.(run))
-        throw Error("The workspace folder is still unavailable.");
-      store.save(
-        append(run, entry("", "log", "Workspace restored at " + run.cwd), {
-          missing: false,
-        }),
-      );
-
-      return run.id;
-    }
-
     const defaults = store.currentDefaults();
 
     function transfer(
@@ -156,6 +133,88 @@ export function relocation(
       });
 
       store.saveAll(next, replace);
+
+      return action.id;
+    }
+
+    if (Action.guards.RelocateProject(action)) {
+      const source = projects.find((p) => p.id === action.id);
+      const impact = projectImpact(store.state(), action.id);
+
+      if (!source || source.example || action.expected !== impact.expected)
+        throw Error("Project changed. Review the project folder again.");
+
+      if (
+        impact.active ||
+        runs.some((r) => r.project === source.id && publishing.has(r.id))
+      )
+        throw Error("Stop active runs first.");
+
+      const { project: local, base } = files.destinationFolder(
+        files.resolvePath(action.path),
+        source.id,
+      );
+
+      if (
+        projects.some((p) => p.path === local.path) ||
+        runs.some((r) => r.cwd === local.path)
+      )
+        throw Error("Choose a folder that is not already in use.");
+
+      if (!!source.folder !== !!local.folder)
+        throw Error(
+          source.folder
+            ? "Choose another plain folder."
+            : "Choose another Git repository.",
+        );
+      const { project, instructions } = files.effective(local, defaults);
+
+      const id = transfer(
+        runs.filter((r) => sharedRoot(r, source)),
+        project,
+        local.path,
+        base,
+        instructions,
+        local,
+      );
+
+      const daily = store.state().daily;
+
+      if (daily && impact.jobs)
+        store.setDaily({
+          ...daily,
+          revision: daily.revision + 1,
+          jobs: daily.jobs.map((job) =>
+            job.project === id ? { ...job, enabled: false } : job,
+          ),
+        });
+
+      return id;
+    }
+
+    const run = store.get(action.id);
+    const source = projects.find((p) => p.id === run.project);
+    const shared = sharedRoot(run, source);
+
+    if (
+      !(Action.guards.CheckFolder(action)
+        ? canCheckFolder(run)
+        : movable(run)) ||
+      publishing.has(run.id) ||
+      workspaceStamp(run) !== action.expected
+    )
+      throw Error(
+        "Thread changed. Reopen the move dialog when the thread is idle.",
+      );
+
+    if (Action.guards.CheckFolder(action)) {
+      if (!run.missing || !workers.available?.(run))
+        throw Error("The workspace folder is still unavailable.");
+      store.save(
+        append(run, entry("", "log", "Workspace restored at " + run.cwd), {
+          missing: false,
+        }),
+      );
 
       return run.id;
     }

@@ -27,6 +27,7 @@ export interface PaletteItem {
   message: Msg;
   detail?: string;
   project?: string;
+  profile?: import("../../../shared/contracts.ts").Project["profile"];
   shortcut?: string;
   submenu?: boolean;
   aliases?: string;
@@ -52,6 +53,13 @@ function extraActions(m: Model): PaletteItem[] {
     m.data.projects[0];
 
   const links = [
+    {
+      icon: "Settings2",
+      label: "Project settings",
+      aliases: "rename edit archive remove delete",
+      message: Msg.ManageProject({ id: project?.id ?? "", page: "Projects" }),
+      available: !!project,
+    },
     {
       icon: "Palette",
       label: "Project design",
@@ -357,7 +365,7 @@ export function paletteGroups(m: Model): PaletteGroup[] {
   group("Actions", actions(m));
 
   if (onlyActions) return groups;
-  const names = new Map(workspaces(m.data).map((p) => [p.id, p.name]));
+  const projects = new Map(workspaces(m.data).map((p) => [p.id, p]));
   const visits = new Map(m.recentThreads.map(({ id, at }) => [id, at]));
 
   const matches = findThreads(m).toSorted(
@@ -398,7 +406,8 @@ export function paletteGroups(m: Model): PaletteGroup[] {
         ? run.issueLinks.items[0].key + " · " + run.title
         : run.title,
       icon: "MessageSquare",
-      project: names.get(run.project) ?? "",
+      project: projects.get(run.project)?.name ?? "",
+      profile: projects.get(run.project)?.profile,
       detail: run.branch,
       message: Msg.Select({ id: run.id }),
     })),

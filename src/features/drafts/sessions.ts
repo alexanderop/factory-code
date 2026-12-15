@@ -46,6 +46,7 @@ export function visibleDrafts(m: Model) {
           key,
           current,
           project: project.name,
+          profile: project.profile,
           group: groupName(m, address.group),
           title:
             text.trim().slice(0, 100).replace(/\s+/g, " ") ||

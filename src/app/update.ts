@@ -7,6 +7,11 @@ import {
   syncSurface,
   toDrawer,
 } from "../features/workspacePanel/state.ts";
+import {
+  defaultProfile,
+  projectImpact,
+} from "../../shared/projectManagement.ts";
+import { edit } from "../features/studio/edit.ts";
 import { pathQuery, ProjectIntent } from "../../shared/projectPicker.ts";
 import { threadMode } from "../features/permissions/state.ts";
 import {
@@ -96,7 +101,7 @@ import {
   promptLimit,
   workspaces,
 } from "../../shared/contracts.ts";
-import { actionResult } from "./actionResult.ts";
+import { actionResult, forgetProject } from "./actionResult.ts";
 import { shortcutUpdates } from "../features/shortcuts/update.ts";
 import { studioUpdates } from "../features/studio/update.ts";
 import { threadUpdates } from "../features/threads/update.ts";
@@ -154,6 +159,35 @@ export const update = Workspace.update({
   },
   FocusPicker: ($, { index }) =>
     $.evolve({ pickerIndex: index, completeFolder: false }),
+  ProjectDraft: ($, { profile }) =>
+    $.evolve({ projectDraft: profile, error: "" }),
+  ManageProject: ($, { id, page }) => {
+    const m = $.model;
+    const project = m.data.projects.find((p) => p.id === id);
+
+    if (!project && page !== "Projects") return m;
+
+    if (page === "Studio")
+      return edit(projectOf(m).id === id ? m : fresh(m, id), "project");
+    const profile = project?.profile ?? defaultProfile;
+
+    return $.evolve({
+      ...emptyPicker,
+      managedProject: id,
+      projectDraft: profile,
+      originalProfile: profile,
+      projectReview:
+        page === "Remove project" || page === "Reassign folder"
+          ? projectImpact(m.data, id).expected
+          : "",
+      dailyForm: { project: id },
+      threadForm: threadForm(m.data.threadSettings),
+      modal: page,
+      path: "",
+      query: "",
+      error: "",
+    });
+  },
   PickProject: ($, { id }) => newThread($.model, id),
   PinProject: ($, { id }) => {
     const m = $.model;
@@ -226,6 +260,15 @@ export const update = Workspace.update({
       loaded: true,
       snapshot: $.model.snapshot + 1,
     };
+
+    if ($.model.loaded && $.model.data.database === state.database) {
+      const remaining = new Set(state.projects.map((p) => p.id));
+
+      for (const p of $.model.data.projects) {
+        if (!remaining.has(p.id))
+          Object.assign(m, forgetProject(m, p.id, $.model.data));
+      }
+    }
 
     const previous = selected($.model);
     const current = selected(m);
@@ -587,6 +630,7 @@ export const update = Workspace.update({
       case "modal": {
         const modal = {
           ...next,
+          managedProject: "",
           ...(value === "Add project" ||
           ($.model.modal === "Command palette" && value === "New thread in")
             ? enterPicker($.model)

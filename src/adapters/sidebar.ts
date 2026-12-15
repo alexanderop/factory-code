@@ -64,6 +64,16 @@ export function sidebarEvents(emit: (msg: Msg) => void) {
     (e) => {
       if (!(e.target instanceof Element)) return;
 
+      const project = e.target.closest<HTMLElement>("[data-project-menu]")
+        ?.dataset.projectMenu;
+
+      if (project) {
+        e.preventDefault();
+        emit(Msg.ManageProject({ id: project, page: "Project menu" }));
+
+        return;
+      }
+
       const key =
         e.target.closest<HTMLElement>("[data-draft-menu]")?.dataset.draftMenu;
 

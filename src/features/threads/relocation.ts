@@ -124,7 +124,10 @@ export function movePanel(h: H, m: Model, r: Run) {
     (d) => d.text !== d.draft && affected.some((run) => run.id === d.id),
   );
 
-  const projects = m.data.projects.filter((p) => destination(r, p));
+  const projects = m.data.projects.filter(
+    (p) => !p.profile?.archived && destination(r, p),
+  );
+
   const q = m.query.trim().toLowerCase();
 
   const matches = projects.filter((p) =>

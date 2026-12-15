@@ -52,7 +52,7 @@ function commandRow(
         ? h.span
             .class("palette-project truncate")
             .children(
-              ProjectMark(h, item.project),
+              ProjectMark(h, item.project, item.profile),
               h.span.class("truncate").children(item.project),
             )
         : item.detail &&

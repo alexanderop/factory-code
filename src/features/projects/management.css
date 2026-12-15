@@ -1,0 +1,105 @@
+.project-management .project-selector,
+.project-preview,
+.project-title,
+.project-symbols,
+.project-archive button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.project-selector select,
+.project-preview strong,
+.project-title > :first-child,
+.project-archive span.truncate {
+  flex: 1;
+  min-width: 0;
+}
+.project-title > :first-child[aria-hidden] {
+  flex: none;
+}
+.project-management > .project-title {
+  margin: 22px 0 12px;
+}
+.project-management > h4 {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 24px;
+}
+.project-identity {
+  padding: 16px;
+  background: var(--line);
+  border-radius: calc(10px * var(--corner-scale, 1));
+}
+.project-field {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+}
+.project-symbols {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 12px 0;
+}
+.project-symbols .selected,
+.project-swatch[aria-pressed="true"] {
+  outline: 1px solid var(--accent);
+  background: var(--hover);
+}
+.project-swatch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: calc(6px * var(--corner-scale, 1));
+}
+.project-swatch > span {
+  background: currentColor;
+  border-radius: 50%;
+}
+.project-divider {
+  height: 18px;
+  border-left: 1px solid var(--outline);
+  margin: 0 6px;
+}
+.project-path,
+.project-confirm code,
+.project-commands code {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--subtle);
+  font-size: 12px;
+}
+.project-confirm code {
+  margin-top: 6px;
+}
+.project-commands {
+  display: grid;
+  gap: 4px;
+}
+.project-commands code {
+  margin-bottom: 10px;
+}
+.project-commands button,
+.project-archive button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 9px;
+  text-align: left;
+}
+.project-management .actions {
+  margin-top: 8px;
+}
+.project-management .btn {
+  white-space: normal;
+}
+@media (max-width: 500px) {
+  .project-management .project-selector,
+  .project-preview {
+    flex-wrap: wrap;
+  }
+  .project-selector select {
+    flex-basis: 100%;
+  }
+}

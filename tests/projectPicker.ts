@@ -298,6 +298,28 @@ try {
   await open();
   await row("Unpin sample-project").click();
   await row("Pin sample-project").waitFor();
+  await row("Project menu for sample-project").click();
+  await row("Project settings").click();
+  await row("Models and reasoning").click();
+  await dialog
+    .getByText("Default for sample-project", { exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await button("Scratch workspace").waitFor();
+
+  await open();
+  await row("Project menu for sample-project").click();
+  await row("Project settings").click();
+  await row("Remove project").click();
+  await dialog
+    .getByText(join(home, "projects", "sample-project"), { exact: true })
+    .waitFor();
+  await row("Remove project").click();
+  await dialog.waitFor({ state: "hidden" });
+  await button("Scratch workspace").waitFor();
+  await open();
+  assert.equal(await row("sample-project").count(), 0);
+  await row("orchard-demo").waitFor();
   await search.press("Escape");
   assert.deepEqual(errors, []);
   console.log(

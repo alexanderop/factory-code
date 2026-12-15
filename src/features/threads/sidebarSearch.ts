@@ -10,7 +10,7 @@ const search = (query: string, index = 0) =>
 
 export function sidebarSearch(h: H, m: Model, matches: readonly Run[]) {
   const active = Math.min(m.sidebarIndex, matches.length - 1);
-  const projects = new Map(workspaces(m.data).map((p) => [p.id, p.name]));
+  const projects = new Map(workspaces(m.data).map((p) => [p.id, p]));
   const query = m.sidebarQuery;
   const searching = !!query.trim();
 
@@ -80,7 +80,7 @@ export function sidebarSearch(h: H, m: Model, matches: readonly Run[]) {
         })
         .children(
           matches.map((run, index) => {
-            const project = projects.get(run.project) ?? run.project;
+            const project = projects.get(run.project)?.name ?? run.project;
 
             return h.button
               .key(run.id)
@@ -97,7 +97,7 @@ export function sidebarSearch(h: H, m: Model, matches: readonly Run[]) {
               })
               .on("click", Msg.Select({ id: run.id }))
               .children(
-                ProjectMark(h, project),
+                ProjectMark(h, project, projects.get(run.project)?.profile),
                 h.span
                   .class("truncate")
                   .children(

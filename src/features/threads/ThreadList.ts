@@ -103,7 +103,7 @@ export function ThreadList(
   list: string,
   group?: Heading,
 ) {
-  const projects = new Map(workspaces(m.data).map((p) => [p.id, p.name]));
+  const projects = new Map(workspaces(m.data).map((p) => [p.id, p]));
 
   function dropCount(r: Run) {
     if (
@@ -140,6 +140,8 @@ export function ThreadList(
     const showTime =
       list === "sidebar" && (label === "Done" || label === "Ready");
 
+    const project = projects.get(r.project);
+
     const item = ThreadItem(h, {
       key: list + "-" + r.id,
       props: {
@@ -153,7 +155,8 @@ export function ThreadList(
         dropCount: dropCount(r),
         sidebar: list === "sidebar" && !r.archived,
         marked: list === "sidebar" && m.marked.includes(r.id),
-        project: projects.get(r.project) ?? "",
+        project: project?.name ?? "",
+        ...(project?.profile && { profile: project.profile }),
         status: awaiting ? "waiting" : r.status,
         label,
         age: showTime ? age(r.updated, m.sidebarNow) : "",

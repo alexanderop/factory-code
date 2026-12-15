@@ -116,13 +116,14 @@ export function view(h: H, m: Model) {
               }),
             h.button
               .class("plain project-name")
+              .attr("data-project-menu", p.id === scratchId ? undefined : p.id)
               .attr(
                 "aria-label",
                 p.id === scratchId ? "Scratch workspace" : p.name,
               )
               .on("click", set("modal", "Workspace"))
               .children(
-                ProjectMark(h, p.name),
+                ProjectMark(h, p.name, p.profile),
                 h.span.class("truncate").children(p.name),
               ),
             h.span.class("slash").children("/"),

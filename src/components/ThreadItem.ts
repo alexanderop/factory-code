@@ -1,3 +1,4 @@
+import { ProjectProfile } from "../../shared/projectManagement.ts";
 import { LinkedIssue } from "../../shared/issues.ts";
 import { issueKey } from "./IssueKey.ts";
 import { UiSchema } from "@effect/ui";
@@ -14,7 +15,11 @@ const tones = [
   "tw:bg-green-bg tw:text-green",
 ];
 
-export function ProjectMark<M>(h: Html.H<M>, name: string) {
+export function ProjectMark<M>(
+  h: Html.H<M>,
+  name: string,
+  profile?: ProjectProfile,
+) {
   const initials = name.split(/[^a-z0-9]+/i).filter(Boolean);
 
   const short =
@@ -26,10 +31,14 @@ export function ProjectMark<M>(h: Html.H<M>, name: string) {
   return h.span
     .class(
       "tw:grid tw:size-[16px] tw:flex-none tw:place-items-center tw:rounded-label tw:text-[8px] tw:font-[650] tw:tracking-[-0.2px]",
-      tones[shade],
+      tones[
+        profile?.color
+          ? ProjectProfile.fields.color.literals.indexOf(profile.color) - 1
+          : shade
+      ],
     )
     .attr("aria-hidden", "true")
-    .children(short.toUpperCase());
+    .children(profile?.icon ? Icon(h, profile.icon, 12) : short.toUpperCase());
 }
 
 const Selection = UiSchema.TaggedEnum({
@@ -58,6 +67,7 @@ export const ThreadItem = Html.component({
     related: Schema.Int,
     updated: Schema.Number,
     project: Schema.String,
+    profile: Schema.optionalKey(ProjectProfile),
     dropCount: Schema.Int,
     selected: Schema.Boolean,
     unread: Schema.Boolean,
@@ -141,7 +151,10 @@ export const ThreadItem = Html.component({
           .children(
             h.span
               .class("thread-icon tw:flex tw:items-center tw:gap-[5px]")
-              .children(pinned && Icon(h, "Pin", 12), ProjectMark(h, project)),
+              .children(
+                pinned && Icon(h, "Pin", 12),
+                ProjectMark(h, project, h.props.profile),
+              ),
             h.span.class("thread-project tw:truncate").children(project),
             h.span
               .class("thread-status", !age && state.color)

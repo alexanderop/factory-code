@@ -1,3 +1,7 @@
+import {
+  ProjectProfile,
+  defaultProfile,
+} from "../../shared/projectManagement.ts";
 import { RecoverySettings } from "../../shared/recovery.ts";
 import {
   IssuePanel,
@@ -345,6 +349,10 @@ export const threadForm = (settings: State["threadSettings"]) => ({
 });
 
 export const Model = S.Struct({
+  managedProject: S.String,
+  projectDraft: ProjectProfile,
+  originalProfile: ProjectProfile,
+  projectReview: S.String,
   issue: IssuePanel,
   recentThreads: S.Array(S.Struct({ id: S.String, at: S.Number })),
   pickerIndex: S.Int,
@@ -534,6 +542,10 @@ export const Model = S.Struct({
 export type Model = typeof Model.Type;
 
 export const initial: Model = {
+  managedProject: "",
+  projectDraft: defaultProfile,
+  originalProfile: defaultProfile,
+  projectReview: "",
   issue: closedIssue,
   recentThreads: [],
   ...emptyPicker,
@@ -699,6 +711,20 @@ export const Msg = UiSchema.TaggedEnum({
   SidebarTime: { now: S.Number },
   SearchSidebar: { query: S.String, index: S.Int },
   FocusPicker: { index: S.Int },
+  ManageProject: {
+    id: S.String,
+    page: S.Literals([
+      "Project menu",
+      "Projects",
+      "Remove project",
+      "Reassign folder",
+      "Worktrees",
+      "Models",
+      "Threads",
+      "Studio",
+    ]),
+  },
+  ProjectDraft: { profile: ProjectProfile },
   PickProject: { id: S.String },
   PinProject: { id: S.String },
   ReviewProject: { intent: ProjectIntent },
@@ -1034,8 +1060,9 @@ export const baseProject = (m: Model) =>
   workspaces(m.data).find(
     (p) => p.id === (selected(m)?.project || m.project),
   ) ??
-  m.data.projects[0] ??
-  m.data.scratch;
+  m.data.projects.find((item) => !item.profile?.archived) ??
+  m.data.scratch ??
+  m.data.projects[0];
 
 const isSource = S.is(FactorySource);
 
@@ -1330,7 +1357,7 @@ export function dropScratchHistory(m: Model, id: string): Model {
 export function fresh(m: Model, id: string, group = "", slot = ""): Model {
   const p =
     workspaces(m.data).find((p) => p.id === id) ??
-    m.data.projects[0] ??
+    m.data.projects.find((item) => !item.profile?.archived) ??
     m.data.scratch;
 
   const project = p?.id ?? id;

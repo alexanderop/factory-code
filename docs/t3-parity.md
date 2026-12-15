@@ -186,6 +186,7 @@ Expand device and file support, then fill in the remaining preferences and speci
 - [x] Group worktrees by date or project, opt into setup after a move, assign custom action shortcuts and wait for local preview readiness.
 
 - [x] Search projects and nearby folders with Cmd/Ctrl + N, complete local paths with Tab, and review project suggestions from Codex or Claude Code. Cmd/Ctrl + Shift + N stays in the current project.
+- [x] Edit project names, icons and colors, reconnect folders, archive and restore projects, or review local history before removing a project. Repository files and worktrees stay on disk.
 - [x] Create or clone projects, open plain folders, initialize Git and run agents in separate worktrees.
 - [x] Create and move workspace files, edit UTF-8 documents up to 4 MiB, preview images, audio and video up to 64 MiB, and open external files read-only with the system picker.
 - [x] Find paths, browse folders, edit and search text with CodeMirror, collapse the file list and keep the conversation beside files.

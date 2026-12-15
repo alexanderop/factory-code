@@ -1,7 +1,8 @@
+import { ProjectMark } from "../../components/ThreadItem.ts";
 import { moveControls } from "./ordering.ts";
 import { freshButton } from "./forks.ts";
 import { moveButton } from "./relocation.ts";
-import { workspaces } from "../../../shared/contracts.ts";
+import { scratchId, workspaces } from "../../../shared/contracts.ts";
 import { readActions } from "../notifications/view.ts";
 import { unread } from "../../../shared/attention.ts";
 import { Action, type Run } from "../../../shared/contracts.ts";
@@ -40,8 +41,14 @@ export function headingView(h: H, m: Model, g: Heading) {
         r.status === "interrupted",
     );
 
+  const project =
+    g.project && g.project !== scratchId
+      ? m.data.projects.find((p) => p.id === g.project)
+      : undefined;
+
   return h.div
     .class("group-heading")
+    .attr("data-project-menu", project?.id)
     .attr(
       "draggable",
       g.group &&
@@ -59,7 +66,9 @@ export function headingView(h: H, m: Model, g: Heading) {
           .on("click", Msg.Fold({ key: g.key, collapsed: !g.collapsed }))
           .children(
             Icon(h, g.collapsed ? "ChevronRight" : "ChevronDown", 13),
-            g.project && Icon(h, "Folder", 14),
+            project?.profile?.icon || project?.profile?.color
+              ? ProjectMark(h, project.name, project.profile)
+              : g.project && Icon(h, "Folder", 14),
             h.span
               .class("truncate")
               .children(
@@ -74,6 +83,13 @@ export function headingView(h: H, m: Model, g: Heading) {
                 .children("●"),
           ),
       ),
+      project &&
+        Button(h, {
+          variant: "icon",
+          icon: "MoreHorizontal",
+          label: "Project menu for " + project.name,
+          onClick: Msg.ManageProject({ id: project.id, page: "Project menu" }),
+        }),
       !g.project &&
         Button(h, {
           variant: "icon",

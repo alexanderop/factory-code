@@ -25,7 +25,7 @@ export function draftList(
           onClick: Msg.BlankDraft(),
         }),
       ),
-      drafts.map(({ key, current, title, count, project, group }) => {
+      drafts.map(({ key, current, title, count, project, profile, group }) => {
         const location = group ? project + " · " + group : project;
 
         return h.div
@@ -45,7 +45,7 @@ export function draftList(
               .disabled(m.busy)
               .on("click", Msg.OpenDraft({ key }))
               .children(
-                ProjectMark(h, project),
+                ProjectMark(h, project, profile),
                 h.span
                   .class("tw:grid tw:min-w-0 tw:flex-1 tw:gap-[2px]")
                   .children(

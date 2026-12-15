@@ -11,6 +11,7 @@ import { Triage } from "../../shared/triage.ts";
 import { trackActivity } from "../domain/attention.ts";
 import { ThreadSettings, defaultThreads } from "../../shared/triage.ts";
 import { wakeOnActivity } from "../domain/triage.ts";
+import { ProjectProfile } from "../../shared/projectManagement.ts";
 import { Daily, defaults as dailyDefaults } from "../../shared/daily.ts";
 import { ModelSettings, emptyModels } from "../../shared/models.ts";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
@@ -64,6 +65,7 @@ export function openStore(home: string, providers: readonly string[]) {
  PRAGMA foreign_keys=ON;
  PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, path TEXT UNIQUE, doc TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS project_profiles(project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, doc TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS design_books(project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, doc TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, updated INTEGER, doc TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS issue_snapshots(run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, url TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY(run,url));
@@ -83,6 +85,10 @@ export function openStore(home: string, providers: readonly string[]) {
 
   const visibleRuns = `SELECT id,doc FROM runs
     WHERE (project <> 'example' OR json_extract(doc, '$.provider') <> 'example')`;
+
+  const decodeProfile = Schema.decodeSync(
+    Schema.fromJsonString(ProjectProfile),
+  );
 
   const decodeProject = Schema.decodeUnknownSync(Project),
     decodeRun = Schema.decodeUnknownSync(Run);
@@ -242,14 +248,22 @@ export function openStore(home: string, providers: readonly string[]) {
       defaults,
       projects: (projects ??= db
         .prepare(
-          "SELECT doc FROM projects WHERE id<>? AND path IS NOT NULL ORDER BY rowid",
+          "SELECT p.doc, f.doc AS profile FROM projects p LEFT JOIN project_profiles f ON f.project=p.id WHERE p.id<>? AND p.path IS NOT NULL ORDER BY p.rowid",
         )
         .all(scratchId)
-        .map(
-          (row) =>
-            effective(decodeProject(JSON.parse(String(row.doc))), defaults)
-              .project,
-        )),
+        .map((row) => {
+          const doc = decodeProject(JSON.parse(String(row.doc)));
+
+          const profile = row.profile
+            ? decodeProfile(String(row.profile))
+            : undefined;
+
+          const p = profile
+            ? { ...doc, profile, name: profile.alias || doc.name }
+            : doc;
+
+          return effective(p, defaults).project;
+        })),
       runs: db
         .prepare(visibleRuns + " ORDER BY updated DESC")
         .all()
@@ -438,6 +452,28 @@ export function openStore(home: string, providers: readonly string[]) {
 
     projects = undefined;
 
+    const settings = { ...daily.projects };
+    delete settings[id];
+    setDaily({
+      ...daily,
+      revision: daily.revision + 1,
+      projects: settings,
+      jobs: daily.jobs.filter((job) => job.project !== id),
+      ...(daily.collections && {
+        collections: daily.collections.map((c) => ({
+          ...c,
+          projects: c.projects.filter((key) => key !== id),
+        })),
+      }),
+      ...(daily.browser && {
+        browser: Object.fromEntries(
+          Object.entries(daily.browser).filter(
+            ([key]) => !key.startsWith("[" + JSON.stringify(id) + ","),
+          ),
+        ),
+      }),
+    });
+
     if (prefs.factories?.[id]) {
       const factories = { ...prefs.factories };
       delete factories[id];
@@ -484,6 +520,14 @@ export function openStore(home: string, providers: readonly string[]) {
 
   return {
     home,
+    setProjectProfile(id: string, profile: ProjectProfile) {
+      db.prepare("INSERT OR REPLACE INTO project_profiles VALUES(?,?)").run(
+        id,
+        JSON.stringify(profile),
+      );
+      projects = undefined;
+      changed();
+    },
     designBook(project: string) {
       const row = db
         .prepare("SELECT doc FROM design_books WHERE project=?")

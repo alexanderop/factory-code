@@ -260,12 +260,13 @@
   margin-top: 2px;
 }
 .project-option .picker-text {
-  margin-right: calc(var(--key-width) + 24px);
+  margin-right: calc(var(--key-width) + 52px);
 }
 .project-option .picker-row > kbd {
   position: absolute;
   right: 16px;
 }
+.project-more,
 .project-pin {
   position: absolute;
   top: 50%;
@@ -276,6 +277,14 @@
   width: 26px;
   height: 26px;
   opacity: 0;
+}
+.project-more {
+  right: calc(var(--key-width) + 32px);
+  opacity: 1;
+}
+.project-more:hover {
+  color: var(--text);
+  background: var(--line);
 }
 .project-option:is(:focus-within, :has(.selected)) .project-pin,
 .project-pin:hover,

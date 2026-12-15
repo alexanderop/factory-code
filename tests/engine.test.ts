@@ -11,6 +11,7 @@ import { rewindFiles } from "../server/adapters/rewind.ts";
 import { transcripts } from "../server/features/runs/context.ts";
 import { branchPoint } from "../shared/forks.ts";
 import { groupKey, Receipt } from "../shared/sidebar.ts";
+import { defaultProfile, projectImpact } from "../shared/projectManagement.ts";
 import { MoveTarget, workspaceStamp } from "../shared/relocation.ts";
 import { FileRequest } from "../shared/files.ts";
 import { pullDiscovery } from "../server/adapters/pullDiscovery.ts";
@@ -3118,7 +3119,12 @@ describe("scratch threads", () => {
         }),
       }),
     );
-    engine.act(Action.cases.Remove.make({ id: first }));
+    engine.act(
+      Action.cases.Remove.make({
+        id: first,
+        expected: projectImpact(engine.store.state(), first).expected,
+      }),
+    );
     const adapter = localAdapters(home, new Map()).files;
     expect(
       adapter.review(
@@ -3126,7 +3132,12 @@ describe("scratch threads", () => {
         GitRequest.cases.InspectTurn.make({ index: 0 }),
       ).patch,
     ).toContain("old contents");
-    engine.act(Action.cases.Remove.make({ id: other }));
+    engine.act(
+      Action.cases.Remove.make({
+        id: other,
+        expected: projectImpact(engine.store.state(), other).expected,
+      }),
+    );
     expect(() =>
       readFileSync(join(home, "checkpoints", id, "objects")),
     ).toThrow(/ENOENT/);
@@ -3217,6 +3228,108 @@ describe("scratch threads", () => {
     });
     expect((await until(restored, "completed", id)).entries.at(-1)?.text).toBe(
       "Another turn",
+    );
+  });
+
+  it("preserves project identity through refresh, archive and relocation and rejects stale confirmations", async () => {
+    const home = temporary();
+    const engine = boot(home, async () => "Done");
+    const path = initExample(temporary());
+    const id = engine.act(Action.cases.Add.make({ path }));
+
+    const find = () =>
+      engine.store.state().projects.find((item) => item.id === id)!;
+
+    const profile = {
+      ...defaultProfile,
+      alias: "Orchard",
+      icon: "Star",
+      color: "Purple",
+      archived: true,
+    } as const;
+
+    const update = Action.cases.UpdateProject.make({
+      id,
+      expected: defaultProfile,
+      profile,
+    });
+
+    engine.act(update);
+    expect(() => engine.act(update)).toThrow(/settings changed/);
+    engine.act(Action.cases.Refresh.make({ id }));
+    expect(find()).toMatchObject({ name: "Orchard", profile });
+    const before = projectImpact(engine.store.state(), id).expected;
+    const thread = engine.act(start(engine, "Independent worktree", find()));
+    const done = await until(engine, "completed", thread);
+    expect(() =>
+      engine.act(Action.cases.Remove.make({ id, expected: before })),
+    ).toThrow(/changed/);
+    const expected = projectImpact(engine.store.state(), id).expected;
+
+    const change = (path: string) =>
+      Action.cases.RelocateProject.make({ id, path, expected });
+
+    expect(() => engine.act(change(path))).toThrow(/in use/);
+    expect(() => engine.act(change(temporary()))).toThrow(/Git repository/);
+    const replacement = initExample(temporary());
+    engine.act(change(replacement));
+    expect(engine.store.get(thread)).toEqual(done);
+    expect(() => engine.act(change(path))).toThrow(/changed/);
+    engine.close();
+    const again = boot(home);
+    expect(
+      again.store.state().projects.find((item) => item.id === id),
+    ).toMatchObject({
+      name: "Orchard",
+      path: realpathSync(replacement),
+      profile,
+    });
+    again.act(
+      Action.cases.UpdateProject.make({
+        id,
+        expected: profile,
+        profile: defaultProfile,
+      }),
+    );
+    expect(
+      again.store.state().projects.find((item) => item.id === id)?.name,
+    ).toBe("todo-app");
+  });
+
+  it("reassigns idle root threads together and blocks removal and moves during active work", async () => {
+    const pending = Promise.withResolvers<string>();
+    const engine = boot(temporary(), async () => pending.promise);
+
+    const id = engine.act(
+      Action.cases.Add.make({ path: temporary(), folder: true }),
+    );
+
+    const project = engine.store
+      .state()
+      .projects.find((item) => item.id === id)!;
+
+    const path = realpathSync(temporary());
+    const thread = engine.act(start(engine, "Root", project));
+    const review = () => projectImpact(engine.store.state(), id).expected;
+    expect(() =>
+      engine.act(Action.cases.Remove.make({ id, expected: review() })),
+    ).toThrow(/active runs/);
+    expect(() =>
+      engine.act(
+        Action.cases.RelocateProject.make({ id, path, expected: review() }),
+      ),
+    ).toThrow(/active runs/);
+    pending.resolve("Done");
+    const done = await until(engine, "completed", thread);
+    const chat = engine.act(side(done));
+    engine.act(
+      Action.cases.RelocateProject.make({ id, path, expected: review() }),
+    );
+
+    for (const key of [thread, chat])
+      expect(engine.store.get(key)).toMatchObject({ cwd: path, project: id });
+    expect(engine.store.get(thread).workspaceVersion).not.toBe(
+      done.workspaceVersion,
     );
   });
 
@@ -3377,7 +3490,12 @@ describe("scratch threads", () => {
 
     const worktree = again.act(start(again, "In a worktree", initialized));
     expect((await until(again, "completed", worktree)).cwd).not.toBe(first.cwd);
-    again.act(Action.cases.Remove.make({ id: p.id }));
+    again.act(
+      Action.cases.Remove.make({
+        id: p.id,
+        expected: projectImpact(again.store.state(), p.id).expected,
+      }),
+    );
     expect(() => again.store.get(id)).toThrow("Unknown thread");
     expect(again.store.get(other).cwd).toBe(second.cwd);
     expect(readFileSync(join(first.cwd, "notes.txt"), "utf8")).toBe(shared);

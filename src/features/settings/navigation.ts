@@ -25,7 +25,11 @@ const groups = [
       ],
       ["Environments", "Server", "local remote"],
       ["Connected workspaces", "Globe", "access offline queue diagnostics"],
-      ["Projects", "Folder", "setup scripts actions"],
+      [
+        "Projects",
+        "Folder",
+        "rename edit archive remove delete icon setup scripts actions",
+      ],
       ["Worktrees", "GitBranch", "branches folders previews"],
       ["Diffs & pull requests", "GitPullRequest", "split unified review"],
     ],
@@ -50,19 +54,15 @@ export const providerDetail = (modal: string) =>
 
 export const isSettingsPage = (modal: string) =>
   providerDetail(modal) ||
-  groups.some(([, items]) =>
-    items.some(([id]) => id !== "Projects" && id === modal),
-  );
+  groups.some(([, items]) => items.some(([id]) => id === modal));
 
 export function settingsNav(h: H, m: Model) {
   const p = projectOf(m);
   const query = m.query.trim().toLowerCase();
 
   const sections = groups.flatMap(([group, items]) => {
-    const links = items.filter(
-      ([id, , terms]) =>
-        (id !== "Projects" || m.data.projects.length > 0) &&
-        (title(id) + " " + terms).toLowerCase().includes(query),
+    const links = items.filter(([id, , terms]) =>
+      (title(id) + " " + terms).toLowerCase().includes(query),
     );
 
     return links.length ? [{ group, links }] : [];
@@ -70,8 +70,15 @@ export function settingsNav(h: H, m: Model) {
 
   const open = (id: string) =>
     id === "Projects"
-      ? Msg.OpenActions({
-          project: p.id === scratchId ? m.data.projects[0].id : p.id,
+      ? Msg.ManageProject({
+          id:
+            p.id === scratchId
+              ? ((
+                  m.data.projects.find((item) => !item.profile?.archived) ??
+                  m.data.projects[0]
+                )?.id ?? "")
+              : p.id,
+          page: "Projects",
         })
       : set("modal", id);
 

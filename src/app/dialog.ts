@@ -1,3 +1,4 @@
+import { projectPanel } from "../features/projects/management.ts";
 import { Evaluations } from "../features/evaluations/view.ts";
 import { modelPicker } from "../features/models/picker.ts";
 import {
@@ -185,6 +186,12 @@ export function dialog(h: H, m: Model) {
         CloseButton(h),
       );
 
+  const managed = m.data.projects.find((item) => item.id === m.managedProject);
+
+  const scoped = managed
+    ? { ...m, project: managed.id, thread: "", runner: "local" }
+    : m;
+
   function body() {
     switch (modal) {
       case "Project actions":
@@ -298,7 +305,7 @@ export function dialog(h: H, m: Model) {
       case "Permissions":
         return permissionsDialog(h, m);
       case "Models":
-        return modelSettings(h, m);
+        return modelSettings(h, scoped);
       case "Accounts and tools":
         return accountSettings(h);
       case "Providers":
@@ -726,6 +733,13 @@ export function dialog(h: H, m: Model) {
           folderAction,
           !scratch &&
             Button(h, {
+              label: "Project settings",
+              variant: "plain",
+              icon: "Settings2",
+              onClick: Msg.ManageProject({ id: p.id, page: "Projects" }),
+            }),
+          !scratch &&
+            Button(h, {
               label: "Project actions",
               variant: "plain",
               icon: "Play",
@@ -827,29 +841,22 @@ export function dialog(h: H, m: Model) {
           !scratch &&
             Button(h, {
               label: "Remove project",
-              onClick: set("modal", "Remove project"),
+              onClick: Msg.ManageProject({ id: p.id, page: "Remove project" }),
               icon: "Trash2",
               className: "danger",
             }),
         );
+      case "Projects":
+      case "Project menu":
+      case "Reassign folder":
       case "Remove project":
-        return h.div(
-          h.p(
-            "Remove " +
-              p.name +
-              " and delete its local thread history? Files and worktrees will remain on disk.",
-          ),
-          primary(
-            "Remove project",
-            send(Action.cases.Remove.make({ id: p.id })),
-          ),
-        );
+        return projectPanel(h, m, managed);
       case "Watch pull request":
         return watchConfirmation(h, m);
       case "Linked items":
         return linkedItems(h, m);
       case "Threads":
-        return threadSettings(h, m);
+        return threadSettings(h, scoped);
       case "Snooze":
         return r && snoozePanel(h, m, r);
       case "Group actions":

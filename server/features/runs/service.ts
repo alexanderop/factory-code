@@ -14,6 +14,10 @@ import { defaultPermission } from "../../../shared/permissions.ts";
 import { sideChats } from "./sideChats.ts";
 import { occupant, sameWorkspace } from "../../../shared/forks.ts";
 import { branchThread, mergeBack } from "./forks.ts";
+import {
+  defaultProfile,
+  projectImpact,
+} from "../../../shared/projectManagement.ts";
 import { relocation } from "./relocation.ts";
 import { markVisit } from "../../domain/attention.ts";
 import { joinGroup } from "../../domain/groups.ts";
@@ -489,6 +493,11 @@ export function runService(
         const existing = projects.find((old) => old.path === p.path);
 
         if (existing) {
+          if (existing.profile?.archived)
+            throw Error(
+              "This project is archived. Restore it in Settings → Projects.",
+            );
+
           if (!p.folder && existing.factoryRevision !== p.revision)
             store.put({ ...p, id: existing.id });
 
@@ -584,8 +593,33 @@ export function runService(
         return p.id;
       },
 
+      UpdateProject: ({ id, expected, profile }) => {
+        const p = project(id);
+        const current = p.profile ?? defaultProfile;
+
+        if (
+          current.alias !== expected.alias ||
+          current.icon !== expected.icon ||
+          current.color !== expected.color ||
+          current.archived !== expected.archived
+        )
+          throw Error(
+            "Project settings changed. Reopen the project and try again.",
+          );
+        const alias = profile.alias.trim();
+
+        if ((profile.alias && !alias) || /[\p{Cc}]/u.test(alias))
+          throw Error("Enter a valid project name.");
+        store.setProjectProfile(id, { ...profile, alias });
+
+        return id;
+      },
+      RelocateProject: relocate,
       Remove: (action) => {
         const p = project(action.id);
+
+        if (projectImpact(store.state(), p.id).expected !== action.expected)
+          throw Error("Project changed. Review removal again.");
 
         if (
           runs.some((r) => r.project === p.id && publishing.has(r.id)) ||

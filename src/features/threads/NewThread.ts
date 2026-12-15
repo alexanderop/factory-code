@@ -60,6 +60,7 @@ const fitHeadline = Mount.make("FitProjectHeading", {}, (probe: HTMLElement) =>
 
 export function NewThread(h: H, m: Model) {
   const p = projectOf(m);
+  const visible = m.data.projects.filter((item) => !item.profile?.archived);
   const cloud = m.runner === "github";
 
   const env = environmentOf(m);
@@ -144,14 +145,14 @@ export function NewThread(h: H, m: Model) {
           .children("or start without a project"),
       p.id === scratchId &&
         h.div.class("choices").children(
-          m.data.projects.length > 4
+          visible.length > 4
             ? Button(h, {
                 label: "Choose project",
                 icon: "Folder",
                 variant: "plain",
                 onClick: set("modal", "New thread in"),
               })
-            : m.data.projects.map((project) =>
+            : visible.map((project) =>
                 Button(h, {
                   label: project.name,
                   variant: "plain",

@@ -158,6 +158,7 @@ try {
   await page.goto(url);
   await click("Settings");
   await click("Projects");
+  await click("Project actions");
   await click("Import t3.json");
   await dialog.getByText("Setup before agent").waitFor();
   assert(!has("started"));

@@ -31,7 +31,7 @@ export function enterPicker(m: Model) {
 }
 
 export function matchingProjects(
-  projects: readonly Pick<Project, "id" | "name" | "path">[],
+  projects: readonly Pick<Project, "id" | "name" | "path" | "profile">[],
   current: string,
   search: string,
   pins: readonly string[] = [],
@@ -41,6 +41,8 @@ export function matchingProjects(
 
   return projects
     .flatMap((project) => {
+      if (project.profile?.archived) return [];
+
       const score = words.reduce(
         (sum, word) =>
           sum +

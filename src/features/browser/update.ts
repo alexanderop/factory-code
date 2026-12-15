@@ -55,6 +55,7 @@ export const browserUpdates = {
         ...preview,
         info,
         picking: !changed && preview.picking,
+        region: !changed && preview.region,
         text: changed ? "" : preview.text,
         recording: !changed && preview.recording,
       },
@@ -92,6 +93,7 @@ export const browserUpdates = {
             creating: false,
             address: null,
             picking: false,
+            region: false,
             loading: false,
             text: "",
             drawer: "",
@@ -110,16 +112,21 @@ export const browserUpdates = {
           comment: "",
         });
 
-      if (
-        BrowserAction.guards.Find(action) ||
-        BrowserAction.guards.Snapshot(action)
-      )
+      if (BrowserAction.guards.Find(action)) {
+        // A pending search must not reopen a dismissed drawer or replace newer results.
+        if (
+          preview.drawer !== "find" ||
+          preview.find !== action.text ||
+          m.preview.info.active !== action.tab
+        )
+          return m;
+
+        return $.evolve({ preview: { ...preview, text } });
+      }
+
+      if (BrowserAction.guards.Snapshot(action))
         return $.evolve({
-          preview: {
-            ...preview,
-            text,
-            drawer: BrowserAction.guards.Find(action) ? "find" : "inspect",
-          },
+          preview: { ...preview, text, drawer: "inspect" },
         });
 
       if (BrowserAction.guards.Access(action))

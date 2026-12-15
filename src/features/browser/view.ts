@@ -2,8 +2,9 @@ import { BrowserAction } from "../../../shared/browser.ts";
 import { browserPolicy, DailyChange, defaults } from "../../../shared/daily.ts";
 import { Action } from "../../../shared/contracts.ts";
 import { Msg, send, selected, type Model } from "../../app/model.ts";
-import { focus, type H } from "../../app/ui.ts";
+import type { H } from "../../app/ui.ts";
 import { Button, Icon, type IconName } from "../../components/controls.ts";
+import { revealTab, selectInput } from "./navigation.ts";
 import { screen } from "./screen.ts";
 import type { PreviewEdit } from "./state.ts";
 
@@ -36,6 +37,8 @@ export function browserPanel(h: H, m: Model) {
     !selected(m)?.design;
 
   const address = p.address ?? current?.url ?? "";
+  const copyKey = "browser/" + tab + "/" + current?.url;
+  const copied = m.copiedText === copyKey;
 
   const settings = browserPolicy(m.data.daily, selected(m));
 
@@ -119,32 +122,46 @@ export function browserPanel(h: H, m: Model) {
     .children(
       h.div.class("preview-head").children(
         h.div.class("preview-bar").children(
-          h.div.class("preview-tabs").children(
-            !tabs.length &&
-              h.strong.class("line").children(Icon(h, "Globe"), "Browser"),
-            tabs.map((item) =>
-              h.div
-                .key(item.id)
-                .class(
-                  "preview-tab",
-                  tab === item.id && !p.creating && "active",
-                )
-                .children(
-                  h.button
-                    .class("plain truncate")
-                    .attr("title", item.url)
-                    .disabled(locked)
-                    .on("click", act(a.Activate.make({ tab: item.id })))
-                    .children(item.title || item.url),
-                  icon(
-                    "Close " + (item.title || item.url),
-                    "X",
-                    act(a.Close.make({ tab: item.id })),
-                    locked,
+          h.div
+            .class("preview-tabs")
+            .attrs({ role: "group", "aria-label": "Browser tabs" })
+            .children(
+              !tabs.length &&
+                h.strong.class("line").children(Icon(h, "Globe"), "Browser"),
+              tabs.map((item) =>
+                h.div
+                  .key(item.id)
+                  .class(
+                    "preview-tab",
+                    tab === item.id && !p.creating && "active",
+                  )
+                  .children(
+                    h.button
+                      .class("plain truncate")
+                      .attr("title", item.url)
+                      .attr(
+                        "aria-pressed",
+                        String(tab === item.id && !p.creating),
+                      )
+                      .disabled(locked)
+                      .on("click", act(a.Activate.make({ tab: item.id })))
+                      .children(
+                        tab === item.id && !p.creating
+                          ? h.span
+                              .key("active")
+                              .onMount(revealTab({}))
+                              .children(item.title || item.url)
+                          : item.title || item.url,
+                      ),
+                    icon(
+                      "Close " + (item.title || item.url),
+                      "X",
+                      act(a.Close.make({ tab: item.id })),
+                      locked,
+                    ),
                   ),
-                ),
+              ),
             ),
-          ),
           m.desktop &&
             icon(
               "Float browser",
@@ -155,8 +172,14 @@ export function browserPanel(h: H, m: Model) {
           icon(
             "New browser tab",
             "Plus",
-            edit({ creating: true, address: "", drawer: "", picking: false }),
-            locked || p.recording,
+            edit({
+              creating: true,
+              address: "",
+              drawer: "",
+              picking: false,
+              region: false,
+            }),
+            locked || p.recording || p.creating,
           ),
           icon("Hide browser", "X", Msg.Shortcut({ command: "browser" })),
         ),
@@ -180,21 +203,32 @@ export function browserPanel(h: H, m: Model) {
             !interactive || p.loading,
           ),
           h.input
-            .key(p.creating ? "new" : "current")
+            .class("preview-address")
+            .key(p.creating || !current ? "new" : "current")
             .attrs({
               "aria-label": "Browser address",
-              placeholder: "localhost:5173 or https://…",
+              "aria-keyshortcuts": "Control+L Meta+L",
+              placeholder:
+                settings.search === "Address only"
+                  ? "localhost:5173 or https://…"
+                  : "Search or enter an address",
               spellcheck: "false",
+              autocapitalize: "off",
+              autocomplete: "off",
+              enterkeyhint: "go",
             })
             .value(address)
             .disabled(locked)
-            .onMount(focus({}))
+            .onMount(selectInput({}))
             .on("input", (e) => edit({ address: e.value }))
             .on("keydown", (e) => {
-              if (e.key === "Enter" && address.trim() && !p.loading) return go;
-
-              if (e.key === "Escape")
-                return edit({ address: null, creating: false });
+              if (
+                !e.composing &&
+                e.key === "Enter" &&
+                address.trim() &&
+                !p.loading
+              )
+                return go;
             }),
           icon(
             "Go to address",
@@ -202,13 +236,24 @@ export function browserPanel(h: H, m: Model) {
             go,
             locked || !address.trim() || p.loading,
           ),
-          icon(
-            "Find on page",
-            "Search",
-            toggle("find"),
-            !interactive,
-            p.drawer === "find",
-          ),
+          current &&
+            !p.creating &&
+            icon(
+              copied ? "Page URL copied" : "Copy page URL",
+              copied ? "Check" : "Copy",
+              Msg.CopyText({ key: copyKey, text: current.url }),
+              !current.url,
+            ),
+          Button(h, {
+            label: "Find on page",
+            shortcut: m.mac ? "⌘F" : "Ctrl+F",
+            variant: "icon",
+            className: "preview-find-toggle",
+            icon: "Search",
+            onClick: toggle("find"),
+            disabled: !interactive,
+            selected: p.drawer === "find",
+          }),
         ),
         current &&
           !p.creating &&
@@ -383,21 +428,32 @@ export function browserPanel(h: H, m: Model) {
         p.drawer === "find" &&
           h.div.class("preview-bar").children(
             h.input
+              .class("preview-find")
               .attrs({
                 "aria-label": "Search this page",
                 placeholder: "Find on page",
               })
               .value(p.find)
-              .onMount(focus({}))
+              .disabled(!interactive)
+              .onMount(selectInput({}))
               .on("input", (e) => edit({ find: e.value, text: "" }))
               .on("keydown", (e) => {
-                if (e.key === "Enter" && p.find) return find(false);
-
-                if (e.key === "Escape") return toggle("find");
+                if (!e.composing && e.key === "Enter" && p.find)
+                  return find(e.shift);
               }),
-            h.small(p.text),
-            icon("Previous match", "ArrowUp", find(true), !p.find),
-            icon("Next match", "ArrowDown", find(false), !p.find),
+            h.small.attr("role", "status").children(p.text),
+            icon(
+              "Previous match",
+              "ArrowUp",
+              find(true),
+              !p.find || !interactive,
+            ),
+            icon(
+              "Next match",
+              "ArrowDown",
+              find(false),
+              !p.find || !interactive,
+            ),
             close,
           ),
       ),

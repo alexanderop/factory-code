@@ -2,6 +2,7 @@ import { Mount } from "@effect/ui";
 import { Effect, Queue, Schema, Stream } from "effect";
 import { BrowserAction } from "../../../shared/browser.ts";
 import { download, preview } from "./client.ts";
+import { browserNavigation } from "./navigation.ts";
 import { Msg } from "../../app/model.ts";
 
 const args = Schema.Struct({
@@ -52,6 +53,9 @@ function start(node: HTMLElement, initial: Settings, emit: (msg: Msg) => void) {
   canvas.setAttribute("aria-label", "Browser viewport");
   canvas.hidden = true;
   node.append(canvas);
+  const panel = node.closest<HTMLElement>(".thread-browser");
+
+  if (panel) browserNavigation(panel, signal, emit);
 
   let options = initial,
     recordAt = 0;
@@ -345,13 +349,6 @@ function start(node: HTMLElement, initial: Settings, emit: (msg: Msg) => void) {
       ["Meta", "Shift", "Alt", "Control"].includes(e.key)
     )
       return;
-
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
-      e.preventDefault();
-      emit(Msg.PreviewEdit({ patch: { drawer: "find", text: "" } }));
-
-      return;
-    }
 
     if (e.key === "Escape") {
       canvas.blur();

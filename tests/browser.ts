@@ -104,6 +104,24 @@ try {
     page.getByText(text, { exact: true }).first().waitFor();
 
   const message = field("Message");
+  const bar = field("Browser address");
+
+  const expectAddress = (value: string) =>
+    page.waitForFunction(
+      (expected) =>
+        document.querySelector<HTMLInputElement>(
+          '[aria-label="Browser address"]',
+        )?.value === expected,
+      value,
+    );
+
+  const selection = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+
+      if (el instanceof HTMLInputElement)
+        return el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
+    });
 
   const goto = async (value: string) => {
     const input = field("Browser address");
@@ -197,6 +215,31 @@ try {
   const canvas = page.locator(".preview-screen canvas");
   await canvas.waitFor();
   await button("Playground").waitFor();
+  await canvas.focus();
+  await page.keyboard.press(mac ? "Meta+l" : "Control+l");
+  assert.equal(await selection(), site + "/");
+  await page.keyboard.type("unsent address");
+  await page.evaluate(() => {
+    let value = "";
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          value = text;
+        },
+        readText: async () => value,
+      },
+    });
+  });
+  await click("Copy page URL");
+  await button("Page URL copied").waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    site + "/",
+  );
+  await bar.click();
+  assert.equal(await selection(), "unsent address");
+  await page.keyboard.press("Escape");
+  await expectAddress(site + "/");
   await click("Browser console");
   await page.getByText(/log · Playground ready/).waitFor();
 
@@ -223,6 +266,9 @@ try {
   await click("100%");
   await click("Browser settings");
   await click("Select region");
+  await field("Region annotation").press("Escape");
+  await field("Region annotation").waitFor({ state: "hidden" });
+  await click("Select region");
   await field("Region annotation").fill("Feedback");
   await canvas.waitFor();
   const box = await canvas.boundingBox();
@@ -248,8 +294,16 @@ try {
   await button("Use light theme").waitFor();
   await click("Desktop viewport");
   await see("1280 × 800");
-  await click("Find on page");
+  await bar.press(mac ? "Meta+f" : "Control+f");
   await field("Search this page").fill("Greet");
+  await field("Search this page").press("Shift+Enter");
+  await see("Match selected");
+  await page.keyboard.press(mac ? "Meta+f" : "Control+f");
+  assert.equal(await selection(), "Greet");
+  await page.keyboard.press("Escape");
+  await field("Search this page").waitFor({ state: "hidden" });
+  assert(await canvas.evaluate((el) => el === document.activeElement));
+  await click("Find on page");
   await click("Next match");
   await see("Match selected");
   await click("Close browser tools");
@@ -279,8 +333,21 @@ try {
   await click("Go back");
   await button("Playground").waitFor();
   await click("New browser tab");
+  await bar.fill("discard me");
+  await bar.press("Escape");
+  await canvas.waitFor();
+  await expectAddress(site + "/");
+  await click("New browser tab");
   await goto(site + "/next");
   await button("Next").waitFor();
+  await button("Next").press("ArrowLeft");
+  await page
+    .getByRole("button", { name: "Playground", pressed: true })
+    .waitFor();
+  await expectAddress(site + "/");
+  await page.keyboard.press("End");
+  await page.getByRole("button", { name: "Next", pressed: true }).waitFor();
+  await expectAddress(site + "/next");
   await click("Close Next");
   await click("Hide browser");
   await page.keyboard.press("Control+Alt+r");
@@ -293,6 +360,8 @@ try {
   await wait("take");
   await button("Take control").waitFor();
   assert(await field("Browser address").isDisabled());
+  await canvas.press(mac ? "Meta+f" : "Control+f");
+  assert.equal(await field("Search this page").count(), 0);
   await click("Take control");
   await button("Release control").waitFor();
   signal("take-go");

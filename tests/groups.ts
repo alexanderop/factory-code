@@ -1,3 +1,4 @@
+import { entry } from "../server/features/runs/events.ts";
 import { runFixture } from "./fixtureWorkspace.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
@@ -20,6 +21,20 @@ db.put(inspect("fixture", root, true));
 
 const now = Date.now();
 
+const messages = new Map([
+  [
+    "Bravo",
+    [
+      entry("", "request", "Check the invoice export first"),
+      entry("", "result", "Checked the CSV file."),
+      ...Array.from({ length: 18 }, (_, index) =>
+        entry("", "request", "Next step " + index),
+      ),
+    ],
+  ],
+  ["Charlie", [entry("", "result", "The invoice export is ready.")]],
+]);
+
 for (const [i, title] of [
   "Alpha",
   "Bravo",
@@ -40,7 +55,7 @@ for (const [i, title] of [
     base: "",
     model: "",
     provider: "example",
-    entries: [],
+    entries: messages.get(title) ?? [],
     factory: chatFactory("codex"),
     diff: "",
     stage: "",
@@ -113,12 +128,104 @@ try {
   await row("Echo").scrollIntoViewIfNeeded();
   await assertSettledAboveFooter();
   await page.setViewportSize({ width: 1280, height: 720 });
+  await click("Hide sidebar");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click("Show sidebar");
+  await row("Alpha").waitFor();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await click("Show sidebar");
+  await row("Alpha").waitFor();
   const search = rail.getByRole("combobox", { name: "Search threads" });
   await search.fill("missing-thread-xyz");
   await rail.getByText("No matching threads").waitFor();
   await search.press("Escape");
   await settled.waitFor();
   assert.equal(await search.inputValue(), "");
+  const find = page.getByRole("textbox", { name: "Find in thread" });
+  await search.fill('"invoice export"');
+  await rail
+    .getByRole("option", { name: /Bravo.*You.*invoice export/ })
+    .click();
+  await find.waitFor();
+  assert.equal(await find.inputValue(), "invoice export");
+  const hit = page.locator(".activity-match .activity-term");
+  await hit.waitFor();
+  assert.equal(await hit.textContent(), "invoice export");
+  assert.ok(
+    await hit.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      const feed = el.closest(".feed")!.getBoundingClientRect();
+
+      return rect.top >= feed.top && rect.bottom <= feed.bottom;
+    }),
+  );
+  assert.ok(await find.evaluate((el) => document.activeElement === el));
+  await find.press("Escape");
+  await find.waitFor({ state: "hidden" });
+
+  await page.keyboard.press("Control+f");
+  const dialog = page.getByRole("dialog");
+
+  const query = dialog.getByRole("textbox", {
+    name: "Search threads and messages",
+  });
+
+  await query.fill("invoice export");
+  await dialog
+    .getByRole("button", { name: /Charlie.*Agent.*invoice export/ })
+    .waitFor();
+
+  if (process.env.FACTORY_SHOTS) {
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "search.png"),
+    });
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  if (process.env.FACTORY_SHOTS) {
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "search-mobile.png"),
+    });
+  }
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await query.press("ArrowDown");
+  await query.press("Enter");
+  await find.waitFor();
+  assert.equal(await row("Charlie").getAttribute("aria-current"), "true");
+  assert.equal(await find.inputValue(), "invoice export");
+  await find.press("Escape");
+  await page.keyboard.press("Control+Alt+h");
+  const historySearch = dialog.getByRole("textbox", { name: "Filter history" });
+  await historySearch.waitFor();
+  assert.equal(
+    await historySearch.getAttribute("aria-activedescendant"),
+    "thread-0",
+  );
+  await historySearch.fill("invoice");
+  await historySearch.press("ArrowDown");
+  await historySearch.fill("invoice export");
+  await historySearch.press("Enter");
+  await find.waitFor();
+  assert.equal(await row("Bravo").getAttribute("aria-current"), "true");
+  await find.press("Escape");
+  await page.keyboard.press("Control+k");
+
+  const palette = dialog.getByRole("textbox", {
+    name: "Search commands and threads",
+  });
+
+  await palette.fill('"CSV file"');
+  await dialog
+    .getByRole("button", { name: "Bravo" })
+    .getByText("CSV file")
+    .waitFor();
+  await palette.press("Enter");
+  await find.waitFor();
+  assert.equal(await find.inputValue(), "CSV file");
+  await find.press("Escape");
   await search.fill("history");
   await rail
     .getByRole("option", { selected: true, name: /History entry 1 / })

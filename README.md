@@ -28,6 +28,8 @@ In a new thread, click the project name above the message box to switch projects
 
 Older installs hide the automatically created example and its demo runs. Files and worktrees stay on disk. If you started a real thread in that repository, it remains in your project list. You can also add the folder again yourself.
 
+Narrowing the window closes the sidebar. Widen it again to restore your previous desktop layout.
+
 **Approvals** filters the sidebar by pending gates. **Inbox** also shows unread results and interruptions. **Run history** includes archived threads. Use Cmd/Ctrl + K to search commands and thread titles or Cmd/Ctrl + F to search messages.
 
 ## Navigate the workspace
@@ -92,7 +94,9 @@ Use **Settings → Keyboard shortcuts** or Cmd/Ctrl + / to change a binding or r
 | Design with agent | Cmd/Ctrl + Alt + E |
 | Expand the latest HTML preview or add the first one | Cmd/Ctrl + Shift + J |
 
-In the command palette and thread search, enter a project name, branch, PR URL, number, thread title or message text. Put an exact phrase in quotes. The command palette opens with actions and up to 12 recent threads. Use ↑ and ↓ to highlight a result while you keep typing. Press Enter to select it or Esc to close. Start a query with `>` to search actions only, or type a path such as `~/Projects/` to browse folders. Backspace in an empty project submenu restores your previous search.
+In the command palette and thread search, enter a project name, branch, PR URL, number, thread title or message text. Put an exact phrase in quotes. Message matches show a highlighted excerpt with the speaker in the sidebar, command palette, search and run history. Select one to jump to the message. Use Enter or Shift + Enter in **Find in thread** to move between matches, then Esc to return to the composer.
+
+The command palette opens with actions and up to 12 recent threads. Use ↑ and ↓ to highlight a result while you keep typing. Press Enter to select it or Esc to close. Start a query with `>` to search actions only, or type a path such as `~/Projects/` to browse folders. Backspace in an empty project submenu restores your previous search.
 
 ### Keep multiple drafts
 
@@ -287,7 +291,7 @@ Under **Settings → Providers → Models**, enter the model ID your Codex or Cl
 
 Click the model beside Send, press **Cmd/Ctrl + Shift + M** or type `/model`. Pick a provider in the left column, then select a model. Choose a reasoning level or press **Done** to keep the current effort. The footer shows your choice. Each provider decides which models your account can run.
 
-- Search across providers by model ID, saved name or provider. For an unlisted model, select its provider first, type the exact ID and choose **Use**. A star saves a model to **Favorites** on this server. Use **+** below the providers to manage saved names and project defaults.
+- Search across providers by model ID, saved name or provider. You can skip letters in search terms of three or more characters. Favorites appear first within a provider and break ties in search results. The first nine available rows show their Cmd/Ctrl + number shortcuts. For an unlisted model, select its provider first, type the exact ID and choose **Use**. A star saves a model to **Favorites** on this server. Use **+** below the providers to manage saved names and project defaults.
 
 - Opening **Choose models** or **Models** refreshes the selected machine’s CLI catalog. This may contact your provider without submitting a prompt. **Load CLI models** uses bundled Codex metadata. **Refresh Codex catalog** requests current data. Claude Code uses the active profile’s initialization response for available models, reasoning levels and commands, falling back to CLI help on older versions. Saved names take precedence.
 - Cmd/Ctrl + Shift + Up or Down switches provider filters. From search, use Up and Down to move through models, Enter to choose one and Right on a selected row to adjust reasoning. Left from an empty search moves to the provider filters. Cmd/Ctrl + 1 through 9 picks the corresponding result in the picker or command palette.

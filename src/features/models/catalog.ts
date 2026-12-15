@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { matchRank } from "../../../shared/projectPicker.ts";
 import {
   AcpProvider,
   isAcpProvider,
@@ -164,7 +165,7 @@ export function pickerRows(m: Model) {
   const ids = pickerProviders(m);
   const tab = m.modelFilter || m.provider;
   const query = m.query.trim();
-  const text = query.toLowerCase();
+  const words = query ? query.toLowerCase().split(/\s+/) : [];
   const favorites = new Set(m.data.models.favorites?.map(modelKey));
 
   const rows: {
@@ -184,32 +185,24 @@ export function pickerRows(m: Model) {
   ) {
     const favorite = favorites.has(provider + "/" + model);
 
-    if (!text && !(tab === "favorites" ? favorite : tab === provider)) return;
-    const label = (name || model || "Provider default").toLowerCase();
+    if (!query && !(tab === "favorites" ? favorite : tab === provider)) return;
 
-    const keywords =
-      label +
-      " " +
-      model.toLowerCase() +
-      " " +
-      providerName(provider).toLowerCase() +
-      " " +
-      provider;
+    const fields = [
+      name || model || "Provider default",
+      model,
+      providerName(provider),
+      provider,
+    ];
 
-    if (!custom && !text.split(/\s+/).every((word) => keywords.includes(word)))
-      return;
+    let rank = 0;
 
-    const rank = custom
-      ? 5
-      : !text
-        ? 0
-        : label === text || model.toLowerCase() === text
-          ? 0
-          : label.startsWith(text)
-            ? 1
-            : favorite
-              ? 2
-              : 3;
+    for (const word of words) {
+      if (custom) break;
+      const score = Math.min(...fields.map((field) => matchRank(field, word)));
+
+      if (!Number.isFinite(score) || (score === 3 && word.length < 3)) return;
+      rank += score;
+    }
 
     rows.push({ provider, model, name, favorite, custom, rank });
   }
@@ -247,7 +240,12 @@ export function pickerRows(m: Model) {
   )
     add(provider, query, query, true);
 
-  return rows.sort((a, b) => a.rank - b.rank);
+  return rows.sort(
+    (a, b) =>
+      Number(a.custom) - Number(b.custom) ||
+      a.rank - b.rank ||
+      Number(b.favorite) - Number(a.favorite),
+  );
 }
 
 export function pick(m: Model, choice: ModelChoice, multiple: boolean) {

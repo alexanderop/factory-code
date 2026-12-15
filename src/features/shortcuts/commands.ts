@@ -16,6 +16,7 @@ import { initialUsage } from "../usage/state.ts";
 import { visibleDrafts, openDraft, newThread } from "../drafts/sessions.ts";
 import { activeDraft } from "../../app/model.ts";
 import { scratchId } from "../../../shared/contracts.ts";
+import { toggleSidebar } from "../threads/width.ts";
 import { groups } from "../threads/organization.ts";
 import { resetReview } from "../git/state.ts";
 import { edit } from "../studio/edit.ts";
@@ -143,7 +144,7 @@ export function execute(m: Model, command: string): Model {
     case "studio":
       return edit(base);
     case "sidebar":
-      return { ...base, side: !m.side };
+      return toggleSidebar(base);
     case "browser":
       return toggleSurface(base, "Browser");
     case "panel":
@@ -211,8 +212,10 @@ export function execute(m: Model, command: string): Model {
         modal: "Usage",
         usage: { ...initialUsage, days: m.usage.days },
       };
+    case "history":
+      return { ...base, ...emptyPicker, modal: "Run history" };
     case "search":
-      return { ...base, modal: "Search" };
+      return { ...base, ...emptyPicker, modal: "Search" };
     case "add":
       return {
         ...base,

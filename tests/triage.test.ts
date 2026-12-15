@@ -294,6 +294,33 @@ it("keeps mixed, missing, mismatched and stale PR responses from settling work",
   expect(current().triage?.reason).toBe("closed");
 });
 
+it("shows a bounded excerpt for the message that completes a thread search", () => {
+  const thread = {
+    ...run,
+    entries: [
+      entry("", "request", "Review today's changes"),
+      entry("", "result", "x".repeat(90) + "Saved carts" + "y".repeat(100)),
+    ],
+  };
+
+  const search = (query: string) =>
+    findThreads({
+      ...initial,
+      data: { ...initial.data, runs: [thread] },
+      query,
+    });
+
+  expect(search('topic "saved carts" review')[0].excerpt).toEqual({
+    entry: 1,
+    source: "Agent",
+    before: "…" + "x".repeat(16),
+    query: "Saved carts",
+    after: "y".repeat(72) + "…",
+  });
+  expect(search('topic "saved orders"')).toHaveLength(0);
+  expect(search("short")[0].excerpt).toBeUndefined();
+});
+
 it("keeps archived threads in run history and out of normal search", () => {
   const model = {
     ...initial,

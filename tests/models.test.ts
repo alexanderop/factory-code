@@ -482,6 +482,36 @@ it("searches every provider, preserves the active tab and only offers valid cust
   expect(pickerRows({ ...m, query: first.model })).toMatchObject([first]);
 });
 
+it("ranks exact model IDs ahead of favorites and accepts abbreviated search terms", () => {
+  const m = {
+    ...model,
+    modelFilter: "codex",
+    data: {
+      ...state,
+      models: {
+        ...state.models,
+        favorites: [third],
+        custom: [
+          { ...first, name: "Fast tier" },
+          { ...third, name: "Faster tier" },
+          { ...second, name: "Reviewer" },
+        ],
+      },
+    },
+  };
+
+  expect(pickerRows(m)[0]).toMatchObject(third);
+  expect(pickerRows({ ...m, query: "fast" })).toMatchObject([first, third]);
+  expect(pickerRows({ ...m, query: "codex fst" })).toMatchObject([
+    third,
+    first,
+  ]);
+  expect(pickerRows({ ...m, query: "cld rvwr" })).toMatchObject([second]);
+  expect(pickerRows({ ...m, query: "ft" })).toMatchObject([
+    { provider: "codex", model: "ft", custom: true },
+  ]);
+});
+
 it("guards unavailable providers and limits comparison to new local Git threads", () => {
   const unavailable = { ...model, data: { ...state, providers: ["codex"] } };
   expect(pick(unavailable, second, false)).toBe(unavailable);

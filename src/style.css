@@ -320,6 +320,18 @@
   flex: 1;
   display: grid;
 }
+.thread-excerpt {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.thread-excerpt strong {
+  color: var(--text);
+  background: color-mix(in srgb, #f3bb35 28%, transparent);
+  border-radius: calc(2px * var(--corner-scale, 1));
+}
 .rail-result small {
   color: var(--dim);
 }
@@ -1567,28 +1579,6 @@ h2 {
   .stream {
     padding-inline: 30px;
   }
-}
-.history-row {
-  display: flex;
-  width: 100%;
-  padding: 13px 10px;
-  justify-content: space-between;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-}
-.history-row:hover {
-  background: var(--hover);
-}
-.history-row strong,
-.history-row small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.history-row small {
-  font-size: 11px;
-  margin-top: 3px;
 }
 .studio {
   display: flex;

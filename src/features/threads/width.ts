@@ -12,8 +12,14 @@ export function clampWidth(width: number, viewport: number) {
   return Math.round(Math.max(minimum, Math.min(maximum(viewport), width)));
 }
 
+export function toggleSidebar(m: Model): Model {
+  return m.narrow
+    ? { ...m, mobileSidebar: !m.mobileSidebar }
+    : { ...m, side: !m.side };
+}
+
 export function sidebarWidth(m: Model) {
-  if (m.narrow) return m.side ? defaultWidth : 0;
+  if (m.narrow) return m.mobileSidebar ? defaultWidth : 0;
 
   if (m.sidebarPreview === 0 || (m.sidebarPreview === null && !m.side))
     return 0;

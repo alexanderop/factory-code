@@ -127,7 +127,17 @@ try {
   assert.equal((await selection(page)).provider, "Claude Code");
   assert.equal((await selection(page)).model, "opus");
   assert.equal((await selection(page)).effort.toLowerCase(), "high");
-  await click("Set as project default");
+  const pin = button("Set as project default");
+
+  for (const width of [390, 1360]) {
+    await page.setViewportSize({ width, height: 875 });
+    assert.ok(
+      await pin.evaluate((node) => node.scrollWidth <= node.clientWidth),
+      "Project default label fits at " + width,
+    );
+  }
+
+  await pin.click();
   await button("Reset project default").waitFor();
 
   if (process.env.FACTORY_SHOTS) {

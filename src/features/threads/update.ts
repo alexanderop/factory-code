@@ -1,3 +1,4 @@
+import { timeline } from "../activity/state.ts";
 import { goalCommand } from "../../../shared/goals.ts";
 import { goalReview, goalControl } from "./goals.ts";
 import { submitCommand } from "../context/commands.ts";
@@ -74,7 +75,19 @@ export const threadUpdates = {
       filter,
     }),
   ),
-  Select: Workspace.update("Select", ($, { id }) => choose($.model, id)),
+  Select: Workspace.update("Select", ($, { id, match }) => {
+    const next = choose($.model, id);
+    const run = selected(next);
+
+    if (!match || !run) return next;
+    const find = { open: true, query: match.query, index: 0 };
+
+    const index = timeline(run, next.activity.tools, find).matches.indexOf(
+      match.entry,
+    );
+
+    return index < 0 ? next : { ...next, activityFind: { ...find, index } };
+  }),
   FactoryDraft: Workspace.update("FactoryDraft", ($) => factoryDraft($.model)),
   New: Workspace.update("New", ($, { id, github, group }) => {
     const draft = fresh($.model, id, group);

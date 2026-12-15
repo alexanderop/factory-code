@@ -504,6 +504,7 @@ export const Model = S.Struct({
   narrow: S.Boolean,
   compact: S.Boolean,
   side: S.Boolean,
+  mobileSidebar: S.Boolean,
   panels: Panels,
   overlayOpen: S.Boolean,
   detailsOpen: S.Boolean,
@@ -675,6 +676,7 @@ export const initial: Model = {
   narrow: false,
   compact: false,
   side: true,
+  mobileSidebar: false,
   panels: {},
   overlayOpen: false,
   detailsOpen: false,
@@ -958,7 +960,10 @@ export const Msg = UiSchema.TaggedEnum({
   ToggleInstructions: {},
   ChangeSource: { source: S.String, stage: S.optionalKey(S.String) },
   ResetSource: {},
-  Select: { id: S.String },
+  Select: {
+    id: S.String,
+    match: S.optionalKey(S.Struct({ entry: S.Int, query: S.String })),
+  },
   FactoryDraft: {},
   New: {
     id: S.String,
@@ -1331,7 +1336,7 @@ export function choose(
     query: "",
     error: "",
     section: "Activity",
-    side: m.narrow ? false : m.side,
+    mobileSidebar: false,
   });
 }
 

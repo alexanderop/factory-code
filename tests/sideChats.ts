@@ -221,7 +221,7 @@ try {
   await panel.waitFor({ state: "hidden" });
   await click("Back to Parent task");
   await page.setViewportSize({ width: 1360, height: 875 });
-  await click("Show sidebar");
+  await button("Hide sidebar").waitFor();
   await click("Settings");
   await click("Chat");
   const name = "Open side chats in main view";

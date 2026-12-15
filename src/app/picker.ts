@@ -1,7 +1,8 @@
 import { Component, Mount } from "@effect/ui";
 import { Effect } from "effect";
 import { Icon } from "../components/Icon.ts";
-import type { H } from "./ui.ts";
+import { Msg, set, type Model } from "./model.ts";
+import { focus, type H } from "./ui.ts";
 
 // The composer stays mounted but inert while the picker is open. If a
 // different draft mounts, its editor manages its own focus.
@@ -63,5 +64,57 @@ export function pickerFooter(h: H, back = false) {
       h.span(h.kbd("Enter"), "Select"),
       back && h.span(h.kbd("Backspace"), "Back"),
       h.span(h.kbd("Esc"), "Close"),
+    );
+}
+
+export function pickerInput(
+  h: H,
+  m: Model,
+  {
+    id,
+    label,
+    placeholder,
+    active,
+    count,
+    select,
+  }: {
+    id: string;
+    label: string;
+    placeholder: string;
+    active: number;
+    count: number;
+    select: (index: number) => Msg;
+  },
+) {
+  return h.input
+    .key(id + "-search")
+    .onMount(focus({}))
+    .attrs({
+      "aria-label": label,
+      "aria-controls": id + "-results",
+      "aria-autocomplete": "list",
+      autocomplete: "off",
+      spellcheck: "false",
+      placeholder,
+    })
+    .attr("aria-activedescendant", active >= 0 ? id + "-" + active : undefined)
+    .value(m.query)
+    .on("input", (e) => set("query", e.value))
+    .on(
+      "keydown",
+      (e) => {
+        if (e.composing || e.ctrl || e.meta || e.alt || e.shift || active < 0)
+          return;
+
+        if (e.key === "Enter") return select(active);
+
+        if (e.key === "ArrowUp" || e.key === "ArrowDown")
+          return Msg.FocusPicker({
+            index: movePicker(active, count, e.key === "ArrowUp"),
+          });
+
+        return;
+      },
+      { preventDefault: true },
     );
 }

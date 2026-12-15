@@ -8,7 +8,11 @@ import { movable } from "../../../shared/relocation.ts";
 import { canRestartSession } from "../../../shared/sessions.ts";
 import { Action, workspaces } from "../../../shared/contracts.ts";
 import { linkedPulls, localThread } from "../../../shared/linkedPulls.ts";
-import { findThreads } from "../threads/search.ts";
+import {
+  findThreads,
+  selectMatch,
+  type ThreadMatch,
+} from "../threads/search.ts";
 import { type IconName } from "../../components/controls.ts";
 import {
   Msg,
@@ -32,6 +36,7 @@ export interface PaletteItem {
   submenu?: boolean;
   aliases?: string;
   emphasis?: string;
+  excerpt?: ThreadMatch["excerpt"];
 }
 
 export interface PaletteGroup {
@@ -369,14 +374,14 @@ export function paletteGroups(m: Model): PaletteGroup[] {
   const visits = new Map(m.recentThreads.map(({ id, at }) => [id, at]));
 
   const matches = findThreads(m).toSorted(
-    (a, b) =>
+    ({ run: a }, { run: b }) =>
       Math.max(b.updated, visits.get(b.id) ?? 0) -
       Math.max(a.updated, visits.get(a.id) ?? 0),
   );
 
   const threads = query
     ? matches
-    : matches.filter((run) => run.id !== m.thread).slice(0, 12);
+    : matches.filter(({ run }) => run.id !== m.thread).slice(0, 12);
 
   if (query) {
     group("Suggestions", [
@@ -401,16 +406,21 @@ export function paletteGroups(m: Model): PaletteGroup[] {
 
   group(
     query ? "Threads" : "Recent Threads",
-    threads.map((run) => ({
-      label: run.issueLinks?.items[0]
-        ? run.issueLinks.items[0].key + " · " + run.title
-        : run.title,
-      icon: "MessageSquare",
-      project: projects.get(run.project)?.name ?? "",
-      profile: projects.get(run.project)?.profile,
-      detail: run.branch,
-      message: Msg.Select({ id: run.id }),
-    })),
+    threads.map((match) => {
+      const { run, excerpt } = match;
+
+      return {
+        excerpt,
+        label: run.issueLinks?.items[0]
+          ? run.issueLinks.items[0].key + " · " + run.title
+          : run.title,
+        icon: "MessageSquare",
+        project: projects.get(run.project)?.name ?? "",
+        profile: projects.get(run.project)?.profile,
+        detail: run.branch,
+        message: selectMatch(match),
+      };
+    }),
     6,
   );
 

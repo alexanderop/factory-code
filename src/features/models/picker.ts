@@ -14,6 +14,7 @@ import {
 import { Msg, send, set, type Model } from "../../app/model.ts";
 import { focus, type H } from "../../app/ui.ts";
 import { Button, Icon } from "../../components/controls.ts";
+import { formatKey } from "../shortcuts/shortcuts.ts";
 import { permissionButton } from "../permissions/view.ts";
 import {
   discoveryStatus,
@@ -89,6 +90,7 @@ export function modelTrigger(h: H, m: Model) {
         effort &&
         h.span.class("model-effort-label").children(effortLabel(effort)),
       active.some((row) => row.speed === "priority") && Icon(h, "Zap", 14),
+      Icon(h, "ChevronDown", 13),
     );
 }
 
@@ -123,11 +125,24 @@ const dock = Mount.make("ModelPicker", {}, (node: HTMLElement) =>
       node.style.top = top + "px";
     };
 
+    const focusSearch = (event: MouseEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          ".model-providers button[aria-pressed], .model-clear",
+        )
+      )
+        node
+          .querySelector<HTMLInputElement>(".model-heading input")
+          ?.focus({ preventScroll: true });
+    };
+
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         const observer = new ResizeObserver(place);
         observer.observe(node);
         observer.observe(trigger);
+        node.addEventListener("click", focusSearch, true);
         view.addEventListener("resize", place);
         place();
 
@@ -136,6 +151,7 @@ const dock = Mount.make("ModelPicker", {}, (node: HTMLElement) =>
       (observer) =>
         Effect.sync(() => {
           observer.disconnect();
+          node.removeEventListener("click", focusSearch, true);
           view.removeEventListener("resize", place);
         }),
     );
@@ -149,6 +165,23 @@ function effortColumn(h: H, m: Model, choice: AgentChoice | undefined) {
   const levels = choice && !remote ? optionsFor(m, choice) : [];
   const info = choice && metadata(m, choice);
   const current = choice?.effort ?? "";
+
+  function emptyMessage() {
+    if (remote) return "Managed by the paired runner";
+
+    if ((m.modelFilter || m.provider) === "factory" && !m.query.trim())
+      return "Set by each factory worker";
+
+    if (!choice) return "Choose a model to set effort.";
+
+    if (
+      isAcpProvider(choice.provider) &&
+      acpCatalog(m, choice.provider)?.loading
+    )
+      return "Checking effort options…";
+
+    return "No effort levels";
+  }
 
   return h.section.class("model-effort").children(
     h.div
@@ -200,24 +233,17 @@ function effortColumn(h: H, m: Model, choice: AgentChoice | undefined) {
                 : row;
             }),
           )
-      : h.small
-          .class("effort-empty")
-          .children(
-            remote
-              ? "Managed by the paired runner"
-              : m.provider === "factory"
-                ? "Set by each factory worker"
-                : choice &&
-                    isAcpProvider(choice.provider) &&
-                    acpCatalog(m, choice.provider)?.loading
-                  ? "Checking effort options…"
-                  : "No effort levels",
-          ),
+      : h.small.class("effort-empty").children(emptyMessage()),
     effortIssue(m) && h.small.class("model-warning").children(effortIssue(m)),
   );
 }
 
-function modelList(h: H, m: Model, active: readonly AgentChoice[]) {
+function modelList(
+  h: H,
+  m: Model,
+  active: readonly AgentChoice[],
+  effortChoice: AgentChoice | undefined,
+) {
   const multi = canCompare(m);
   const rows = pickerRows(m);
   const { providers } = modelTarget(m);
@@ -225,8 +251,10 @@ function modelList(h: H, m: Model, active: readonly AgentChoice[]) {
   const tab = m.modelFilter || m.provider;
   const entry = isAcpProvider(tab) ? acpCatalog(m, tab) : undefined;
 
+  let selectable = 0;
+
   return h.div.class("model-browser").children(
-    h.label.class("model-heading").children(
+    h.div.class("model-heading").children(
       Icon(h, "Search", 16),
       h.input
         .attrs({
@@ -239,6 +267,14 @@ function modelList(h: H, m: Model, active: readonly AgentChoice[]) {
         .value(m.query)
         .onMount(focus({}))
         .on("input", (e) => set("query", e.value)),
+      !!m.query &&
+        Button(h, {
+          label: "Clear model search",
+          icon: "X",
+          variant: "icon",
+          className: "model-clear",
+          onClick: set("modelFilter", tab),
+        }),
       !searching &&
         tab &&
         h.small
@@ -285,6 +321,9 @@ function modelList(h: H, m: Model, active: readonly AgentChoice[]) {
           const disabled =
             provider !== "factory" && !providers.includes(provider);
 
+          const shortcut =
+            !disabled && !m.busy && ++selectable <= 9 ? selectable : undefined;
+
           const info =
             choice && local(provider) ? metadata(m, choice) : undefined;
 
@@ -303,6 +342,9 @@ function modelList(h: H, m: Model, active: readonly AgentChoice[]) {
                   type: "button",
                   "aria-pressed": String(selected),
                   "aria-label": custom ? "Use " + name : name,
+                  "aria-keyshortcuts": shortcut
+                    ? (m.mac ? "Meta+" : "Control+") + shortcut
+                    : undefined,
                   title:
                     name +
                     (info?.context
@@ -323,6 +365,11 @@ function modelList(h: H, m: Model, active: readonly AgentChoice[]) {
                     ),
                   disabled && h.small("Unavailable"),
                   selected && Icon(h, "Check", 15),
+                  !!shortcut &&
+                    h.kbd
+                      .class("model-jump")
+                      .attr("aria-hidden", "true")
+                      .children(formatKey(m.mac, "mod+" + shortcut)),
                 ),
               choice &&
                 !custom &&
@@ -363,6 +410,7 @@ function modelList(h: H, m: Model, active: readonly AgentChoice[]) {
                   .attrs({
                     type: "button",
                     "aria-label": "Reasoning for " + name,
+                    "aria-pressed": String(chosen === effortChoice),
                   })
                   .on("click", set("effortTarget", key))
                   .children(effortLabel(chosen.effort ?? "")),
@@ -376,8 +424,13 @@ export function modelPicker(h: H, m: Model) {
   const tab = m.modelFilter || m.provider;
   const active = activeChoices(m);
 
+  const candidates =
+    m.query.trim() || tab === "favorites"
+      ? active
+      : active.filter((row) => row.provider === tab);
+
   const choice =
-    active.find((row) => modelKey(row) === m.effortTarget) ?? active[0];
+    candidates.find((row) => modelKey(row) === m.effortTarget) ?? candidates[0];
 
   const { discovery, providers, environment } = modelTarget(m);
   const fast = choice?.speed === "priority";
@@ -385,7 +438,7 @@ export function modelPicker(h: H, m: Model) {
   const speedAvailable =
     environment === "local" &&
     choice &&
-    !isAcpProvider(tab) &&
+    choice.provider === "codex" &&
     (metadata(m, choice)?.fast || fast);
 
   const acp = isAcpProvider(tab)
@@ -452,14 +505,8 @@ export function modelPicker(h: H, m: Model) {
                   onClick: set("modal", "Models"),
                 }),
               ),
-            modelList(h, m, active),
-            effortColumn(
-              h,
-              m,
-              isAcpProvider(tab) && tab !== choice?.provider
-                ? undefined
-                : choice,
-            ),
+            modelList(h, m, active, choice),
+            effortColumn(h, m, choice),
           ),
           h.div.class("model-footer").children(
             acp

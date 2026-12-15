@@ -59,7 +59,6 @@ export function pickerKey(e: KeyboardEvent) {
 
   if (mod && e.shiftKey && (up || down) && rail.length) {
     rail[(active + rail.length + (up ? -1 : 1)) % rail.length]?.click();
-    search?.focus();
 
     return true;
   }
@@ -142,8 +141,13 @@ export function pickerKey(e: KeyboardEvent) {
     search &&
     (i >= 0 || search.selectionStart === search.value.length)
   ) {
+    const tune = choices[i]
+      ?.closest(".model-row")
+      ?.querySelector<HTMLButtonElement>(".tune-model");
+
     if (i >= 0 && choices[i].getAttribute("aria-pressed") !== "true")
       choices[i].click();
+    else if (tune && tune.getAttribute("aria-pressed") !== "true") tune.click();
     else
       (
         levels.find((row) => row.getAttribute("aria-checked") === "true") ??

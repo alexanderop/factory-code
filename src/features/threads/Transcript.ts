@@ -351,7 +351,12 @@ export function Transcript(
                   .children(Icon(h, "LoaderCircle", 14), "Compacting context…"),
               h.div
                 .class("request-content")
-                .children(requestContent(h, m, e.text)),
+                .children(
+                  activity.query &&
+                    e.text.toLowerCase().includes(activity.query)
+                    ? highlight(h, e.text, activity.query)
+                    : requestContent(h, m, e.text),
+                ),
               shelf(h, e.attachments ?? []),
               e.merged && h.small("Included context from " + e.merged.title),
             ),

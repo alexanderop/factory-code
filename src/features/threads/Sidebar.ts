@@ -29,7 +29,7 @@ function threadGroup(h: H, m: Model, group: Heading) {
         m.arranging ||
         m.filter !== "Threads") &&
         headingView(h, m, group),
-      ThreadList(h, m, group.visible, "sidebar", group),
+      ThreadList(h, m, group.visible, group),
       group.more > 0 &&
         Button(h, {
           variant: "plain",

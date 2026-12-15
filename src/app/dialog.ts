@@ -56,7 +56,7 @@ import {
 } from "../features/threads/triage.ts";
 import { watchConfirmation } from "../features/pulls/watch.ts";
 import { linkedItems } from "../features/pulls/linked.ts";
-import { findThreads } from "../features/threads/search.ts";
+import { threadSearch } from "../features/threads/threadSearch.ts";
 import { localThread } from "../../shared/linkedPulls.ts";
 import { pullDialog } from "../features/pulls/dialog.ts";
 import { Struct } from "effect";
@@ -69,7 +69,6 @@ import { editQueued, stashPanel } from "../features/threads/Prompts.ts";
 import { ExternalReader } from "../features/files/preview.ts";
 import { FileRequest } from "../../shared/files.ts";
 import { publicationDialog } from "../features/git/publish.ts";
-import { ThreadList } from "../features/threads/ThreadList.ts";
 import { Select } from "../components/Select.ts";
 import {
   Button,
@@ -79,14 +78,7 @@ import {
   Property,
   Actions,
 } from "../components/controls.ts";
-import {
-  TextInput,
-  CloseButton,
-  type H,
-  focus,
-  active,
-  statusLabel,
-} from "./ui.ts";
+import { TextInput, CloseButton, type H, focus, active } from "./ui.ts";
 import { addHtml } from "../features/threads/preview.ts";
 import { keyboard, palette } from "../features/shortcuts/view.ts";
 import { formatKey } from "../features/shortcuts/shortcuts.ts";
@@ -137,15 +129,14 @@ export function dialog(h: H, m: Model) {
   const settings = isSettingsPage(modal);
 
   const picker = [
+    "Search",
+    "Run history",
     "Command palette",
     "New thread in",
     "Add project",
     "New repository",
     "Clone repository",
   ].includes(modal);
-
-  const matches =
-    modal === "Search" || modal === "Run history" ? findThreads(m) : [];
 
   const org = r?.organization ?? ungrouped;
   const scratch = p.id === scratchId;
@@ -615,48 +606,8 @@ export function dialog(h: H, m: Model) {
           ),
         );
       case "Run history":
-        return h.div(
-          TextInput(h, "query", "Filter history", m.query).onMount(focus({})),
-          !matches.length && h.p("No matching runs."),
-          matches.map((run) =>
-            h.button
-              .key(run.id)
-              .class("history-row")
-              .on("click", Msg.Select({ id: run.id }))
-              .children(
-                h.span
-                  .class("truncate")
-                  .children(
-                    h.strong(run.title),
-                    h.small(
-                      (workspaces(m.data).find(
-                        (project) => project.id === run.project,
-                      )?.name ?? "") +
-                        " · " +
-                        (run.cloud
-                          ? "GitHub Actions"
-                          : (run.remote?.name ?? providerName(run.provider))) +
-                        " · " +
-                        new Date(run.created).toLocaleString(),
-                    ),
-                  ),
-                h.span.class("badge", run.status).children(statusLabel(run)),
-              ),
-          ),
-        );
       case "Search":
-        return h.div(
-          TextInput(h, "query", "Search threads and messages", m.query).onMount(
-            focus({}),
-          ),
-          h.div
-            .class("matches")
-            .children(
-              matches.length
-                ? ThreadList(h, m, matches, "search")
-                : h.p("No matching threads."),
-            ),
-        );
+        return threadSearch(h, m);
       case "New repository":
       case "Clone repository":
         return repositoryPicker(h, m);

@@ -1,4 +1,6 @@
-import { workspaces, type Run } from "../../../shared/contracts.ts";
+import { selectMatch, type ThreadMatch } from "./search.ts";
+import { excerptView } from "./excerptView.ts";
+import { workspaces } from "../../../shared/contracts.ts";
 import { Msg, set, type Model } from "../../app/model.ts";
 import { movePicker, reveal } from "../../app/picker.ts";
 import type { H } from "../../app/ui.ts";
@@ -8,7 +10,7 @@ import { ProjectMark } from "../../components/ThreadItem.ts";
 const search = (query: string, index = 0) =>
   Msg.SearchSidebar({ query, index });
 
-export function sidebarSearch(h: H, m: Model, matches: readonly Run[]) {
+export function sidebarSearch(h: H, m: Model, matches: readonly ThreadMatch[]) {
   const active = Math.min(m.sidebarIndex, matches.length - 1);
   const projects = new Map(workspaces(m.data).map((p) => [p.id, p]));
   const query = m.sidebarQuery;
@@ -48,7 +50,7 @@ export function sidebarSearch(h: H, m: Model, matches: readonly Run[]) {
 
           if (active < 0) return;
 
-          if (e.key === "Enter") return Msg.Select({ id: matches[active].id });
+          if (e.key === "Enter") return selectMatch(matches[active]);
 
           if (e.key === "ArrowUp" || e.key === "ArrowDown")
             return search(
@@ -79,7 +81,8 @@ export function sidebarSearch(h: H, m: Model, matches: readonly Run[]) {
           "aria-label": "Matching threads",
         })
         .children(
-          matches.map((run, index) => {
+          matches.map((match, index) => {
+            const { run, excerpt } = match;
             const project = projects.get(run.project)?.name ?? run.project;
 
             return h.button
@@ -95,13 +98,14 @@ export function sidebarSearch(h: H, m: Model, matches: readonly Run[]) {
               .on("mousedown", () => search(query, index), {
                 preventDefault: true,
               })
-              .on("click", Msg.Select({ id: run.id }))
+              .on("click", selectMatch(match))
               .children(
                 ProjectMark(h, project, projects.get(run.project)?.profile),
                 h.span
                   .class("truncate")
                   .children(
                     h.span.class("truncate").children(run.title),
+                    excerpt && excerptView(h, excerpt),
                     h.small
                       .class("truncate")
                       .children(

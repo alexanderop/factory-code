@@ -237,7 +237,6 @@ try {
   await search.press("ArrowLeft");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await page.keyboard.press("ArrowRight");
   assert.ok(await search.evaluate((el) => document.activeElement === el));
   await search.fill("review-b");
   await search.press("ArrowDown");
@@ -269,12 +268,23 @@ try {
   await button("Claude Code · sonnet").waitFor();
   await click("Codex");
   await see("2 found · Bundled Codex catalog");
+  await search.and(page.locator(":focus")).waitFor();
   await button("Codex · deep").waitFor();
   await click("Star Codex · deep");
   await button("Unstar Codex · deep").waitFor();
+  assert.match(
+    (await button("Codex · deep").getAttribute("aria-keyshortcuts")) ?? "",
+    /^(Control|Meta)\+1$/,
+  );
   await click("Favorites");
   await button("Codex · deep").waitFor();
   assert.equal(await button("Codex · fast-a").count(), 0);
+  await page.keyboard.type("cld snnt");
+  await button("Claude Code · sonnet").waitFor();
+  await click("Clear model search");
+  await search.and(page.locator(":focus")).waitFor();
+  assert.equal(await search.inputValue(), "");
+  await button("Codex · deep").waitFor();
   await search.fill("sonnet");
   await button("Claude Code · sonnet").waitFor();
   await search.fill("");
@@ -315,6 +325,21 @@ try {
   );
   await levels.getByRole("radio", { name: "High", exact: true }).click();
   await click("Claude Code");
+  await levels.getByRole("radio", { name: "Medium", checked: true }).waitFor();
+  await click("Codex");
+  await levels.getByRole("radio", { name: "High", checked: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Fast mode", pressed: true })
+    .waitFor();
+  await click("Claude Code");
+  await search.fill("fast-a");
+  await search.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await levels
+    .getByRole("radio", { name: "High", checked: true })
+    .and(page.locator(":focus"))
+    .waitFor();
+  await click("Clear model search");
   await click("Reasoning for Claude Code · review-b");
   assert.equal(await button("Fast mode").count(), 0);
   await levels.getByRole("radio", { name: "Medium", checked: true }).waitFor();

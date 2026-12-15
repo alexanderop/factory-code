@@ -1,13 +1,14 @@
 import { Button, Icon, Property, Actions } from "../../components/controls.ts";
 import { Msg, set, type Model } from "../../app/model.ts";
-import { focus, type H } from "../../app/ui.ts";
+import { type H } from "../../app/ui.ts";
 import {
-  movePicker,
+  pickerInput,
   pickerFrame,
   pickerFooter,
   reveal,
 } from "../../app/picker.ts";
 import { ProjectMark } from "../../components/ThreadItem.ts";
+import { excerptView } from "../threads/excerptView.ts";
 import { shortcuts, formatKey } from "./shortcuts.ts";
 import { paletteGroups, type PaletteItem } from "./palette.ts";
 
@@ -31,7 +32,16 @@ function commandRow(
       type: "button",
     })
     .attr("aria-current", selected ? "true" : undefined)
-    .attr("aria-description", item.project || item.detail)
+    .attr(
+      "aria-description",
+      item.excerpt
+        ? [
+            item.project,
+            item.excerpt.source,
+            item.excerpt.before + item.excerpt.query + item.excerpt.after,
+          ].join(" · ")
+        : item.project || item.detail,
+    )
     .attr("title", item.detail || item.label)
     .on("pointermove", () =>
       selected ? undefined : Msg.FocusPicker({ index }),
@@ -47,6 +57,7 @@ function commandRow(
             ? item.label.slice(0, -item.emphasis.length)
             : item.label,
           item.emphasis && h.strong(item.emphasis),
+          item.excerpt && excerptView(h, item.excerpt),
         ),
       item.project
         ? h.span
@@ -80,49 +91,16 @@ export function palette(h: H, m: Model) {
   return pickerFrame(h, "palette").children(
     h.div.class("picker-search line").children(
       Icon(h, "Search", 17),
-      h.input
-        .key("command-search")
-        .onMount(focus({}))
-        .attrs({
-          "aria-label": "Search commands and threads",
-          "aria-controls": "command-results",
-          "aria-autocomplete": "list",
-          autocomplete: "off",
-          spellcheck: "false",
-          placeholder: m.narrow
-            ? "Search commands and threads…"
-            : "Search commands, projects, and threads...",
-        })
-        .attr(
-          "aria-activedescendant",
-          active >= 0 ? "command-" + active : undefined,
-        )
-        .value(m.query)
-        .on("input", (e) => set("query", e.value))
-        .on(
-          "keydown",
-          (e) => {
-            if (
-              e.composing ||
-              e.ctrl ||
-              e.meta ||
-              e.alt ||
-              e.shift ||
-              active < 0
-            )
-              return;
-
-            if (e.key === "Enter") return items[active].message;
-
-            if (e.key === "ArrowUp" || e.key === "ArrowDown")
-              return Msg.FocusPicker({
-                index: movePicker(active, items.length, e.key === "ArrowUp"),
-              });
-
-            return;
-          },
-          { preventDefault: true },
-        ),
+      pickerInput(h, m, {
+        id: "command",
+        label: "Search commands and threads",
+        placeholder: m.narrow
+          ? "Search commands and threads…"
+          : "Search commands, projects, and threads...",
+        count: items.length,
+        active,
+        select: (index) => items[index].message,
+      }),
     ),
     h.div
       .class("palette-results scroll")

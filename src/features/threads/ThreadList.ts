@@ -62,7 +62,7 @@ function threadLabel(run: Run) {
   return statusLabel(run);
 }
 
-function locationOf(run: Run) {
+export function locationOf(run: Run) {
   if (run.folder)
     return {
       locationIcon: "Folder",
@@ -100,14 +100,12 @@ export function ThreadList(
   h: H,
   m: Model,
   runs: readonly Run[],
-  list: string,
-  group?: Heading,
+  group: Heading,
 ) {
   const projects = new Map(workspaces(m.data).map((p) => [p.id, p]));
 
   function dropCount(r: Run) {
     if (
-      list !== "sidebar" ||
       m.busy ||
       (!localThread(r) &&
         (!r.remote?.interactive || !r.remote.version || r.archived)) ||
@@ -137,13 +135,12 @@ export function ThreadList(
         ? "Draft · "
         : "") + (awaiting ? "Approval" : threadLabel(r));
 
-    const showTime =
-      list === "sidebar" && (label === "Done" || label === "Ready");
+    const showTime = label === "Done" || label === "Ready";
 
     const project = projects.get(r.project);
 
     const item = ThreadItem(h, {
-      key: list + "-" + r.id,
+      key: "sidebar-" + r.id,
       props: {
         id: r.id,
         title: r.title,
@@ -153,20 +150,17 @@ export function ThreadList(
         unread: unread(r),
         selected: r.id === m.thread,
         dropCount: dropCount(r),
-        sidebar: list === "sidebar" && !r.archived,
-        marked: list === "sidebar" && m.marked.includes(r.id),
+        sidebar: !r.archived,
+        marked: m.marked.includes(r.id),
         project: project?.name ?? "",
         ...(project?.profile && { profile: project.profile }),
         status: awaiting ? "waiting" : r.status,
         label,
         age: showTime ? age(r.updated, m.sidebarNow) : "",
-        pinned: list === "sidebar" && !!r.organization?.pinned,
-        environment:
-          list === "sidebar" && local ? (r.inPlace ? "Local" : "Worktree") : "",
-        terminal:
-          list === "sidebar" &&
-          m.runningShells.some((shell) => shell.id === r.id),
-        delegated: list === "sidebar" && !!r.delegation,
+        pinned: !!r.organization?.pinned,
+        environment: local ? (r.inPlace ? "Local" : "Worktree") : "",
+        terminal: m.runningShells.some((shell) => shell.id === r.id),
+        delegated: !!r.delegation,
         workflow: r.factory.path && r.factory.name,
         ...location,
       },
@@ -176,7 +170,7 @@ export function ThreadList(
       },
     });
 
-    if (!group || r.archived) return item;
+    if (r.archived) return item;
 
     return h.div
       .key(r.id)

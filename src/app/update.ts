@@ -1,3 +1,4 @@
+import { toggleSidebar } from "../features/threads/width.ts";
 import { panelUpdates } from "../features/workspacePanel/update.ts";
 import {
   currentSurface,
@@ -585,6 +586,9 @@ export const update = Workspace.update({
       case "modelFilter":
         return { ...next, query: "", effortTarget: "" };
       case "query":
+        if (next.modal === "Search" || next.modal === "Run history")
+          return { ...next, pickerIndex: -1 };
+
         return next.modal === "Command palette"
           ? { ...next, ...emptyResults, path: pathQuery(value) ? value : "" }
           : next;
@@ -967,6 +971,8 @@ export const update = Workspace.update({
         shellFocus: m.shellFocus + 1,
       });
 
+    if (key === "side") return toggleSidebar(m);
+
     if (key === "panel") return togglePanel(m);
 
     if (key === "shellRight")
@@ -1083,6 +1089,6 @@ export const update = Workspace.update({
   },
   Viewport: ($, { key, matches }) =>
     key === "narrow"
-      ? $.evolve({ narrow: matches, side: matches ? false : $.model.side })
+      ? $.evolve({ narrow: matches, mobileSidebar: false })
       : syncSurface({ ...$.model, compact: matches, overlayOpen: false }),
 });

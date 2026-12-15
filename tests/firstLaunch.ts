@@ -146,7 +146,7 @@ try {
   const stacked = page.getByRole("heading", { name: /What should we build\?/ });
   await page.setViewportSize({ width: 1440, height: 800 });
   await inline.waitFor();
-  await button("Show sidebar").click();
+  await button("Hide sidebar").waitFor();
   await page.setViewportSize({ width: 1040, height: 800 });
   await stacked.waitFor();
   await page.setViewportSize({ width: 375, height: 760 });

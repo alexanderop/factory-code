@@ -59,7 +59,7 @@ const follow = Mount.make(
 
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          if (saved !== undefined) feed.scrollTop = saved;
+          if (saved !== undefined && !searching()) feed.scrollTop = saved;
           resize();
           const observer = new ResizeObserver(resize);
           observer.observe(feed);

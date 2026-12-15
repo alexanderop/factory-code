@@ -37,7 +37,7 @@
 .target-row option {
   background: var(--card);
 }
-.target-row .plain {
+.target-row > .plain {
   min-width: 0;
   max-width: 32%;
   overflow: hidden;

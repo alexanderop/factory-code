@@ -274,7 +274,7 @@ try {
     });
   await follow(2, "feature-build");
   await page.setViewportSize({ width: 1366, height: 850 });
-  await click("Show sidebar");
+  await button("Hide sidebar").waitFor();
   await follow(1, "feature-checks");
   await follow(2, "feature-build");
   await page.getByText("#2 · rework", { exact: true }).waitFor();

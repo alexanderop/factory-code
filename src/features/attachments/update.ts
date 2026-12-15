@@ -212,13 +212,13 @@ export const attachmentUpdates = {
       error: "",
     });
   }),
-  ViewAttachment: Workspace.update("ViewAttachment", ($, { file }) => {
+  ViewAttachment: Workspace.update("ViewAttachment", ($, { file, images }) => {
     const next = $.evolve({
       modal:
         $.model.modal === "Edit queued message"
           ? "Queue attachment"
           : "Attachment",
-      viewing: file,
+      viewing: { file, images },
       fileContent: null,
       attachmentViewer: initialViewer(),
       error: "",
@@ -229,7 +229,7 @@ export const attachmentUpdates = {
       : next;
   }),
   FileContent: Workspace.update("FileContent", ($, { id, text }) =>
-    $.model.viewing?.id === id
+    $.model.viewing?.file.id === id
       ? $.evolve({
           fileContent: text,
           error: text === null ? "File unavailable. It may have expired." : "",

@@ -219,7 +219,36 @@ try {
   await preview.evaluate(async (img) => {
     if (img instanceof HTMLImageElement) await img.decode();
   });
+  assert.equal(await button("Next image").count(), 0);
+  const fitted = await preview.boundingBox();
+  await preview.click();
+  await button("Fit image").waitFor();
+  const enlarged = await preview.boundingBox();
+  assert(enlarged && fitted && enlarged.width > fitted.width);
+  await page.keyboard.press("0");
+  await button("Zoom in").waitFor();
   await page.keyboard.press("Escape");
+  await button("Preview snapshot.png").and(page.locator(":focus")).waitFor();
+  await picker.setInputFiles({ ...image, name: "details.png" });
+  await click("Preview details.png");
+  await see("2 of 2");
+  await page.keyboard.press("ArrowRight");
+  await preview.waitFor();
+  await see("1 of 2");
+  await click("Previous image");
+  await page.getByRole("img", { name: "details.png" }).waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: "Download details.png" })
+    .waitFor();
+  await click("Zoom in");
+  await click("Next image");
+  await preview.waitFor();
+  await button("Zoom in").waitFor();
+  await page.keyboard.press("ArrowLeft");
+  await see("2 of 2");
+  await page.keyboard.press("Escape");
+  await click("Remove details.png");
   await message.press("Control+s");
   await button("Remove snapshot.png").waitFor({ state: "hidden" });
   await click("Prompt stash");

@@ -100,3 +100,33 @@
   padding: 14px;
   border-radius: calc(10px * var(--corner-scale, 1));
 }
+.dialog:has(.attachment-gallery) {
+  width: min(1120px, 94vw);
+}
+.attachment-gallery .apart {
+  margin: 0 0 12px;
+}
+.gallery-image {
+  display: block;
+  width: 100%;
+  max-height: max(120px, 85dvh - 200px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  cursor: zoom-in;
+}
+.gallery-image img {
+  max-height: max(120px, 85dvh - 200px);
+}
+.gallery-image.zoomed {
+  cursor: zoom-out;
+}
+.gallery-image.zoomed img {
+  max-width: none;
+  min-width: 100%;
+  max-height: none;
+}
+.gallery-controls {
+  justify-content: center;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}

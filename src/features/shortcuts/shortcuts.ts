@@ -118,6 +118,8 @@ const macLabels = modifierLabels(true);
 const otherLabels = modifierLabels(false);
 
 export function formatKey(mac: boolean, value: string) {
+  if (value === "+") return value;
+
   const labels = mac ? macLabels : otherLabels;
 
   return value

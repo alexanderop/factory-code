@@ -55,6 +55,19 @@ function copy(h: H, m: Model, key: string, text: string, label: string) {
   });
 }
 
+// Native checkboxes keep these presentation choices local to each rendered block.
+function layoutToggle(h: H, table = false) {
+  const label = table ? "Compact table rows" : "Wrap code lines";
+
+  return h.label
+    .class("md-layout")
+    .attr("title", label)
+    .children(
+      h.input.attrs({ type: "checkbox", "aria-label": label }),
+      Icon(h, table ? "ChevronsDownUp" : "WrapText", 15),
+    );
+}
+
 export function markdown(
   h: H,
   m: Model,
@@ -75,6 +88,7 @@ export function markdown(
 
   const row = thread?.entries[position];
   let index = 0;
+  let lines: string[] | undefined;
 
   function show(part: Part): View.Children<Msg, Scope.Scope>[number] {
     const { token: t, children } = part;
@@ -224,22 +238,41 @@ export function markdown(
         );
       }
 
-      case "table_open":
-        return h.div.class("md-block").children(
-          h.div.class("md-bar").children(
-            h.span("Table"),
-            copy(h, m, key, tableText(part, "\t"), "Copy TSV"),
-            h.a
-              .attrs({
-                download: "table.csv",
-                href:
-                  "data:text/csv;charset=utf-8," +
-                  encodeURIComponent(tableText(part, ",").toWellFormed()),
-              })
-              .children("Download CSV"),
-          ),
-          h.div.class("scroll md-grid").children(h.table.children(content())),
-        );
+      case "table_open": {
+        lines ??= text.split(/\r\n?|\n/);
+        const source = t.map ? lines.slice(t.map[0], t.map[1]).join("\n") : "";
+
+        return h.div
+          .key(key)
+          .class("md-block")
+          .children(
+            h.div.class("md-bar").children(
+              h.span("Table"),
+              layoutToggle(h, true),
+              source &&
+                Button(h, {
+                  label: m.copiedText === key + "-md" ? "Copied" : "Copy MD",
+                  accessibleLabel:
+                    m.copiedText === key + "-md"
+                      ? "Copied"
+                      : "Copy table as Markdown",
+                  variant: "plain",
+                  onClick: Msg.CopyText({ key: key + "-md", text: source }),
+                }),
+              copy(h, m, key, tableText(part, "\t"), "Copy TSV"),
+              h.a
+                .attrs({
+                  download: "table.csv",
+                  href:
+                    "data:text/csv;charset=utf-8," +
+                    encodeURIComponent(tableText(part, ",").toWellFormed()),
+                })
+                .children("Download CSV"),
+            ),
+            h.div.class("scroll md-grid").children(h.table.children(content())),
+          );
+      }
+
       case "th_open":
       case "td_open": {
         const align = t.attrGet("style");
@@ -301,21 +334,21 @@ export function markdown(
             .onMount(mount);
 
         return h.div
+          .key(key)
           .class("md-block")
           .children(
-            h.div
-              .class("md-bar")
-              .children(
-                h.span(language || "Code"),
-                language === "factory-theme" &&
-                  value.length <= 1_000_000 &&
-                  Button(h, {
-                    label: "Preview theme",
-                    variant: "plain",
-                    onClick: Msg.ImportTheme({ source: value }),
-                  }),
-                copy(h, m, key, value, "Copy code"),
-              ),
+            h.div.class("md-bar").children(
+              h.span(language || "Code"),
+              language === "factory-theme" &&
+                value.length <= 1_000_000 &&
+                Button(h, {
+                  label: "Preview theme",
+                  variant: "plain",
+                  onClick: Msg.ImportTheme({ source: value }),
+                }),
+              layoutToggle(h),
+              copy(h, m, key, value, "Copy code"),
+            ),
             h.pre
               .class("scroll")
               .children(h.code.key(language + ":" + value).onMount(mount)),

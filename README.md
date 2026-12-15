@@ -465,7 +465,8 @@ The message field and queue editor show Markdown formatting as you type. Move th
 
 Agent replies and side chats render Markdown. **Show source** reveals the original text. **Copy Markdown** keeps the formatting markers and TeX delimiters. **Find in thread** shows matching replies as source so you can also find text inside link destinations and code fences. Select a passage to cite it, or use **Cite reply** for the full source.
 
-- **Copy code** copies a block without the surrounding fence. Recognized languages use your theme’s syntax colors. **Copy TSV** and **Download CSV** export a table as plain cells. Exports prefix potential spreadsheet formulas with an apostrophe.
+- Choose **Wrap code lines** to read long lines without scrolling horizontally. **Copy code** keeps the original line breaks and omits the surrounding fence. Recognized languages use your theme’s syntax colors.
+- **Compact table rows** keeps cells on one line. **Copy MD** copies the table with its Markdown formatting. **Copy TSV** and **Download CSV** export plain cells and prefix potential spreadsheet formulas with an apostrophe.
 - Enable **Settings → Appearance → Render math** on this device for `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and fenced `math` blocks. Invalid formulas stay readable as source. Code examples and sent requests stay literal.
 - Open a Markdown attachment to switch between preview and source. In **Browse files**, choose **Preview Markdown** to read the current draft. **Edit source** returns to the editor with undo history intact. Previewing a draft leaves the file on disk unchanged.
 - Local links in replies resolve from the checkout root. Links in workspace previews resolve from the file’s folder. The server checks that the target belongs to the workspace and can be opened as text, a PDF, media, a SQLite database or a supported archive. Web links open on click. Markdown displays raw HTML as text.

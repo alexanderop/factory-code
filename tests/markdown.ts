@@ -51,6 +51,10 @@ const text = [
   "const a = 1 < 2",
   "~~~",
   "",
+  "~~~text",
+  "unbroken".repeat(90),
+  "~~~",
+  "",
   "~~~factory-theme",
   '{"name":"Agent sky","canvas":"#101828","accent":"#356aea"}',
   "~~~",
@@ -260,12 +264,49 @@ try {
   await richReplies(page);
   assert.equal(remoteLoads, 1);
   const clip = () => page.evaluate(() => navigator.clipboard.readText());
+  const compact = page.getByRole("checkbox", { name: "Compact table rows" });
+  const cell = page.getByRole("cell", { name: "12" });
+  const height = await cell.evaluate((node) => node.clientHeight);
+  await compact.check();
+  assert.ok((await cell.evaluate((node) => node.clientHeight)) < height);
+  await click("Copy table as Markdown");
+  await button("Copied").waitFor();
+  assert.equal(
+    await clip(),
+    "| Name | Score |\n| ---- | ----: |\n| *Alex*, Jr | 12 |",
+  );
+  assert(await compact.isChecked());
+  await compact.uncheck();
   await click("Copy TSV");
   await button("Copied").waitFor();
   assert.equal(await clip(), "Name\tScore\nAlex, Jr\t12");
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download CSV" }).click();
   assert.equal((await download).suggestedFilename(), "table.csv");
+  const block = page.locator(".md-block").filter({ hasText: "unbroken" });
+  const pre = block.locator("pre");
+  const wrap = block.getByRole("checkbox", { name: "Wrap code lines" });
+
+  const overflows = () =>
+    pre.evaluate((node) => node.scrollWidth > node.clientWidth);
+
+  assert(await overflows());
+  await wrap.focus();
+  await wrap.press("Space");
+  assert.equal(await overflows(), false);
+  assert.equal(
+    await page
+      .getByRole("checkbox", { name: "Wrap code lines" })
+      .first()
+      .isChecked(),
+    false,
+  );
+  await block.getByRole("button", { name: "Copy code" }).click();
+  await block.getByRole("button", { name: "Copied" }).waitFor();
+  assert.equal(await clip(), "unbroken".repeat(90));
+  assert(await wrap.isChecked());
+  await wrap.uncheck();
+  assert(await overflows());
   await button("Copy code").first().click();
   await page.waitForFunction(
     async () => (await navigator.clipboard.readText()) === "const a = 1 < 2",

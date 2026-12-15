@@ -141,6 +141,42 @@
 .md-bar .plain:hover {
   color: var(--text);
 }
+.md-layout {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: calc(6px * var(--corner-scale, 1));
+}
+.md-layout input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.md-layout:hover,
+.md-layout:has(:checked) {
+  color: var(--text);
+  background: var(--hover);
+}
+.md-layout:has(:checked) {
+  color: var(--blue);
+}
+.md-layout:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+}
+.markdown .md-bar:has(.md-layout :checked) + pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.md-bar:has(.md-layout :checked) + .md-grid :is(th, td, code) {
+  white-space: nowrap;
+  padding-block: 3px;
+}
 .md-grid {
   max-height: 55vh;
 }

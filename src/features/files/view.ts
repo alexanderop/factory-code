@@ -1,3 +1,5 @@
+import { fileIndex } from "./indexView.ts";
+import { folderOf } from "./listing.ts";
 import { mediaPreview } from "./preview.ts";
 import { readerFor } from "../viewer/readers.ts";
 import { documentKind } from "../../../shared/documents.ts";
@@ -8,8 +10,8 @@ import { Mount } from "@effect/ui";
 import { Effect, Queue, Schema, Stream } from "effect";
 import { FileRequest } from "../../../shared/files.ts";
 import { Action, type Run } from "../../../shared/contracts.ts";
-import { Button, Icon, inputStyle } from "../../components/controls.ts";
-import { active, type H, focus } from "../../app/ui.ts";
+import { Button, Icon } from "../../components/controls.ts";
+import { active, type H } from "../../app/ui.ts";
 import { Msg, send, set, type Model } from "../../app/model.ts";
 
 const request = (id: string, request: FileRequest) =>
@@ -111,36 +113,22 @@ export function fileBrowser(h: H, m: Model, r: Run, panel = false) {
   const scope = doc ? fileScope(id, doc.path) : "";
 
   const preview = !!scope && m.filePreview === scope;
-  const query = m.fileFilter.toLowerCase();
-  const folders = new Set<string>();
-  const matches: string[] = [];
 
-  const unsaved = docs
-    .filter((d) => d.text !== d.draft && !m.paths.includes(d.path))
-    .map((d) => d.path);
-
-  for (const path of [...unsaved, ...m.paths]) {
-    if (query) {
-      if (path.toLowerCase().includes(query)) matches.push(path);
-    } else if (path.startsWith(m.folder)) {
-      const separator = path.indexOf("/", m.folder.length);
-
-      if (separator === -1) matches.push(path);
-      else folders.add(path.slice(0, separator + 1));
-    }
-  }
-
-  const parent = m.folder.slice(
-    0,
-    m.folder.lastIndexOf("/", m.folder.length - 2) + 1,
+  const edited = new Set(
+    docs.flatMap((d) => (d.text === d.draft ? [] : [d.path])),
   );
+
+  const unsaved = [...edited].filter((path) => !m.paths.includes(path));
 
   const pending = m.busy || !m.online;
   const locked = active(r) || r.archived || !!occupant(m.data.runs, r);
-  const dirty = doc && doc.text !== doc.draft;
+  const dirty = edited.has(m.openPath);
 
   const Reader = readerFor(m.openPath);
   const media = documentKind(m.openPath) === "media";
+
+  const copyKey = "file-path/" + id + "/" + m.openPath;
+  const copied = m.copiedText === copyKey;
 
   const heading = [
     Button(h, {
@@ -149,10 +137,21 @@ export function fileBrowser(h: H, m: Model, r: Run, panel = false) {
       icon: "PanelLeft",
       onClick: Msg.Toggle({ key: "fileIndex" }),
     }),
-    h.code
-      .class("tw:mr-auto truncate")
-      .attr("title", m.openPath)
+    h.button
+      .class("file-reveal truncate")
+      .attrs({
+        type: "button",
+        title: m.openPath + " · Reveal in file list",
+        "aria-label": "Reveal " + m.openPath + " in file list",
+      })
+      .on("click", set("folder", folderOf(m.openPath)))
       .children(m.openPath),
+    Button(h, {
+      label: copied ? "Path copied" : "Copy relative path",
+      icon: copied ? "Check" : "Copy",
+      variant: "icon",
+      onClick: Msg.CopyText({ key: copyKey, text: m.openPath }),
+    }),
     dirty && h.small("Unsaved"),
     Button(h, {
       label: "Move file",
@@ -199,88 +198,15 @@ export function fileBrowser(h: H, m: Model, r: Run, panel = false) {
     .key(id)
     .onMount(load({ id }))
     .children(
-      h.div.class("file-index").children(
-        h.div.class("line").children(
-          h.input
-            .class(inputStyle)
-            .attrs({ "aria-label": "Find file", placeholder: "Find file…" })
-            .onMount(focus({}))
-            .value(m.fileFilter)
-            .on("input", (e) => set("fileFilter", e.value)),
-          Button(h, {
-            label: "Refresh files",
-            icon: "RefreshCw",
-            variant: "icon",
-            onClick: list(id),
-            disabled: pending || m.listing === id,
-          }),
-        ),
-        h.div.class("line").children(
-          Button(h, {
-            label: "Create file",
-            icon: "Plus",
-            variant: "plain",
-            disabled: pending || locked,
-            onClick: set("modal", "Create file"),
-          }),
-          Button(h, {
-            label: "Open external file",
-            icon: "Folder",
-            variant: "icon",
-            onClick: set("modal", "External file"),
-          }),
-        ),
-        h.div.class("scroll").children(
-          !query &&
-            m.folder &&
-            h.button
-              .class("file-path")
-              .attr("aria-label", "Parent directory")
-              .on("click", set("folder", parent))
-              .children(
-                Icon(h, "ArrowUp", 14),
-                h.strong.class("truncate").children(m.folder),
-              ),
-          Array.from(folders, (folder) =>
-            h.button
-              .key(folder)
-              .class("file-path")
-              .attr("aria-label", "Browse " + folder)
-              .on("click", set("folder", folder))
-              .children(
-                Icon(h, "Folder", 14),
-                h.span
-                  .class("truncate")
-                  .children(folder.slice(m.folder.length, -1)),
-              ),
-          ),
-          matches.slice(0, 200).map((path) => {
-            const draft = docs.find((d) => d.path === path);
-            const modified = draft && draft.text !== draft.draft;
-
-            return h.button
-              .key(path)
-              .class("file-path", m.openPath === path && "highlight")
-              .attrs({ "aria-label": "Open " + path, title: path })
-              .disabled(pending)
-              .on("click", modified ? set("openPath", path) : read(path))
-              .children(
-                Icon(h, modified ? "Pencil" : "FileCode2", 14),
-                h.span
-                  .class("truncate")
-                  .children(query ? path : path.slice(m.folder.length)),
-              );
-          }),
-          matches.length > 200 &&
-            h.small(
-              "Showing 200 of " + matches.length + ". Refine your search.",
-            ),
-          !matches.length &&
-            !folders.size &&
-            !m.busy &&
-            h.small(m.listing === id ? "Loading files…" : "No matching files"),
-        ),
-      ),
+      fileIndex(h, m, {
+        id,
+        panel,
+        unsaved,
+        edited,
+        locked,
+        refresh: list(id),
+        read,
+      }),
       media
         ? h.div.class("file-view").children(
             h.div.class("line").children(...heading, mention),

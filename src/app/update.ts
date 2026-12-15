@@ -583,6 +583,10 @@ export const update = Workspace.update({
     const next = { ...$.model, [key]: value };
 
     switch (key) {
+      case "folder":
+        return { ...next, fileFilter: "", fileCursor: "", fileIndex: true };
+      case "fileFilter":
+        return { ...next, fileCursor: "" };
       case "modelFilter":
         return { ...next, query: "", effortTarget: "" };
       case "query":

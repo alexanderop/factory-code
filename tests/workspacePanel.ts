@@ -108,9 +108,48 @@ try {
   await button("Add surface").click();
   await button("Files").click();
   assert.equal(await right.getByRole("tab").count(), 3);
-  await right.getByRole("textbox", { name: "Find file" }).fill("src");
-  await right.getByRole("textbox", { name: "Find file" }).press("d");
+  const fileSearch = right.getByRole("textbox", { name: "Find file" });
+  await fileSearch.fill("src");
+  await fileSearch.press("d");
   await right.getByRole("tabpanel", { name: "Files" }).waitFor();
+  await fileSearch.fill("src tds");
+  const source = button("Open src/todos.mjs");
+  const test = button("Open src/todos.test.mjs");
+  await source.waitFor();
+  await test.waitFor();
+  await fileSearch.press("ArrowDown");
+  await fileSearch.press("Enter");
+  await right
+    .getByRole("textbox", { name: "Edit src/todos.test.mjs" })
+    .waitFor();
+  assert.equal(await test.getAttribute("aria-current"), "true");
+  assert.equal(await fileSearch.inputValue(), "src tds");
+  await fileSearch.press("Escape");
+  assert.equal(await fileSearch.inputValue(), "");
+  await button("Browse src/").waitFor();
+  await fileSearch.fill("./src/todos.mjs");
+  await fileSearch.press("Enter");
+  await right.getByRole("textbox", { name: "Edit src/todos.mjs" }).waitFor();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await button("Copy relative path").click();
+  await button("Path copied").waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    "src/todos.mjs",
+  );
+  await button("Hide file list").click();
+  await fileSearch.waitFor({ state: "hidden" });
+  await button("Reveal src/todos.mjs in file list").click();
+  await source.waitFor();
+  await test.waitFor();
+  assert.equal(await fileSearch.inputValue(), "");
+  await fileSearch.press("Backspace");
+  await button("Browse src/").waitFor();
+  await fileSearch.fill("xyznotafile");
+  await right.getByText("No matching files").waitFor();
+  await button("Clear file search").click();
+  await button("Browse src/").waitFor();
+  assert.ok(await fileSearch.evaluate((el) => document.activeElement === el));
   await button("Add surface").click();
   await button("Linked items").click();
 

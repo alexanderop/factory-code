@@ -251,6 +251,7 @@
 }
 .prompt-index button {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   gap: 3px;
   padding: 8px 10px;
@@ -260,6 +261,9 @@
 }
 .prompt-index button:is(:hover, :focus) {
   background: var(--hover);
+}
+.prompt-index button:focus-visible {
+  outline-offset: -2px;
 }
 .prompt-index small {
   color: var(--dim);

@@ -379,7 +379,9 @@ Previews keep the latest 60,000 characters in server memory. A successful turn s
 
 ## Answer agent questions
 
-Local workers can ask a question in the main conversation or a side chat. Updated paired runners can ask questions in the main conversation. **Needs input** in the sidebar and the Inbox point to questions in main threads. Questions use your existing thread notification preferences. Choose one or more options as prompted, or enter a custom answer when available. You can paste, drop or pick files for a custom answer. All answers together share the 100-file message limit. Each question keeps its own draft in the tab across reloads. Choosing a single option sends just that option, even if you previously entered a custom answer.
+Local workers can ask a question in the main conversation or a side chat. Updated paired runners can ask questions in the main conversation. **Needs input** in the sidebar and the Inbox point to questions in main threads. Questions use your existing thread notification preferences. Choose one or more options as prompted, or enter a custom answer when available. You can paste, drop or pick files for a custom answer. All answers together share the 100-file message limit. Each question keeps its own draft in the tab across reloads. For a single-choice question, submitting a selected option leaves out any previous custom answer.
+
+Collapse the question heading to read the conversation without losing your answers. With the heading or an option focused, use ↑ and ↓ to move between options or press 1–9 to select a numbered choice. Check the question counter and use the navigation buttons to move between questions. Only the submission button sends your answers.
 
 - **Waiting for your answer** means the worker is paused. **Send answers** replies to that worker. **Dismiss** returns an empty answer or declines the question. Stop, worker timeout and server restart close these requests.
 - **Agent can keep working** means you can answer later. **Steer with answers** sends your response to the same worker while it accepts messages. Once the thread is idle, **Start new turn with answers** launches a new turn with the thread’s current model and may incur charges. Open questions survive a server restart. Dismissing an open question sends nothing.
@@ -388,11 +390,13 @@ Factory Code exposes the non-blocking `ask_user` tool to local CLI workers, incl
 
 ## Inspect agent activity
 
-Expand a **tool calls** group to see the commands, edits and searches reported by an agent. Expand a call for its input, status, exit code and available output. The display updates when the CLI supplies a new snapshot. Some tools only report on completion. **Open file diff** filters the saved turn diff to the files named by the tool. A file can include other edits from the same turn. Choose **Show entire turn** to remove the filter.
+Expand a **tool calls** group to see the commands, edits and searches reported by an agent. Expand a call for its input, status, exit code and available output. **Copy command** and **Copy input** copy the text shown in the timeline, which can be shortened or redacted. **Copy output** includes retained lines outside the visible area. **Copy retained output** means the start of the log was clipped. Use **Expand output** to read long logs in the conversation. The display updates when the CLI supplies a new snapshot. Some tools only report on completion. **Open file diff** filters the saved turn diff to the files named by the tool. A file can include other edits from the same turn. Choose **Show entire turn** to remove the filter.
+
+From the second prompt onward, **Jump to prompt** in the thread header lists each prompt with a short reply preview. Use ↑ and ↓ to browse, Home or End to reach either end, and Enter to jump.
 
 Scroll up to read earlier messages without following new output. This tab remembers where you stopped reading when you switch threads. Choose **Scroll to end** to return to the latest reply and follow incoming text again. Older messages show the day alongside the time. Hover over a timestamp for the full date and time.
 
-Use **Thread options → Find in thread** or Cmd/Ctrl + Shift + F. Find includes intermediate messages and tool details hidden by your current display settings. Each matching message or tool counts once. Press Enter or Shift + Enter to move between matches and Escape to close.
+Use **Thread options → Find in thread** or Cmd/Ctrl + Shift + F. Select a short phrase in a reply before opening Find to search for that phrase. Repeat the shortcut to select your current query without losing your place. Use **Clear thread search** to start a new search. Find includes intermediate messages and tool details hidden by your current display settings. Each matching message or tool counts once. Press Enter or Shift + Enter to move between matches and Escape to close.
 
 Under **Settings → Chat**, choose what appears on this device.
 
@@ -437,7 +441,7 @@ For Factory default mode on a local or paired thread, enable **Stream Codex repl
 
 ### Commands and provider skills
 
-Type `/` to see commands for this conversation. Select `/model` in a local or interactive paired draft to choose models, or `/stash` to open saved prompts. Selecting either from inside a message keeps the rest of the draft. Commands such as `/compact`, `/clear` and `/side` appear when the thread supports them. Selecting one inserts it for review.
+Type `/` to see commands for this conversation. Search by name, abbreviation or words from a description. When skills appear in the slash menu, type `/skill` to browse them or `/skill:review` to narrow the results. Select `/model` in a local or interactive paired draft to choose models, or `/stash` to open saved prompts. Selecting either from inside a message keeps the rest of the draft. Commands such as `/compact`, `/clear` and `/side` appear when the thread supports them. Selecting one inserts it for review.
 
 In a direct Codex or Claude Code conversation, type `$` followed by part of a name or description. Use the arrow keys to browse, Tab to insert or Escape to dismiss. For example, type `Check $rev`, choose `$review` and finish the request before sending. You can also use skills when editing a queued message. Turn off **Settings → Chat → Show skills in slash menu** to keep skills in the `$` menu only. The setting is per device.
 
@@ -448,7 +452,7 @@ In a direct Codex or Claude Code conversation, type `$` followed by part of a na
 
 ### Reference local context
 
-In a local message or queued edit, type `@` to find a file, project, thread or known model. Type `#` for linked and recent GitHub pull requests. Use the arrow keys to select, Enter or Tab to insert and Escape to dismiss. Click a chip to inspect it. The plain text editor shows the underlying text.
+In a local message or queued edit, type `@` to find a file, project, thread or known model. File search accepts relative paths such as `@./src/app` and abbreviated names. Type `#` for linked and recent GitHub pull requests. Scroll the suggestion list to see more results. Use the arrow keys to select, Enter or Tab to insert and Escape to dismiss. Click a chip to inspect it. The plain text editor shows the underlying text.
 
 - New Git threads list tracked files from HEAD. Existing threads use their own worktree, including untracked files that Git allows. Text previews support up to 256 KiB. Project mentions insert an absolute path. Model suggestions use the same local catalog as the model picker. These mentions leave the active workspace and model unchanged.
 - Drag a local thread from the sidebar, paste a thread link from this server or choose a thread by title. Check the names before you send, queue or save an edit. A typed or restored `@thread(id)` has the same effect. You can share up to ten other local threads per turn.
@@ -698,6 +702,8 @@ The panel requires a connection. It uses GitHub's available patch data and shows
 ## Preview a running app
 
 Run `pnpm exec playwright install chromium` once if Chromium is missing. In a local thread, choose **Right panel → Browser** or **Toggle browser** in the command palette. Enter an HTTP or HTTPS address, or select a local URL found in the thread’s recent terminal output. These links come from printed text and can point to servers that have stopped. Open another tab with **+**. Use **Maximize right panel** for more room.
+
+With the thread browser focused, use Cmd/Ctrl + L to select the address and Escape to discard edits. **Copy page URL** copies the loaded page even while you edit the address. On a tab title, use ← or → to switch tabs and Home or End to reach the first or last tab. Cmd/Ctrl + F opens **Find on page**. Use Enter or Shift + Enter to move between matches and Escape to close Find.
 
 The web and Electron apps show frames from a separate Chromium session on the host. Click to focus the page, type, paste or scroll, and use Escape to return focus to the workspace. Try the phone and tablet presets, rotate the viewport, change the color scheme, search the page, read the console or inspect the accessibility tree. **Pick element to comment** adds the page URL, element details and your comment to a local agent draft. Check the content for sensitive data before sending.
 

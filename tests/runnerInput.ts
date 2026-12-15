@@ -407,7 +407,11 @@ try {
   const approvals = page.getByRole("region", { name: "Pending approvals" });
   await approvals.getByText("pnpm run private-remote-check").waitFor();
   await approvals.getByText("Runner · Studio Mac · demo").waitFor();
-  await see("Which files?");
+  await page
+    .getByRole("group", { name: "Agent questions" })
+    .getByRole("strong")
+    .filter({ hasText: /^Which files\?$/ })
+    .waitFor();
   await message.fill("New information");
   await attach("steer.txt", "live");
   await click("Steer");

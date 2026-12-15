@@ -5,8 +5,24 @@
   background: var(--line);
 }
 .patch-heading button:first-child {
+  gap: 6px;
   min-width: 0;
   flex: 1;
+}
+:is(.diff, .pr-code):not(:has(.diff-tools)) .patch-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--raised);
+}
+.patch-wrap .patch-row {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-header > code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .diff-header,
 .git-tabs {

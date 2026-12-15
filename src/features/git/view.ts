@@ -9,7 +9,7 @@ import { Msg, type Model, send, set } from "../../app/model.ts";
 import { active, type H } from "../../app/ui.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import { Patch } from "../../components/Patch.ts";
-import { patchSearch } from "./search.ts";
+import { patchReview } from "./review.ts";
 import { Select } from "../../components/Select.ts";
 import { diffFiles, hideWhitespace } from "../threads/diff.ts";
 
@@ -70,7 +70,15 @@ export function Changes(
   const paths = new Set(tool?.files);
   const raw = paths.size ? all.filter((f) => paths.has(f.file)) : all;
   const visible = m.diffs.hideSpace ? hideWhitespace(raw) : raw;
-  const search = patchSearch(h, m, visible);
+
+  const review = patchReview(
+    h,
+    m,
+    visible,
+    JSON.stringify([r.id, tab, git?.commit, git?.turn, m.diffTool]),
+    m.diffs.collapsed && !paths.size,
+  );
+
   const selection = m.reviewSelection;
 
   function patches() {
@@ -89,9 +97,7 @@ export function Changes(
         props: {
           file: f.file,
           workspace: local && !busy,
-          split: m.diffs.split,
-          collapsed: m.diffs.collapsed && !paths.size,
-          ...search.props(i),
+          ...review.props(i),
           review:
             local && !r.archived && !active(r) && r.provider !== "example",
           lines: f.body,
@@ -99,6 +105,7 @@ export function Changes(
           removed: f.removed,
         },
         onEmit: {
+          ...review.events(i),
           Open: () => Msg.OpenWorkingFile({ path: f.file }),
           Comment: ({ location, source }) =>
             Msg.ReviewLine({ location, source }),
@@ -252,19 +259,7 @@ export function Changes(
         h.div.class("line diff-header").children(
           Icon(h, "GitBranch"),
           h.code.class("tw:mr-auto").children(branch),
-          Button(h, {
-            label: "Find in diff",
-            icon: "Search",
-            variant: "icon",
-            onClick: Msg.FindDiff({ open: true }),
-          }),
-          Button(h, {
-            label: m.diffs.split ? "Unified diff" : "Split diff",
-            variant: "plain",
-            onClick: Msg.SetDiffs({
-              options: { ...m.diffs, split: !m.diffs.split },
-            }),
-          }),
+          review.toolbar,
           pulls.map((pull) => pullLink(h, m, pull)),
           r.checkoutPull &&
             git?.repo === r.checkoutPull.repo &&
@@ -356,7 +351,7 @@ export function Changes(
           ),
         (m.diffFind || selection?.kind === "diff") &&
           h.div.class("diff-tools").children(
-            search.panel,
+            review.panel,
             selection?.kind === "diff" &&
               !active(r) &&
               Button(h, {

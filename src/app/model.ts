@@ -74,6 +74,7 @@ import {
 } from "../features/pulls/state.ts";
 import {
   DiffPreferences,
+  DiffFolds,
   defaultDiffs,
   ReviewSelection,
   resetReview,
@@ -511,6 +512,8 @@ export const Model = S.Struct({
   shell: S.Boolean,
   runningShells: RunningShells,
   diffs: DiffPreferences,
+  diffFolds: S.NullOr(DiffFolds),
+  diffHideMatch: S.Boolean,
   diffFind: S.Boolean,
   diffIndex: S.Int,
   reviewSelection: ReviewSelection,
@@ -683,6 +686,8 @@ export const initial: Model = {
   shell: false,
   runningShells: [],
   diffs: defaultDiffs,
+  diffFolds: null,
+  diffHideMatch: false,
   diffFind: false,
   diffIndex: 0,
   reviewSelection: null,
@@ -896,6 +901,7 @@ export const Msg = UiSchema.TaggedEnum({
   QuoteSelection: { index: S.Int, text: S.String },
   Cite: { index: S.Int },
   SetDiffs: { options: DiffPreferences },
+  FoldDiff: { folds: DiffFolds, hideMatch: S.Boolean },
   DiffsSaved: { error: S.String },
   FindDiff: { open: S.Boolean },
   StepDiff: { index: S.Int },

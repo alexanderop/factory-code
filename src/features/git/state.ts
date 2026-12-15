@@ -11,6 +11,7 @@ export const options = {
 
 export const DiffPreferences = S.Struct({
   split: S.Boolean,
+  wrap: S.optionalKey(S.Boolean),
   accessible: S.Boolean,
   hideSpace: S.Boolean,
   collapsed: S.Boolean,
@@ -20,11 +21,17 @@ export const DiffPreferences = S.Struct({
 
 export const defaultDiffs = DiffPreferences.make({
   split: false,
+  wrap: false,
   accessible: false,
   hideSpace: false,
   collapsed: false,
   automatic: false,
   internal: true,
+});
+
+export const DiffFolds = S.Struct({
+  scope: S.String,
+  files: S.Record(S.String, S.Boolean),
 });
 
 export const ReviewSelection = S.NullOr(
@@ -41,6 +48,7 @@ export const ReviewSelection = S.NullOr(
 
 export const resetReview = {
   diffIndex: 0,
+  diffHideMatch: false,
   diffQuery: "",
   diffFind: false,
   reviewSelection: null,

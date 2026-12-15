@@ -618,10 +618,15 @@ export const update = Workspace.update({
       case "recording":
         return { ...next, error: "" };
       case "diffQuery":
-        return { ...next, diffIndex: 0 };
+        return { ...next, diffIndex: 0, diffHideMatch: false };
       case "diffTool":
       case "gitTab":
-        return { ...next, diffIndex: 0, reviewSelection: null };
+        return {
+          ...next,
+          diffIndex: 0,
+          diffHideMatch: false,
+          reviewSelection: null,
+        };
       case "openPath":
         return { ...next, reviewSelection: null };
       case "section":
@@ -845,12 +850,28 @@ export const update = Workspace.update({
     $.evolve({ activity: settings, error }),
   ActivityFind: ($, { find }) => $.evolve({ activityFind: find }),
   SetDiffs: ($, { options }) =>
-    $.evolve({ diffs: options, reviewSelection: null, diffIndex: 0 }).run(
-      SaveDiffs.make({ options }),
-    ),
+    $.evolve({
+      diffs: options,
+      reviewSelection: null,
+      ...(options.hideSpace !== $.model.diffs.hideSpace && {
+        diffIndex: 0,
+        diffHideMatch: false,
+      }),
+      ...(options.collapsed !== $.model.diffs.collapsed && {
+        diffFolds: null,
+        diffHideMatch: false,
+      }),
+    }).run(SaveDiffs.make({ options })),
+  FoldDiff: ($, { folds, hideMatch }) =>
+    $.evolve({
+      diffFolds: folds,
+      diffHideMatch: hideMatch,
+      reviewSelection: null,
+    }),
   DiffsSaved: ($, { error }) => (error ? $.evolve({ error }) : $.model),
   FindDiff: ($, { open }) => $.evolve(open ? { diffFind: true } : resetReview),
-  StepDiff: ($, { index }) => $.evolve({ diffIndex: index }),
+  StepDiff: ($, { index }) =>
+    $.evolve({ diffIndex: index, diffHideMatch: false }),
   ReviewSelection: ($, { selection }) =>
     $.evolve({ reviewSelection: selection }),
   JumpDone: ($, { path }) =>

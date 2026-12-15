@@ -57,6 +57,8 @@ const page = await browser.newPage({ viewport: { width: 1360, height: 875 } });
 
 await traceJourney(page);
 
+await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+
 page.setDefaultTimeout(7500);
 
 const errors: string[] = [];
@@ -163,6 +165,14 @@ try {
     await page.screenshot({
       path: join(process.env.PULL_SCREENSHOT, "code.png"),
     });
+  await click("Copy file path lib/sort.ts");
+  await button("Copied path lib/sort.ts").waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    "lib/sort.ts",
+  );
+  await click("Collapse lib/sort.ts");
+  await click("Expand lib/sort.ts");
   await click("Mark viewed lib/sort.ts");
   await button("Expand lib/sort.ts").waitFor();
   assert.equal(read("viewed.json"), true);

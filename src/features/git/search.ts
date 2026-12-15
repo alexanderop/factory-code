@@ -68,6 +68,7 @@ export function patchSearch(
 
   return {
     panel,
+    activeFile: total ? offsets.findLastIndex((offset) => offset <= index) : -1,
     props: (i: number) => ({ query, activeHit: index - offsets[i] }),
   };
 }

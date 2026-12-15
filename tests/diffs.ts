@@ -45,7 +45,8 @@ cat > "$FACTORY_CODE_HOME/message-$turn"
 echo "$@" > "$FACTORY_CODE_HOME/args-$turn"
 if [ "$turn" = "0" ]; then
   printf "needle one\\nline two\\n" > first.txt
-  printf "needle twice needle\\n" > second.txt
+  printf "needle twice needle\\n%s\\n" "${"long-line".repeat(62)}" > second.txt
+  printf "%s\\n" "${Array.from({ length: 80 }, (_, i) => "row " + i).join("\n")}" >> second.txt
   printf "space only\\n" > space.txt
 elif [ "$turn" = "1" ]; then
   printf "new version\\n" > second.txt
@@ -70,6 +71,8 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 875 } });
 
 await traceJourney(page);
+
+await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 
 page.setDefaultTimeout(7500);
 
@@ -109,6 +112,28 @@ try {
   await message.fill("Create files");
   await send();
   await see("Reply number 0");
+  await click("Toggle right panel");
+  const side = page.getByRole("region", { name: "Right panel" });
+  await side.getByRole("button", { name: "Diff", exact: true }).click();
+  await click("Collapse all files");
+  await side.getByRole("button", { name: "Expand first.txt" }).waitFor();
+  await click("Expand all files");
+  await side.getByRole("button", { name: "Collapse first.txt" }).waitFor();
+  await click("Wrap diff lines");
+  assert.ok(
+    await side
+      .locator(".diff")
+      .evaluate((node) => node.scrollWidth <= node.clientWidth),
+  );
+
+  if (process.env.FACTORY_SHOTS) {
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "diff-side.png"),
+    });
+  }
+
+  await click("Wrap diff lines");
+  await click("Hide right panel");
   await message.fill("Revise one file");
   await send();
   await see("Reply number 1");
@@ -135,6 +160,60 @@ try {
   const turns = page.getByRole("combobox", { name: "Review turn" });
   await turns.selectOption({ index: 1 });
   await button("Expand first.txt").waitFor();
+  await click("Copy file path first.txt");
+  await button("Copied path first.txt").waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    "first.txt",
+  );
+  await button("Expand first.txt").waitFor();
+  await click("Expand all files");
+  await button("Collapse first.txt").waitFor();
+  await button("Collapse second.txt").waitFor();
+
+  const patch = page.locator('[data-review-file="second.txt"]');
+
+  const overflow = () =>
+    patch
+      .locator("pre")
+      .evaluate((node) => node.scrollWidth - node.clientWidth);
+
+  assert.ok((await overflow()) > 0);
+  await click("Wrap diff lines");
+  assert.equal(await overflow(), 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await overflow(), 0);
+  assert.ok(
+    await patch.evaluate((section) => {
+      const feed = section.closest(".diff")!;
+      const heading = section.querySelector(".patch-heading")!;
+      feed.scrollTop +=
+        section.getBoundingClientRect().top -
+        feed.getBoundingClientRect().top +
+        140;
+
+      return (
+        Math.abs(
+          heading.getBoundingClientRect().top -
+            feed.getBoundingClientRect().top,
+        ) < 3
+      );
+    }),
+  );
+
+  if (process.env.FACTORY_SHOTS) {
+    await page.screenshot({
+      path: join(process.env.FACTORY_SHOTS, "diff-wrap-mobile.png"),
+    });
+  }
+
+  await page.setViewportSize({ width: 1360, height: 875 });
+  await click("Collapse all files");
+  await button("Expand first.txt").waitFor();
+  await button("Expand second.txt").waitFor();
+  await click("Expand first.txt");
+  await click("Collapse all files");
+  await button("Expand all files").waitFor();
   await click("Split diff");
   await page.keyboard.press("Control+f");
   const search = field("Find in diff");
@@ -142,8 +221,20 @@ try {
   await see("1 of 3");
   const hit = page.locator(".diff-hit.active");
   assert.equal(await hit.innerText(), "needle");
+  await button("Collapse first.txt").waitFor();
+  await button("Expand second.txt").waitFor();
+  await click("Collapse first.txt");
+  await button("Expand first.txt").waitFor();
   await search.press("Enter");
   await see("2 of 3");
+  await button("Collapse second.txt").waitFor();
+  await button("Expand first.txt").waitFor();
+  await click("Unified diff");
+  await see("2 of 3");
+  await page
+    .getByRole("button", { name: "Wrap diff lines", pressed: true })
+    .waitFor();
+  await click("Split diff");
   await search.press("Shift+Enter");
   await see("1 of 3");
   await search.press("Shift+Enter");

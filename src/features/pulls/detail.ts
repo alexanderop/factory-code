@@ -12,7 +12,7 @@ import type { H } from "../../app/ui.ts";
 import { Button, inputStyle, Icon } from "../../components/controls.ts";
 import { Select } from "../../components/Select.ts";
 import { Patch } from "../../components/Patch.ts";
-import { patchSearch } from "../git/search.ts";
+import { patchReview } from "../git/review.ts";
 import { hideWhitespace } from "../threads/diff.ts";
 import {
   reviewLink,
@@ -204,7 +204,16 @@ function code(h: H, m: Model, p: PullDetails, d: Draft, busy: boolean) {
     );
   });
 
-  const search = patchSearch(h, m, files);
+  const review = patchReview(
+    h,
+    m,
+    files.map((file, i) => ({
+      ...file,
+      viewed: p.files[i].viewed === "VIEWED",
+    })),
+    JSON.stringify([repo, p.number, p.head]),
+  );
+
   const selection = m.reviewSelection;
 
   const anchor =
@@ -227,27 +236,17 @@ function code(h: H, m: Model, p: PullDetails, d: Draft, busy: boolean) {
       : anchor;
 
   return h.div.class("pr-code").children(
-    h.div.class("line").children(
-      h.strong
-        .class("tw:mr-auto")
-        .children(viewed + " of " + p.files.length + " files viewed"),
-      Button(h, {
-        label: "Find in diff",
-        icon: "Search",
-        variant: "icon",
-        onClick: Msg.FindDiff({ open: true }),
-      }),
-      Button(h, {
-        label: m.diffs.split ? "Unified diff" : "Split diff",
-        variant: "plain",
-        onClick: Msg.SetDiffs({
-          options: { ...m.diffs, split: !m.diffs.split },
-        }),
-      }),
-    ),
-    (search.panel || note) &&
+    h.div
+      .class("line diff-header")
+      .children(
+        h.strong
+          .class("tw:mr-auto")
+          .children(viewed + " of " + p.files.length + " files viewed"),
+        review.toolbar,
+      ),
+    (review.panel || note) &&
       h.div.class("diff-tools").children(
-        search.panel,
+        review.panel,
         note &&
           Button(h, {
             label: "Comment on selection",
@@ -293,15 +292,14 @@ function code(h: H, m: Model, p: PullDetails, d: Draft, busy: boolean) {
             key: [p.number, p.head, f.path, marked].join(":"),
             props: {
               file: f.path,
-              split: m.diffs.split,
               review: !!f.patch && ready(p, d) && !busy,
-              collapsed: marked || m.diffs.collapsed,
               lines: files[i].body,
               added: files[i].added,
               removed: files[i].removed,
-              ...search.props(i),
+              ...review.props(i),
             },
             onEmit: {
+              ...review.events(i),
               Open: () => Msg.PullEdit({ patch: {} }),
               Comment: ({ line, side }) =>
                 Msg.PullEdit({

@@ -24,10 +24,9 @@ const fields = {
   side: Schema.Literals(["LEFT", "RIGHT"]),
 };
 
-const Comment = UiSchema.TaggedEnum({ Comment: fields, Open: {} });
-
 const Messages = UiSchema.TaggedEnum({
   Toggle: { open: Schema.Boolean },
+  Copy: {},
   Open: {},
   Comment: fields,
 });
@@ -66,38 +65,29 @@ export const Patch = Html.component({
     query: Schema.optionalKey(Schema.String),
     activeHit: Schema.optionalKey(Schema.Int),
     collapsed: Schema.optionalKey(Schema.Boolean),
+    copied: Schema.optionalKey(Schema.Boolean),
+    wrap: Schema.optionalKey(Schema.Boolean),
     workspace: Schema.optionalKey(Schema.Boolean),
     review: Schema.optionalKey(Schema.Boolean),
     lines: Schema.Array(Schema.String),
     added: Schema.Number,
     removed: Schema.Number,
   }),
-  model: Schema.NullOr(Schema.Boolean),
+  model: Schema.Boolean,
   message: Messages,
-  events: Comment,
+  events: Messages,
 }).make({
-  init: () => null,
+  init: () => true,
   update: ($, msg) =>
-    "location" in msg
-      ? $.emit(
-          Comment.Comment({
-            location: msg.location,
-            source: msg.source,
-            line: msg.line,
-            side: msg.side,
-          }),
-        )
-      : "open" in msg
-        ? msg.open
-        : $.emit(Comment.Open()),
-  view: (h, override) => {
+    "open" in msg && $.props.collapsed === undefined ? msg.open : $.emit(msg),
+  view: (h, standaloneOpen) => {
     const { file, lines, added, removed, review, split } = h.props;
     const { query = "", activeHit = -1, collapsed } = h.props;
     const hits = new Map<DiffLine, { pos: number; index: number }[]>();
     let count = 0;
 
-    const numbered =
-      (override ?? !collapsed) || query ? numberLines(lines) : [];
+    const open = collapsed === undefined ? standaloneOpen : !collapsed;
+    const numbered = open ? numberLines(lines) : [];
 
     if (query)
       for (const line of numbered) {
@@ -109,8 +99,6 @@ export const Patch = Html.component({
             offsets.map((pos) => ({ pos, index: count++ })),
           );
       }
-
-    const open = hits.size > 0 || (override ?? !collapsed);
 
     function highlight(line: DiffLine, duplicate: boolean) {
       const found = hits.get(line);
@@ -193,7 +181,8 @@ export const Patch = Html.component({
     return h.section
       .attr("data-review-file", review ? file : "")
       .class(
-        "tw:my-[22px] tw:overflow-hidden tw:rounded-patch tw:border tw:border-solid tw:border-edge",
+        "tw:my-[22px] tw:overflow-clip tw:rounded-patch tw:border tw:border-solid tw:border-edge",
+        h.props.wrap && "patch-wrap",
       )
       .children(
         h.div.class("patch-heading").children(
@@ -213,6 +202,17 @@ export const Patch = Html.component({
               h.code.class("tw:truncate").attr("title", file).children(file),
               DiffStats(h, added, removed),
             ),
+          h.props.copied !== undefined &&
+            h.button
+              .class("icon-only")
+              .attrs({
+                type: "button",
+                "aria-label":
+                  (h.props.copied ? "Copied path " : "Copy file path ") + file,
+                title: h.props.copied ? "Copied" : "Copy file path",
+              })
+              .on("click", Messages.Copy())
+              .children(Icon(h, h.props.copied ? "Check" : "Copy", 14)),
           h.props.workspace &&
             h.button
               .class("icon-only")

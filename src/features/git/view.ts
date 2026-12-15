@@ -259,6 +259,8 @@ export function Changes(
         h.div.class("line diff-header").children(
           Icon(h, "GitBranch"),
           h.code.class("tw:mr-auto").children(branch),
+          // Refreshing can add or remove diff controls while a pointer is down.
+          // Keep the Git action buttons keyed so Pull cannot become Push.
           review.toolbar,
           pulls.map((pull) => pullLink(h, m, pull)),
           r.checkoutPull &&
@@ -268,7 +270,7 @@ export function Changes(
               label: "Pull PR updates",
               disabled: locked || busy,
               onClick: set("modal", "Pull PR updates"),
-            }),
+            }).key("Pull PR updates"),
           r.checkoutPull &&
             git?.repo &&
             git.repo === r.checkoutPull.repo &&
@@ -284,7 +286,7 @@ export function Changes(
               disabled:
                 locked || busy || git.history[0]?.sha === r.checkoutPull.head,
               onClick: set("modal", "Update PR branch"),
-            }),
+            }).key("Update PR branch"),
           git &&
             !git.hasRemote &&
             Button(h, {
@@ -293,7 +295,7 @@ export function Changes(
               variant: "plain",
               disabled: locked || busy,
               onClick: set("modal", "Publish repository"),
-            }),
+            }).key("Publish repository"),
           git?.source &&
             Button(h, {
               label: "Pull changes",
@@ -301,7 +303,7 @@ export function Changes(
               variant: "icon",
               disabled: locked || busy,
               onClick: set("modal", "Pull changes"),
-            }),
+            }).key("Pull changes"),
           git?.destination &&
             Button(h, {
               label: "Push branch",
@@ -309,7 +311,7 @@ export function Changes(
               variant: "icon",
               disabled: locked || busy,
               onClick: set("modal", "Push branch"),
-            }),
+            }).key("Push branch"),
           git?.repo &&
             Button(h, {
               label: "Open pull request",
@@ -317,7 +319,7 @@ export function Changes(
               variant: "icon",
               disabled: locked || busy,
               onClick: set("modal", "Open pull request"),
-            }),
+            }).key("Open pull request"),
           local &&
             Button(h, {
               label: git ? "Refresh Git status" : "Source control",
@@ -325,7 +327,7 @@ export function Changes(
               disabled: busy,
               variant: git ? "icon" : "default",
               onClick: refresh,
-            }),
+            }).key("refresh"),
         ),
         (git || latest) &&
           h.div.class("git-tabs line").children(

@@ -54,7 +54,7 @@ export function patchReview(
         icon: "Search",
         variant: "icon",
         onClick: Msg.FindDiff({ open: true }),
-      }),
+      }).key("find"),
       files.length > 1 &&
         Button(h, {
           label: allClosed ? "Expand all files" : "Collapse all files",
@@ -64,7 +64,7 @@ export function patchReview(
             files.map((_, i) => i),
             !allClosed,
           ),
-        }),
+        }).key("fold"),
       !m.diffs.split &&
         Button(h, {
           label: "Wrap diff lines",
@@ -74,14 +74,14 @@ export function patchReview(
           onClick: Msg.SetDiffs({
             options: { ...m.diffs, wrap: !m.diffs.wrap },
           }),
-        }),
+        }).key("wrap"),
       Button(h, {
         label: m.diffs.split ? "Unified diff" : "Split diff",
         variant: "plain",
         onClick: Msg.SetDiffs({
           options: { ...m.diffs, split: !m.diffs.split },
         }),
-      }),
+      }).key("layout"),
     ],
     props: (i: number) => ({
       ...search.props(i),

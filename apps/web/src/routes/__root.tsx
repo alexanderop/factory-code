@@ -16,7 +16,7 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
-import { FactoryWorkspace } from "../factories/FactoryWorkspace";
+import { Plugins } from "../plugins";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost, UseInAnotherAppDialogHost } from "../components/LazyRootDialogs";
@@ -226,11 +226,11 @@ function RootRouteBranch() {
   const appShell = (
     <CommandPalette>
       {/* Setup starts with an empty workspace, so the Welcome page has no thread list. */}
-      <FactoryWorkspace>
+      <Plugins.Root>
         <AppSidebarLayout showSidebar={!isWelcome}>
           <Outlet />
         </AppSidebarLayout>
-      </FactoryWorkspace>
+      </Plugins.Root>
       {/* Beside the layout, so a pop-out does not read the main window's sidebar state. */}
       <ThreadPopoutHost />
     </CommandPalette>

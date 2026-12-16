@@ -356,30 +356,37 @@ try {
   ]) {
     await page.setViewportSize({ width, height });
     await page.waitForFunction(
-      () => document.querySelector(".approval")?.clientHeight,
+      ({ width, height }) => {
+        if (innerWidth !== width || innerHeight !== height) return false;
+        const choices = document.querySelectorAll(".approval .actions button");
+
+        return (
+          choices.length === 2 &&
+          Array.from(choices).every((node) => {
+            const r = node.getBoundingClientRect();
+
+            return (
+              r.top >= 0 &&
+              r.bottom <= innerHeight &&
+              node.contains(
+                document.elementFromPoint(
+                  r.x + r.width / 2,
+                  r.y + r.height / 2,
+                ),
+              )
+            );
+          })
+        );
+      },
+      { width, height },
     );
+    await approve.waitFor();
+    await button("Reject").waitFor();
 
     if (process.env.FACTORY_SHOTS)
       await page.screenshot({
         path: join(process.env.FACTORY_SHOTS, "gate-" + width + ".png"),
       });
-
-    for (const choice of [approve, button("Reject")]) {
-      assert(
-        await choice.evaluate((node) => {
-          const r = node.getBoundingClientRect();
-
-          return (
-            r.top >= 0 &&
-            r.bottom <= innerHeight &&
-            node.contains(
-              document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
-            )
-          );
-        }),
-        "Gate covered at " + width,
-      );
-    }
   }
 
   await click("Add note or follow-up");

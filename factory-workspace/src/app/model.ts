@@ -532,7 +532,11 @@ export const Model = S.Struct({
   globalMode: Mode,
   globalEnabled: S.Boolean,
   hostDraft: S.NullOr(
-    S.Struct({ path: S.String, prompt: S.String, pstack: S.Boolean }),
+    S.Struct({
+      path: S.String,
+      prompt: S.String,
+      source: S.NullOr(FactorySource),
+    }),
   ),
   loaded: S.Boolean,
   online: S.Boolean,
@@ -756,7 +760,11 @@ export const initial: Model = {
 };
 
 export const Msg = UiSchema.TaggedEnum({
-  HostDraft: { path: S.String, prompt: S.String, pstack: S.Boolean },
+  HostDraft: {
+    path: S.String,
+    prompt: S.String,
+    source: S.NullOr(FactorySource),
+  },
   HideTaskNotice: { id: S.String },
   OpenTask: { id: S.String },
   DismissTask: { id: S.String },

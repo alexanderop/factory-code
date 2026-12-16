@@ -1,0 +1,17 @@
+{
+  "name": "@factory-code/plugin-host",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./web": "./src/web.tsx",
+    "./service": "./src/service.ts",
+    "./local": "./src/local.ts"
+  },
+  "dependencies": {
+    "effect": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:"
+  }
+}

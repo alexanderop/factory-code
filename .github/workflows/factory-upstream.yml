@@ -35,9 +35,11 @@ jobs:
       - name: Check the T3 integration against the merged tree
         if: steps.merge.outputs.count != '0'
         run: |
-          vp run check apps/web/src/factories apps/web/src/components/ChatView.tsx apps/web/src/components/Sidebar.tsx apps/web/src/routes/__root.tsx scripts/dev-runner.ts scripts/lib/factory-workspace.ts
+          vp run check packages/plugin-host plugins/factory apps/web/src/plugins apps/web/src/components/ChatView.tsx apps/web/src/components/Sidebar.tsx apps/web/src/components/settings/SettingsPanels.tsx apps/web/src/routes/__root.tsx scripts/dev-runner.ts scripts/lib/local-plugins.ts
+          vp test run scripts/dev-runner.test.ts scripts/lib/local-plugins.test.ts
           vp run factory:install
           cd factory-workspace
           pnpm exec playwright install --with-deps chromium
           cd ..
           vp run factory:check
+          vp run factory:smoke

@@ -1,4 +1,4 @@
-import { FactoryDraft } from "../factories/FactoryWorkspace";
+import { Plugins } from "../plugins";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -4369,7 +4369,7 @@ export default function ChatView(props: ChatViewProps) {
                               !activeProjectIsScratch &&
                               activeProject &&
                               activeProject.environmentId === primaryEnvironment?.environmentId && (
-                                <FactoryDraft
+                                <Plugins.Composer
                                   path={
                                     activeProject.repositoryIdentity?.rootPath ??
                                     activeProject.workspaceRoot

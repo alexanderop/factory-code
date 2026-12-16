@@ -1,6 +1,6 @@
 # Factory Code
 
-An unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code) with a local workspace for Open Factory Spec 0.2.0. Factory Code is independent of T3 Tools, Inc.
+An unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code) with a bundled Factory plugin for Open Factory Spec 0.2.0. Factory Code is independent of T3 Tools, Inc.
 
 ## Run locally
 
@@ -14,12 +14,18 @@ vp run dev
 
 Open the pairing URL printed by the dev runner. For the Electron development shell use `vp run dev:desktop` instead. The local launcher keeps this checkout's T3 data under `~/.factory-code-t3` and factory data under its `factories/` subdirectory by default. To test with fresh data, pass `--home-dir` pointing to an empty directory. Linked worktrees have a separate home. Stop the launcher before changing modes.
 
-1. Open a local Git project with a commit. Choose **Factories** in the sidebar, or type in a chat and click **Open factory draft**. Only the draft text is copied. The original conversation, attachments and working tree stay in place. A subfolder project uses its Git repository root.
-2. Review **Workflow** before sending. Use the project's `factory/factory.yaml`, select **PStack** without installing files, or configure a shared workflow in **Global defaults**. A saved project choice takes priority, including **Direct agent**. A one-off choice leaves that default alone. Ordinary T3 sends stay direct.
+### Using Factory
+
+1. Open a local Git project with a commit. Choose **Factories** in the sidebar, or type in a chat and click **Open factory draft**. Only the draft text is copied. The original conversation, attachments and working tree stay in place. A subfolder project uses its Git repository root. The arrow beside **Open factory draft** lets you choose the project factory, PStack, or a global factory for just this draft.
+2. Review **Workflow** before sending. Use the project's `factory/factory.yaml`, select **PStack** without installing files, or configure a shared workflow in **Settings → General → Factories → Global defaults**. A saved project choice takes priority, including **Direct agent**. A one-off choice leaves that default alone. Ordinary T3 sends stay direct.
 3. Open **Factory Studio** to edit the graph or YAML. Use **Design with agent** for a reviewable proposal. Inspect the blueprint, worker models and approval gates before starting paid work.
 4. Choose **Back to chat** to continue other work. Open **Agent activity** to return to a run, answer a question, review a gate or stop work. **Evaluations** compares benchmark results for project factories.
 
 The [factory workspace guide](factory-workspace/README.md#use-pstack-without-creating-a-factory) covers defaults, hooks, evaluations, design, recovery and runners. The integrated workspace uses the existing local factory engine and its own thread history. Its agent CLIs must be installed locally. The integration is enabled for local web and desktop development, with CloudWatch disabled. Shared dev URLs, mobile clients and packaged T3 releases do not include the local factory host.
+
+### Running without Factory
+
+After `vp i`, run `T3CODE_DISABLED_PLUGINS=factory vp run dev` (or `dev:desktop`). This skips the Factory build and process, hides its controls, and leaves saved data in place. The standalone workspace install is optional in this mode. Restart without the variable to enable Factory again. If Factory fails to start, check the launcher warning, run `vp run factory:install` and restart. A stopped Factory service leaves T3 chat available.
 
 ## Update from T3 Code
 
@@ -37,7 +43,9 @@ vp run factory:smoke
 
 The check prints incoming commits and previews conflicts without changing the working tree. Sync expects clean tracked files and stops before merging if the preview found conflicts. To resolve those manually on the sync branch, run `git merge --no-ff upstream/main`. Review the merge and run the checks before incorporating the branch. Neither command pushes anything. The optional [daily GitHub workflow](.github/workflows/factory-upstream.yml) exercises incoming merges in a disposable checkout with read-only permissions.
 
-The factory workspace has its own lockfile and verification scripts. The smoke test starts the local app in an isolated home, runs a scripted factory worker and checks the approval after a reload. For browser journeys install Chromium once with `cd factory-workspace && pnpm exec playwright install chromium`. Keep integrations localized to the [launcher](scripts/lib/factory-workspace.ts), [web workspace](apps/web/src/factories/FactoryWorkspace.tsx) and [factory adapter](factory-workspace/src/adapters/factoryHost.ts).
+The factory workspace has its own lockfile and verification scripts. For browser journeys install Chromium once with `cd factory-workspace && pnpm exec playwright install chromium`. The smoke test uses disposable homes. It checks a T3 replay with the plugin disabled, then enables Factory to verify draft handoff, defaults and approval recovery.
+
+The [plugin host](packages/plugin-host/src/web.tsx) connects the [T3 web adapter](apps/web/src/plugins/index.tsx) to [Factory’s contributions](plugins/factory/src/web.tsx). Only bundled code can register. The [local launcher](scripts/lib/local-plugins.ts) starts [Factory’s service](plugins/factory/src/service.ts) and advertises its loopback origin to the matching web client. Studio and the runner remain in the standalone workspace behind the [workspace adapter](factory-workspace/src/adapters/factoryHost.ts).
 
 ---
 

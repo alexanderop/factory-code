@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { startFactoryWorkspace } from "./lib/factory-workspace.ts";
 import * as NodeOS from "node:os";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
@@ -24,6 +23,7 @@ import { ChildProcess } from "effect/process";
 import { defaultDevMemoryLimitBytes, enforceDevMemoryLimit } from "./lib/dev-memory-limit.ts";
 import { acquireDevRunnerLock } from "./lib/dev-runner-lock.ts";
 import { type DevShareError, shareDevServer, unshareDevServer } from "./lib/dev-share.ts";
+import { startLocalPlugins } from "./lib/local-plugins.ts";
 import { loadRepoEnv } from "./lib/public-config.ts";
 
 Object.assign(process.env, loadRepoEnv());
@@ -331,6 +331,7 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
 
   const output: NodeJS.ProcessEnv = {
     ...baseEnv,
+    VITE_LOCAL_PLUGINS: "",
     PORT: String(webPort),
     // Vite's loadRepoEnv can restore HOST, or this, from .env; set in every mode, it keeps
     // Vite's bind on the announced URL.
@@ -813,14 +814,14 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   // Trim before choosing: `--home-dir ""` is not a selection, and treating it
   // as one would skip the worktree default and land on the shared home —
   // exactly the outcome this precedence exists to prevent.
-  const localFactory =
+  const localApp =
     (input.mode === "dev" || input.mode === "dev:desktop") &&
     !input.share &&
     input.devUrl === undefined;
   const resolvedT3Home =
     (input.t3Home?.trim() || undefined) ??
     worktreeHome ??
-    (localFactory
+    (localApp
       ? (yield* Path.Path).join(yield* HostProcess.HomeDirectory, ".factory-code-t3")
       : hostEnvironment.T3CODE_HOME?.trim() || undefined);
   const env = yield* createDevRunnerEnv({
@@ -955,7 +956,9 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
     env,
   });
 
-  const factoryExit = localFactory ? yield* startFactoryWorkspace(env, baseDir) : Effect.never;
+  if (localApp) {
+    env.VITE_LOCAL_PLUGINS = yield* startLocalPlugins(env, baseDir);
+  }
   const args = [...(built ? BUILT_DEV_ARGS : MODE_ARGS[input.mode]), ...input.runArgs];
   const spawnCommand = yield* resolveSpawnCommand("vp", args, { env });
   const processContext = {
@@ -1002,7 +1005,6 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
         }),
     ),
     Effect.raceFirst(enforceDevMemoryLimit(memoryLimitBytes)),
-    Effect.raceFirst(factoryExit),
   );
   if (exitCode !== 0) {
     return yield* new DevRunnerProcessExitError({

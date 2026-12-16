@@ -1,4 +1,4 @@
-import { FactoryEntry } from "../factories/FactoryWorkspace";
+import { Plugins } from "../plugins";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
@@ -3714,7 +3714,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
-            <FactoryEntry />
+            <Plugins.Sidebar />
           </SidebarGroup>
         }
       >

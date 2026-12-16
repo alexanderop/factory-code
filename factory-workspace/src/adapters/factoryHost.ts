@@ -3,7 +3,7 @@ import { Task } from "../../shared/tasks.ts";
 import { needsReview } from "../../shared/attention.ts";
 import { visibleStatus } from "../../shared/factoryRun.ts";
 import { preferredFactory } from "../../shared/factorySelection.ts";
-import type { State } from "../../shared/contracts.ts";
+import { FactorySource, type State } from "../../shared/contracts.ts";
 import { Msg, set } from "../app/model.ts";
 
 const Command = S.Struct({
@@ -13,11 +13,11 @@ const Command = S.Struct({
     "studio",
     "evaluations",
     "draft",
-    "pstack",
     "thread",
     "task",
     "global",
   ]),
+  source: S.NullOr(FactorySource),
   path: S.String,
   prompt: S.String,
   id: S.String,
@@ -44,13 +44,11 @@ export function factoryHost(emit: (message: Msg) => void) {
       !isCommand(event.data)
     )
       return;
-    const { page, path, prompt, id } = event.data;
+    const { page, path, prompt, id, source } = event.data;
 
     switch (page) {
       case "draft":
-      case "pstack":
-        if (path)
-          emit(Msg.HostDraft({ path, prompt, pstack: page === "pstack" }));
+        if (path) emit(Msg.HostDraft({ path, prompt, source }));
         break;
       case "studio":
         emit(Msg.EditLocal());

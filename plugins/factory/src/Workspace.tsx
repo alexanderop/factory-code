@@ -8,9 +8,7 @@ import {
   Settings2Icon,
 } from "lucide-react";
 import { createContext, use, useRef, useState, type ReactNode } from "react";
-import { Button } from "../components/ui/button";
-import { useProjects } from "../state/entities";
-import { usePrimaryEnvironmentId } from "../state/environments";
+import { useWebHost, type ComposerProps, type SettingsProps } from "@factory-code/plugin-host/web";
 
 const Status = Schema.Struct({
   type: Schema.Literal("factory.status"),
@@ -35,40 +33,83 @@ type Destination =
   | "defaults"
   | "evaluations"
   | "draft"
-  | "pstack"
   | "thread"
   | "task";
 type Navigate = (
   page: Destination,
-  options?: { path?: string; prompt?: string; id?: string },
+  options?: {
+    path?: string;
+    prompt?: string;
+    id?: string;
+    source?: "project" | "global" | "pstack";
+  },
 ) => void;
 const Host = createContext<{ status: Status | null; navigate: Navigate } | null>(null);
 
 export function FactoryEntry() {
   const host = use(Host);
+  const { Button } = useWebHost();
   if (!host) return null;
-  const count = host.status?.items.length ?? 0;
   return (
-    <div className="flex items-center justify-between gap-1 px-1 pb-1">
-      <Button variant="ghost" size="sm" onClick={() => host.navigate("library")}>
-        <FactoryIcon />
-        <T>Factories</T>
-      </Button>
-      {count > 0 && (
-        <Button variant="outline" size="xs" onClick={() => host.navigate("library")}>
-          <span aria-live="polite">
-            <T>Agent activity</T> · {count}
-          </span>
-        </Button>
-      )}
-    </div>
+    <Button variant="ghost" size="sm" onClick={() => host.navigate("library")}>
+      <FactoryIcon />
+      <T>Factories</T>
+    </Button>
   );
 }
 
-export function FactoryDraft({ path, readPrompt }: { path: string; readPrompt: () => string }) {
+export function FactoryActivity() {
+  const host = use(Host);
+  const { Button } = useWebHost();
+  const count = host?.status?.items.length;
+  if (!host || !count) return null;
+  return (
+    <Button variant="outline" size="xs" onClick={() => host.navigate("library")}>
+      <span aria-live="polite">
+        <T>Agent activity</T> · {count}
+      </span>
+    </Button>
+  );
+}
+
+export function FactorySettings({ Section, Row, closeSettings }: SettingsProps) {
+  const host = use(Host);
+  const { Button } = useWebHost();
+  const gt = useGT();
+  if (!host) return null;
+  return (
+    <Section title={gt`Factories`}>
+      <Row
+        title={gt`Global defaults`}
+        description={
+          <T>Choose the default workflow for local projects. Project preferences take priority.</T>
+        }
+        control={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!host.status}
+            onClick={() => {
+              closeSettings();
+              host.navigate("defaults");
+            }}
+          >
+            <Settings2Icon />
+            <T>Global defaults</T>
+          </Button>
+        }
+      />
+    </Section>
+  );
+}
+
+export function FactoryDraft({ path, readPrompt }: ComposerProps) {
+  const { Button, Actions } = useWebHost();
   const host = use(Host);
   const gt = useGT();
   if (!host) return null;
+  const open = (source?: "project" | "global" | "pstack") =>
+    host.navigate("draft", { path, prompt: readPrompt(), ...(source && { source }) });
   const name = host.status?.projects.find((project) => project.path === path)?.name;
   return (
     <div className="flex items-center gap-2 px-2 pt-1">
@@ -77,21 +118,27 @@ export function FactoryDraft({ path, readPrompt }: { path: string; readPrompt: (
         size="xs"
         disabled={!host.status}
         title={gt`Copy the prompt text to a new local factory draft for review`}
-        onClick={() => host.navigate("draft", { path, prompt: readPrompt() })}
+        onClick={() => open()}
       >
         <FactoryIcon />
         <T>Open factory draft</T>
       </Button>
+      <Actions
+        label={gt`Choose a workflow for this draft`}
+        disabled={!host.status}
+        items={[
+          { label: gt`Project factory`, run: () => open("project") },
+          { label: "PStack", run: () => open("pstack") },
+          { label: gt`Global factory`, run: () => open("global") },
+        ]}
+      />
       {name && <span className="truncate text-xs text-muted-foreground">{name}</span>}
     </div>
   );
 }
 
 function Library({ status, navigate }: { status: Status; navigate: Navigate }) {
-  const primary = usePrimaryEnvironmentId();
-  const projects = useProjects().filter(
-    (project) => project.environmentId === primary && !project.archivedAt && !project.isScratch,
-  );
+  const { Button, Projects } = useWebHost();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
       <div className="mx-auto flex max-w-3xl flex-col gap-7 px-6 py-10">
@@ -127,36 +174,54 @@ function Library({ status, navigate }: { status: Status; navigate: Navigate }) {
           <h2 className="mb-2 text-sm font-medium">
             <T>Local projects</T>
           </h2>
-          {projects.map((project) => {
-            const path = project.repositoryIdentity?.rootPath ?? project.workspaceRoot;
-            const name = status.projects.find((p) => p.path === path)?.name;
-            return (
-              <div key={project.id} className="flex flex-wrap items-center gap-3 border-b py-3">
-                <div className="min-w-40 flex-1">
-                  <div className="truncate font-medium">{project.title}</div>
-                  <div className="truncate text-xs text-muted-foreground">{path}</div>
-                </div>
-                {name && (
-                  <span className="max-w-40 truncate text-xs text-muted-foreground">{name}</span>
+          <Projects>
+            {(projects) => (
+              <>
+                {projects.map((project) => {
+                  const path = project.path;
+                  const name = status.projects.find((p) => p.path === path)?.name;
+                  return (
+                    <div
+                      key={project.id}
+                      className="flex flex-wrap items-center gap-3 border-b py-3"
+                    >
+                      <div className="min-w-40 flex-1">
+                        <div className="truncate font-medium">{project.title}</div>
+                        <div className="truncate text-xs text-muted-foreground">{path}</div>
+                      </div>
+                      {name && (
+                        <span className="max-w-40 truncate text-xs text-muted-foreground">
+                          {name}
+                        </span>
+                      )}
+                      {name !== "PStack" && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => navigate("draft", { path, source: "pstack" })}
+                        >
+                          <GitForkIcon />
+                          {"PStack"}
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate("draft", { path })}
+                      >
+                        <T>Open factory draft</T>
+                      </Button>
+                    </div>
+                  );
+                })}
+                {!projects.length && (
+                  <p className="text-sm text-muted-foreground">
+                    <T>Open a local Git project or explore the example workspace.</T>
+                  </p>
                 )}
-                {name !== "PStack" && (
-                  <Button variant="ghost" size="sm" onClick={() => navigate("pstack", { path })}>
-                    <GitForkIcon />
-                    {/* oxlint-disable-next-line t3code/no-untranslated-copy -- built-in factory name */}
-                    {"PStack"}
-                  </Button>
-                )}
-                <Button variant="outline" size="sm" onClick={() => navigate("draft", { path })}>
-                  <T>Open factory draft</T>
-                </Button>
-              </div>
-            );
-          })}
-          {!projects.length && (
-            <p className="text-sm text-muted-foreground">
-              <T>Open a local Git project or explore the example workspace.</T>
-            </p>
-          )}
+              </>
+            )}
+          </Projects>
         </section>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => navigate("resume")}>
@@ -177,12 +242,14 @@ function Library({ status, navigate }: { status: Status; navigate: Navigate }) {
   );
 }
 
-function LocalWorkspace({ children, origin }: { children: ReactNode; origin: string }) {
+export function FactoryWorkspace({ children, origin }: { children: ReactNode; origin: string }) {
   const gt = useGT();
+  const { Button } = useWebHost();
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [library, setLibrary] = useState(true);
   const [status, setStatus] = useState<Status | null>(null);
+  const [offline, setOffline] = useState(false);
   const navigate: Navigate = (page, options = {}) => {
     dialog.current?.showModal();
     setLibrary(page === "library");
@@ -194,6 +261,7 @@ function LocalWorkspace({ children, origin }: { children: ReactNode; origin: str
         path: "",
         prompt: "",
         id: "",
+        source: null,
         ...options,
       },
       origin,
@@ -205,8 +273,13 @@ function LocalWorkspace({ children, origin }: { children: ReactNode; origin: str
     dialog.current = node;
     function receive(event: MessageEvent<unknown>) {
       if (event.origin !== origin || event.source !== frame.current?.contentWindow) return;
-      if (isStatus(event.data)) setStatus(event.data);
-      if (isOffline(event.data)) setStatus(null);
+      if (isStatus(event.data)) {
+        setOffline(false);
+        setStatus(event.data);
+      } else if (isOffline(event.data)) {
+        setOffline(true);
+        setStatus(null);
+      }
     }
     window.addEventListener("message", receive);
     return () => {
@@ -251,7 +324,14 @@ function LocalWorkspace({ children, origin }: { children: ReactNode; origin: str
           </div>
           {!status && (
             <div role="status" className="m-auto p-6 text-sm">
-              <T>Connecting to the local factory workspace…</T>
+              {offline ? (
+                <T>
+                  Factory disconnected. Reconnecting automatically. If the service stopped, restart
+                  the local app.
+                </T>
+              ) : (
+                <T>Connecting to the local factory workspace…</T>
+              )}
             </div>
           )}
           {library && status && <Library status={status} navigate={navigate} />}
@@ -267,17 +347,5 @@ function LocalWorkspace({ children, origin }: { children: ReactNode; origin: str
         </div>
       </dialog>
     </Host>
-  );
-}
-
-export function FactoryWorkspace({ children }: { children: ReactNode }) {
-  const origin = import.meta.env.VITE_FACTORY_ORIGIN;
-  return origin &&
-    origin !== window.location.origin &&
-    /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) &&
-    window.location.origin === import.meta.env.VITE_FACTORY_PARENT ? (
-    <LocalWorkspace origin={origin}>{children}</LocalWorkspace>
-  ) : (
-    children
   );
 }

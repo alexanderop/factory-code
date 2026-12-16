@@ -46,22 +46,89 @@ const client = new Client({ name: "fixture", version: "1" });
 try {
   await client.connect(new StdioClientTransport(config));
   const names = (await client.listTools()).tools.map((t) => t.name);
-  assert.deepEqual(names.sort(), [
-    "add_project",
-    "ask_user",
-    "factory_inspect",
-    "factory_propose",
-    "group_thread",
-    "html_preview",
-    "html_render",
-    "link_issue",
-    "link_pull_request",
-    "request_worktree",
-    "unwatch_pull_request",
-    "watch_pull_request",
-  ]);
 
-  if (argv.includes("--design-test")) {
+  if (!argv.includes("--prototype-test"))
+    assert.deepEqual(names.sort(), [
+      "add_project",
+      "ask_user",
+      "factory_inspect",
+      "factory_propose",
+      "group_thread",
+      "html_preview",
+      "html_render",
+      "link_issue",
+      "link_pull_request",
+      "request_worktree",
+      "unwatch_pull_request",
+      "watch_pull_request",
+    ]);
+
+  if (argv.includes("--prototype-test")) {
+    const revision = argv.includes("--revision");
+    const styled = argv.includes("--styled");
+    assert.match(guidance, /prototype a UI/);
+    assert.equal(names.includes("design_context"), styled);
+    assert.equal(names.includes("html_read"), revision || styled);
+    let html = '<button onclick="this.textContent=42">Compute</button>';
+
+    if (revision || styled) {
+      assert.match(guidance, /html_read/);
+      const index = await client.callTool({ name: "html_read", arguments: {} });
+      assert(Array.isArray(index.content));
+      const cards = JSON.parse(index.content[0].text);
+      assert.equal(cards.length, styled ? 2 : 1);
+      assert.equal(cards[0].title, "Calculator");
+
+      const source = await client.callTool({
+        name: "html_read",
+        arguments: { index: cards.length },
+      });
+
+      assert(Array.isArray(source.content));
+      html = JSON.parse(source.content[0].text).html;
+      assert(html.includes(styled ? "Calculate" : "Compute"));
+      assert(
+        (await client.callTool({ name: "html_read", arguments: { index: 99 } }))
+          .isError,
+      );
+      html = html.replace("Compute", "Calculate");
+    }
+
+    if (styled) {
+      const overview = await client.callTool({
+        name: "design_context",
+        arguments: {},
+      });
+
+      assert(Array.isArray(overview.content));
+      const data = JSON.parse(overview.content[0].text);
+      assert.equal(data.guidance, "Always use a single primary action.");
+      assert.deepEqual(data.tokens, [["--action", "#123456"]]);
+      html =
+        "<style>button{background:" + data.tokens[0][1] + "}</style>" + html;
+    }
+
+    const preview = await client.callTool({
+      name: "html_preview",
+      arguments: { html, width: 390, appearance: "light" },
+    });
+
+    assert(!preview.isError && Array.isArray(preview.content));
+    assert.equal(preview.content[1].mimeType, "image/png");
+
+    const rendered = await client.callTool({
+      name: "html_render",
+      arguments: {
+        title: styled
+          ? "Branded calculator"
+          : revision
+            ? "Revised calculator"
+            : "Calculator",
+      },
+    });
+
+    assert(!rendered.isError);
+  } else if (argv.includes("--design-test")) {
     const result = await client.callTool({
       name: "factory_inspect",
       arguments: {},

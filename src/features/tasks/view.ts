@@ -1,10 +1,15 @@
 import { visibleStatus } from "../../../shared/factoryRun.ts";
 import { Component, Mount } from "@effect/ui";
 import { Effect, Schema as S } from "effect";
-import { DesignAction } from "../../../shared/design.ts";
+
 import { needsReview } from "../../../shared/attention.ts";
 import { workspaces, type Run } from "../../../shared/contracts.ts";
-import { taskTitle, taskAction, Task } from "../../../shared/tasks.ts";
+import {
+  taskTitle,
+  taskAction,
+  Task,
+  DesignWork,
+} from "../../../shared/tasks.ts";
 import { Msg, type Model } from "../../app/model.ts";
 import type { H } from "../../app/ui.ts";
 import { Button, Icon } from "../../components/controls.ts";
@@ -52,14 +57,16 @@ export function taskMenu(h: H, m: Model) {
     project: t.project,
     started: t.started,
     title:
-      Task.guards.Design(t) && DesignAction.guards.Create(t.action)
+      Task.guards.Design(t) && DesignWork.guards.Create(t.action)
         ? taskTitle(t) + " · " + t.action.brief.trim()
         : taskTitle(t),
     detail: Task.guards.Evaluation(t)
       ? t.done + " of " + t.total + " trials"
-      : t.action.provider === "codex"
-        ? "Codex"
-        : "Claude Code",
+      : t.status === "running" && t.progress
+        ? t.progress
+        : t.action.provider === "codex"
+          ? "Codex"
+          : "Claude Code",
     status: t.status,
     action: taskAction(t),
     thread: false,
@@ -192,7 +199,7 @@ export function taskMenu(h: H, m: Model) {
                 .on(
                   "click",
                   item.thread
-                    ? Msg.Select({ id: item.id })
+                    ? Msg.OpenNotice({ id: item.id })
                     : Msg.OpenTask({ id: item.id }),
                 )
                 .children(

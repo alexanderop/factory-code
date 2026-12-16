@@ -47,6 +47,7 @@ export function visibleDrafts(m: Model) {
           current,
           project: project.name,
           profile: project.profile,
+          image: project.image,
           group: groupName(m, address.group),
           text,
           files,

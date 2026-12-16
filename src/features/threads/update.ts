@@ -101,6 +101,7 @@ export const threadUpdates = {
 
     if (
       (r && occupant(m.data.runs, r, undefined, true)) ||
+      (r && m.queuePending[r.id]) ||
       r?.missing ||
       !p ||
       (!m.draft.trim() && !m.attachments.length) ||
@@ -190,6 +191,7 @@ export const threadUpdates = {
         sendingDraft: activeDraft(m),
       }).run(
         Request.make({
+          draftKey: activeDraft(m),
           action: Action.cases.StartModels.make({
             permission: threadMode(m),
             ...draftFields(m),
@@ -283,6 +285,7 @@ export const threadUpdates = {
       sendingDraft: activeDraft(m),
     }).run(
       Request.make({
+        draftKey: activeDraft(m),
         action: Action.cases.Start.make({
           permission: threadMode(m),
           ...draftFields(m),

@@ -1,5 +1,5 @@
 import { Task } from "../../../shared/tasks.ts";
-import { blankDraft } from "../drafts/sessions.ts";
+
 import { Workspace } from "../../app/definition.ts";
 import { projectOf, fresh } from "../../app/model.ts";
 import { DismissTask, SaveTerminal } from "../../app/ports.ts";
@@ -44,37 +44,6 @@ export const panelUpdates = {
   TaskDismissed: Workspace.update("TaskDismissed", ($, { error }) =>
     error ? $.evolve({ error }) : $.model,
   ),
-  ImplementDesign: Workspace.update(
-    "ImplementDesign",
-    ($, { project, text }) => {
-      const draft = blankDraft($.model, project);
-
-      const provider = ["codex", "claude-code"].includes(draft.provider)
-        ? draft.provider
-        : draft.data.providers.includes("codex")
-          ? "codex"
-          : "claude-code";
-
-      const next = {
-        ...draft,
-        workflow: "direct",
-        provider,
-        comparisons: [],
-        model: provider === draft.provider ? draft.model : "",
-        effort: provider === draft.provider ? draft.effort : "",
-        speed: provider === draft.provider ? draft.speed : "",
-        draft: text,
-        draftEpoch: draft.draftEpoch + 1,
-        recall: -1,
-      };
-
-      return changePanel(next, {
-        ...panelOf(next),
-        open: false,
-        maximized: false,
-      });
-    },
-  ),
   AwsRevoked: Workspace.update("AwsRevoked", ($) =>
     $.evolve({ awsEpoch: $.model.awsEpoch + 1 }),
   ),
@@ -98,7 +67,11 @@ export const panelUpdates = {
     $.evolve({ detailsOpen: open }),
   ),
   OpenSurface: Workspace.update("OpenSurface", ($, { tab, add }) => {
-    const m = $.model;
+    const m =
+      $.model.modal === "Command palette"
+        ? { ...$.model, modal: "" as const, query: "" }
+        : $.model;
+
     const next = openSurface(m.taskTarget ? { ...m, taskTarget: "" } : m, tab);
 
     if (!add || next === m || !panelOf(m).tabs.includes(tab)) return next;

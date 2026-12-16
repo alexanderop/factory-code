@@ -312,6 +312,8 @@ export const scratchId = "scratch";
 
 export const Project = S.Struct({
   profile: S.optionalKey(ProjectProfile),
+  // Found in the project's files when the state is sent. Never stored.
+  image: S.optionalKey(S.String),
   trustedRunner: S.optionalKey(S.String),
   folder: S.optionalKey(S.Boolean),
   githubRepo: S.optionalKey(S.String),
@@ -353,7 +355,14 @@ export const Proposal = S.Struct({
 
 export type Proposal = typeof Proposal.Type;
 
+const submissionId = S.optionalKey(
+  S.String.check(S.isPattern(/^[a-f0-9-]{36}(?:-\d+)?$/)),
+);
+
 export const Entry = S.Struct({
+  submission: S.optionalKey(
+    S.Struct({ id: S.String, run: S.String, fingerprint: S.String }),
+  ),
   outcome: S.optionalKey(S.String),
   newSession: S.optionalKey(S.Boolean),
   compactRequest: S.optionalKey(S.Boolean),
@@ -689,6 +698,7 @@ export const Action = S.TaggedUnion({
   },
   Models: { revision: S.Int, change: ModelChange },
   StartModels: {
+    submissionId,
     factorySelection,
     permission: S.optionalKey(PermissionMode),
     draftGroup: S.optionalKey(S.String),
@@ -790,6 +800,7 @@ export const Action = S.TaggedUnion({
   RelocateProject: { id: S.String, path: S.String, expected: S.String },
   Remove: { id: S.String, expected: S.String },
   Start: {
+    submissionId,
     factorySelection,
     draftShell: S.optionalKey(S.Boolean),
     permission: S.optionalKey(PermissionMode),

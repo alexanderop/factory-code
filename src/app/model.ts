@@ -359,6 +359,20 @@ export const threadForm = (settings: State["threadSettings"]) => ({
   presets: settings.presets.join(", "),
 });
 
+export const FileDraft = S.Struct({
+  ...TextFile.fields,
+  id: S.String,
+  draft: S.String,
+  checkout: S.optionalKey(S.String),
+  disk: S.optionalKey(TextFile),
+});
+
+export function checkoutKey(
+  run: Pick<(typeof State.Type.runs)[number], "cwd" | "workspaceVersion">,
+) {
+  return JSON.stringify([run.cwd, run.workspaceVersion ?? ""]);
+}
+
 export const Model = S.Struct({
   managedProject: S.String,
   projectDraft: ProjectProfile,
@@ -403,6 +417,8 @@ export const Model = S.Struct({
   questionPages: S.Record(S.String, S.Int),
   runnerTransfers: RunnerTransfers,
   steeringPending: S.Record(S.String, S.Boolean),
+  queuePending: S.Record(S.String, S.Boolean),
+  stopping: S.Record(S.String, S.Int),
   streaming: S.Record(S.String, ReplyPreview),
   announce: S.String,
   alerts: Alerts,
@@ -479,9 +495,8 @@ export const Model = S.Struct({
   queueRevision: S.Int,
   listing: S.String,
   paths: S.Array(S.String),
-  documents: S.Array(
-    S.Struct({ ...TextFile.fields, id: S.String, draft: S.String }),
-  ),
+  fileDatabase: S.String,
+  documents: S.Array(FileDraft),
   git: S.NullOr(GitReview),
   cloudPlan: S.NullOr(CloudPlan),
   rewindPlan: S.NullOr(RewindPlan),
@@ -596,6 +611,8 @@ export const initial: Model = {
   questionPages: {},
   runnerTransfers: [],
   steeringPending: {},
+  queuePending: {},
+  stopping: {},
   streaming: {},
   announce: "",
   alerts: initialAlerts,
@@ -654,6 +671,7 @@ export const initial: Model = {
   followUp: false,
   queueCollapsed: false,
   queueRevision: 0,
+  fileDatabase: "",
   documents: [],
   listing: "",
   paths: [],
@@ -736,7 +754,6 @@ export const Msg = UiSchema.TaggedEnum({
   OpenTask: { id: S.String },
   DismissTask: { id: S.String },
   TaskDismissed: { error: S.String },
-  ImplementDesign: { project: S.String, text: S.String },
   AwsRevoked: {},
   AwsQuote: { id: S.String, text: S.String, inline: S.optionalKey(S.Boolean) },
   ShowIssue: { url: S.String },
@@ -845,6 +862,8 @@ export const Msg = UiSchema.TaggedEnum({
   QuestionText: { key: S.String, text: S.String },
   Detach: { id: S.String, queue: S.Union([S.Boolean, S.String]) },
   ViewAttachment: { file: Attachment, images: Attachments },
+  CompareFile: { path: S.String },
+  ComparedFile: { id: S.String, file: TextFile },
   ListedFiles: { id: S.String, paths: S.Array(S.String), error: S.String },
   FileContent: { id: S.String, text: S.NullOr(S.String) },
   ToggleRichText: {},
@@ -1016,6 +1035,10 @@ export const Msg = UiSchema.TaggedEnum({
   },
   Submit: { background: S.Boolean },
   Enqueue: { mode: S.optionalKey(S.Literals(["Queue", "Steer", "opposite"])) },
+  TurnResult: {
+    action: S.Union([Action.cases.Queue, Action.cases.Stop]),
+    error: S.String,
+  },
   Steered: {
     action: S.Union([Action.cases.Steer, Action.cases.ReplyQuestion]),
     error: S.String,

@@ -181,15 +181,20 @@ try {
   const feed = page.locator(".feed");
   const end = button("Scroll to end");
 
-  await page.waitForFunction(() => {
-    const node = document.querySelector(".feed");
+  // Diagrams can resize the transcript between the click and the next
+  // ResizeObserver callback. Check the actual scroll position after it settles.
+  const atEnd = () =>
+    page.waitForFunction(() => {
+      const node = document.querySelector(".feed");
 
-    return (
-      node &&
-      node.scrollTop > 0 &&
-      node.scrollHeight - node.clientHeight - node.scrollTop < 2
-    );
-  });
+      return (
+        node &&
+        node.scrollTop > 0 &&
+        node.scrollHeight - node.clientHeight - node.scrollTop < 2
+      );
+    });
+
+  await atEnd();
   assert.equal(await end.count(), 0);
   await feed.evaluate((node) => {
     node.scrollTop = 90;
@@ -206,11 +211,7 @@ try {
   assert.ok(Math.abs((await feed.evaluate((node) => node.scrollTop)) - 90) < 2);
   await click("Scroll to end");
   await end.waitFor({ state: "hidden" });
-  assert.ok(
-    await feed.evaluate(
-      (node) => node.scrollHeight - node.clientHeight - node.scrollTop < 2,
-    ),
-  );
+  await atEnd();
   await click("Copy message");
   await button("Copied").waitFor();
   assert.equal(

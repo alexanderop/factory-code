@@ -80,6 +80,7 @@ export function firstQueued(m: Model) {
     run.cloud ||
     !m.online ||
     m.busy ||
+    m.queuePending[run.id] ||
     m.steeringPending[run.id] ||
     activeControl(m.data, run)?.busy
   )
@@ -103,21 +104,29 @@ export function afterSteer(
 
   if (error || !SteeringInput.guards.Draft(input)) return next;
 
-  if (id === m.thread) {
+  return clearSubmittedDraft(next, id, input);
+}
+
+export function clearSubmittedDraft(
+  next: Model,
+  id: string,
+  input: Pick<QueuedTurn, "prompt" | "attachments">,
+): Model {
+  if (id === next.thread) {
     return {
       ...next,
       recall: -1,
-      draft: m.draft === input.prompt ? "" : m.draft,
-      attachments: m.attachments.filter(
+      draft: next.draft === input.prompt ? "" : next.draft,
+      attachments: next.attachments.filter(
         (f) => !input.attachments?.some((a) => a.id === f.id),
       ),
     };
   }
 
-  const previous = m.drafts[id];
+  const previous = next.drafts[id];
 
   if (!previous) return next;
-  const drafts = { ...m.drafts };
+  const drafts = { ...next.drafts };
   const text = previous.text === input.prompt ? "" : previous.text;
 
   const attachments = (previous.attachments ?? []).filter(

@@ -221,6 +221,8 @@ export function goalPanel(h: H, m: Model, run: Run | undefined) {
           label: "Queue resume",
           disabled:
             busy ||
+            !!m.queuePending[run.id] ||
+            !!m.steeringPending[run.id] ||
             !!run.queue?.items.some((item) => item.resumeToken === goal.token),
           onClick: send(
             Action.cases.Queue.make({

@@ -1,3 +1,4 @@
+import { conversationVisible } from "../features/workspacePanel/state.ts";
 import { windowTitle } from "../features/activity/state.ts";
 import { projectOf, selected } from "../app/model.ts";
 import { visiblePanel } from "../features/sideChats/update.ts";
@@ -80,6 +81,7 @@ function visitCurrent() {
   const targets = [];
 
   for (const [panel, run] of [find(m.thread), visiblePanel(m)].entries()) {
+    if (panel ? m.modal || m.mobileSidebar : !conversationVisible(m)) continue;
     const marker = JSON.stringify([run?.id, m.opened, run?.attention?.key]);
 
     if (panel) {
@@ -154,7 +156,7 @@ async function present(notice: Notice) {
   if (focused()) {
     if (
       settings.inApp &&
-      latest.thread !== id &&
+      (latest.thread !== id || !conversationVisible(latest)) &&
       visiblePanel(latest)?.id !== id
     )
       emit?.(Msg.Notice({ notice }));
@@ -235,6 +237,9 @@ export function alertSubscription(m: Model) {
     "attention",
     [
       m.snapshot,
+      conversationVisible(m),
+      !!m.modal,
+      m.mobileSidebar,
       visiblePanel(m)?.id ?? "",
       m.opened,
       m.online,

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { factoryQuestion } from "../../../shared/questions.ts";
 import { retryTarget } from "../../../shared/factoryRun.ts";
 import { dailyService } from "./daily.ts";
@@ -720,6 +721,43 @@ export function runService(
       },
 
       Start: (action) => {
+        // The request and its receipt are saved together before dispatch. Forks
+        // may copy history, so only the originating run owns a receipt.
+        const token = action.submissionId;
+
+        const fingerprint = token
+          ? createHash("sha256").update(JSON.stringify(action)).digest("hex")
+          : "";
+
+        if (token) {
+          for (const run of runs) {
+            const receipt = run.entries.find(
+              (e) => e.submission?.id === token && e.submission.run === run.id,
+            )?.submission;
+
+            if (!receipt) continue;
+
+            if (receipt.fingerprint !== fingerprint)
+              throw Error(
+                "This submission ID already belongs to a different request.",
+              );
+
+            return run.id;
+          }
+        }
+
+        function accepted(run: Run): Run {
+          if (!token) return run;
+          const entries = [...run.entries];
+          const index = entries.findLastIndex((e) => e.kind === "request");
+          entries[index] = {
+            ...entries[index],
+            submission: { id: token, run: run.id, fingerprint },
+          };
+
+          return { ...run, entries };
+        }
+
         if (
           action.draftShell &&
           (hosted ||
@@ -812,7 +850,7 @@ export function runService(
             ? { ...ready, factory: checkedRunner(ready) }
             : ready;
 
-          return launch(followUp(current, action, providers));
+          return launch(accepted(followUp(current, action, providers)));
         }
 
         if (sessionCommand(prompt) && !action.attachments?.length)
@@ -1048,10 +1086,16 @@ export function runService(
           trial || hosted || action.design ? run : detectIssues(run, prompt);
 
         if (comparison)
-          return launch(join({ ...linked, comparison }), false, setup);
+          return launch(
+            accepted(join({ ...linked, comparison })),
+            false,
+            setup,
+          );
 
         return launch(
-          join(action.design ? { ...run, design: action.design } : linked),
+          accepted(
+            join(action.design ? { ...run, design: action.design } : linked),
+          ),
           false,
           setup,
         );

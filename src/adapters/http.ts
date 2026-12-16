@@ -1,3 +1,4 @@
+import { submission, confirmedStart } from "./submissions.ts";
 import { RunningShells } from "../../shared/terminal.ts";
 import { ReplyPreview } from "../../shared/streaming.ts";
 import { loadDrafts } from "./drafts.ts";
@@ -9,9 +10,14 @@ import { RunnerTransfers } from "../../shared/uploads.ts";
 import {
   Request,
   SteerRequest,
+  TurnRequest,
   DismissTask,
   CancelTransfer,
 } from "../app/ports.ts";
+
+let latestState: typeof State.Type | undefined;
+
+class Rejected extends Error {}
 
 async function perform(action: Action, signal: AbortSignal) {
   const res = await fetch("/api/action", {
@@ -26,7 +32,7 @@ async function perform(action: Action, signal: AbortSignal) {
 
   const data: unknown = await res.json();
 
-  if (!res.ok) throw Error(String(data));
+  if (!res.ok) throw new Rejected(String(data));
 
   return S.decodeUnknownSync(Reply)(data);
 }
@@ -84,6 +90,26 @@ export const cancelTransferLayer = CancelTransfer.toLayer(
   ),
 );
 
+export const turnLayer = TurnRequest.toLayer(
+  Effect.succeed(({ action }) =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        await perform(action, signal);
+
+        return Msg.TurnResult({ action, error: "" });
+      },
+      catch: (e) =>
+        Msg.TurnResult({
+          action,
+          error:
+            e instanceof Error
+              ? e.message
+              : "Check the thread before retrying.",
+        }),
+    }).pipe(Effect.catch((msg) => Effect.succeed(msg))),
+  ),
+);
+
 export const steerLayer = SteerRequest.toLayer(
   Effect.succeed(({ action }) =>
     Effect.tryPromise({
@@ -104,11 +130,51 @@ export const steerLayer = SteerRequest.toLayer(
   ),
 );
 
+async function request(
+  action: Action,
+  draftKey: string | undefined,
+  signal: AbortSignal,
+) {
+  if (
+    !latestState ||
+    !(Action.guards.Start(action) || Action.guards.StartModels(action)) ||
+    (Action.guards.Start(action) &&
+      (action.remoteVersion !== undefined || action.draftShell))
+  )
+    return perform(action, signal);
+
+  const intent = await submission(latestState.database, draftKey, action);
+
+  try {
+    const reply = await perform({ ...action, submissionId: intent.id }, signal);
+    intent.clear();
+
+    return reply;
+  } catch (error) {
+    if (error instanceof Rejected) {
+      intent.clear();
+      throw error;
+    }
+
+    const accepted = confirmedStart(latestState, action, intent.id);
+
+    if (accepted) {
+      intent.clear();
+
+      return accepted;
+    }
+
+    throw Error(
+      "Could not confirm delivery. Check Agent activity or retry the same message.",
+    );
+  }
+}
+
 export const requestLayer = Request.toLayer(
-  Effect.succeed(({ action }) =>
+  Effect.succeed(({ action, draftKey, compare }) =>
     Effect.tryPromise({
       try: async (signal) => {
-        const reply = await perform(action, signal);
+        const reply = await request(action, draftKey, signal);
 
         if (
           Action.guards.Files(action) &&
@@ -119,6 +185,9 @@ export const requestLayer = Request.toLayer(
             paths: reply.files?.paths ?? [],
             error: "",
           });
+
+        if (compare && reply.files?.file)
+          return Msg.ComparedFile({ id: reply.id, file: reply.files.file });
 
         return Msg.Done({
           addedProject:
@@ -218,6 +287,7 @@ export const snapshots = Stream.callback<Msg>((queue) =>
       stream.onmessage = (e) => {
         try {
           const state = S.decodeUnknownSync(State)(JSON.parse(e.data));
+          latestState = state;
           Queue.offerUnsafe(
             queue,
             loaded

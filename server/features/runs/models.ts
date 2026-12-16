@@ -123,7 +123,7 @@ export function startModels(
       throw Error("Missing CLI for " + provider);
   }
 
-  const comparison = crypto.randomUUID();
+  const comparison = action.submissionId ?? crypto.randomUUID();
   const ids: string[] = [];
   let base: string | undefined;
 
@@ -133,6 +133,9 @@ export function startModels(
     try {
       const id = start(
         Action.cases.Start.make({
+          ...(action.submissionId && {
+            submissionId: action.submissionId + "-" + ids.length,
+          }),
           project,
           prompt,
           direct,

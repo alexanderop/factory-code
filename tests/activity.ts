@@ -51,6 +51,11 @@ wait_for() {
     sleep 0.05
   done
 }
+if [ -f "$FACTORY_CODE_HOME/fail" ]; then
+  wait_for failure
+  echo "Build failed in background" >&2
+  exit 1
+fi
 wait_for ready
 echo '{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"Checking the build."}}'
 wait_for tools
@@ -321,6 +326,34 @@ try {
     await page.evaluate(() => document.documentElement.scrollWidth),
     390,
   );
+  await page.setViewportSize({ width: 1360, height: 875 });
+  await chooseProvider(page, "codex");
+  release("fail");
+  await message.fill("Run another check");
+  await send();
+  await button("Stop").waitFor();
+  await click("Toggle thread details");
+  await click("Browse files");
+  await field("Find file").waitFor();
+  await page.setViewportSize({ width: 390, height: 810 });
+  release("failure");
+  await page.getByTitle("1 failed", { exact: true }).waitFor();
+  await page.keyboard.press("Control+Alt+n");
+  await message.fill("Unrelated task");
+  await page.reload();
+  await message.getByText("Unrelated task").waitFor();
+  await click("Agent activity");
+  await page
+    .getByRole("region", { name: "Agent activity" })
+    .getByRole("button", { name: /Build and check.*Failed/ })
+    .click();
+  await page
+    .getByText(/Build failed in background/)
+    .first()
+    .waitFor();
+  await button("Agent activity").waitFor({ state: "hidden" });
+  await page.keyboard.press("Control+Alt+n");
+  await message.getByText("Unrelated task").waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Live tool updates, speech status, visibility, search, recovery, turn diff and Claude follow-up passed.",

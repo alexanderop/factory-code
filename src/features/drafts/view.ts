@@ -26,45 +26,52 @@ export function draftList(
           onClick: Msg.BlankDraft(),
         }),
       ),
-      drafts.map(({ key, current, title, count, project, profile, group }) => {
-        const location = group ? project + " · " + group : project;
+      drafts.map(
+        ({ key, current, title, count, project, profile, image, group }) => {
+          const location = group ? project + " · " + group : project;
 
-        const row = h.div
-          .key(key)
-          .attr("data-draft-menu", key)
-          .class(
-            "tw:mb-[3px] tw:flex tw:items-center tw:rounded-control tw:pr-[4px]",
-            current ? "tw:bg-rule" : "tw:hover:bg-hover",
-          )
-          .children(
-            h.button
-              .class(
-                "tw:flex tw:min-w-0 tw:flex-1 tw:items-center tw:gap-[8px] tw:px-[10px] tw:py-[7px] tw:text-left",
-              )
-              .attr("aria-current", current ? "true" : undefined)
-              .attr("aria-label", "Unsent draft · " + location + " · " + title)
-              .disabled(m.busy)
-              .on("click", Msg.OpenDraft({ key }))
-              .children(
-                ProjectMark(h, project, profile),
-                h.span
-                  .class("tw:grid tw:min-w-0 tw:flex-1 tw:gap-[2px]")
-                  .children(
-                    h.span
-                      .class("tw:truncate tw:text-[12px] tw:text-quiet")
-                      .children(location),
-                    h.span.class("tw:truncate tw:text-[14px]").children(title),
-                  ),
-                !!count &&
-                  h.small
-                    .class("line")
-                    .children(Icon(h, "Paperclip", 12), String(count)),
-              ),
-            discardButton(h, m, key, title),
-          );
+          const row = h.div
+            .key(key)
+            .attr("data-draft-menu", key)
+            .class(
+              "tw:mb-[3px] tw:flex tw:items-center tw:rounded-control tw:pr-[4px]",
+              current ? "tw:bg-rule" : "tw:hover:bg-hover",
+            )
+            .children(
+              h.button
+                .class(
+                  "tw:flex tw:min-w-0 tw:flex-1 tw:items-center tw:gap-[8px] tw:px-[10px] tw:py-[7px] tw:text-left",
+                )
+                .attr("aria-current", current ? "true" : undefined)
+                .attr(
+                  "aria-label",
+                  "Unsent draft · " + location + " · " + title,
+                )
+                .disabled(m.busy)
+                .on("click", Msg.OpenDraft({ key }))
+                .children(
+                  ProjectMark(h, project, profile, image),
+                  h.span
+                    .class("tw:grid tw:min-w-0 tw:flex-1 tw:gap-[2px]")
+                    .children(
+                      h.span
+                        .class("tw:truncate tw:text-[12px] tw:text-quiet")
+                        .children(location),
+                      h.span
+                        .class("tw:truncate tw:text-[14px]")
+                        .children(title),
+                    ),
+                  !!count &&
+                    h.small
+                      .class("line")
+                      .children(Icon(h, "Paperclip", 12), String(count)),
+                ),
+              discardButton(h, m, key, title),
+            );
 
-        return current ? row.onMount(reveal({})) : row;
-      }),
+          return current ? row.onMount(reveal({})) : row;
+        },
+      ),
     );
 }
 

@@ -1,3 +1,8 @@
+import {
+  panelOf,
+  changePanel,
+  conversationVisible,
+} from "../workspacePanel/state.ts";
 import { Workspace } from "../../app/definition.ts";
 import { NotificationCommand } from "../../app/ports.ts";
 import { choose } from "../../app/model.ts";
@@ -64,6 +69,17 @@ export const alertUpdates = {
       notices: m.alerts.notices.filter((n) => n.id !== id),
     };
 
-    return choose({ ...m, alerts, filter: "Threads", projectFilter: "" }, id);
+    const next = choose(
+      { ...m, alerts, filter: "Threads", projectFilter: "" },
+      id,
+    );
+
+    if (conversationVisible(next)) return next;
+    const panel = panelOf(next);
+
+    return changePanel(
+      { ...next, preview: { ...next.preview, large: false } },
+      { ...panel, open: panel.open && !next.narrow, maximized: false },
+    );
   }),
 };

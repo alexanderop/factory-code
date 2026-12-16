@@ -401,7 +401,11 @@ export function sidePanel(h: H, m: Model, parent: Run, chat: Run) {
             ),
           pending
             ? Button(h, {
-                label: "Stop side chat",
+                label:
+                  m.stopping[chat.id] !== undefined
+                    ? "Stopping…"
+                    : "Stop side chat",
+                disabled: !m.online || m.stopping[chat.id] !== undefined,
                 icon: "Square",
                 onClick: send(
                   Action.cases.Stop.make({

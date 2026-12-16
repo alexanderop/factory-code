@@ -2,7 +2,13 @@ import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { join } from "node:path";
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, rmSync, realpathSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -64,7 +70,15 @@ try {
   };
 
   const path = join(home, "orchard-demo");
-  mkdirSync(path);
+  mkdirSync(join(path, "public"), { recursive: true });
+  writeFileSync(
+    join(path, "index.html"),
+    '<link rel="icon" href="/leaf.svg" />',
+  );
+  writeFileSync(
+    join(path, "public", "leaf.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="green"/></svg>',
+  );
   git(path, "init", "-b", "main");
   git(
     path,
@@ -196,6 +210,33 @@ try {
   await page
     .getByText("This repository opens in direct agent mode.", { exact: true })
     .waitFor();
+
+  // Broken images still have a box, so check that the browser decoded it.
+  const loaded = (scope: ReturnType<typeof page.locator>) =>
+    scope
+      .locator("img.project-image")
+      .evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+
+        return img.naturalWidth > 0;
+      });
+
+  assert(await loaded(page.locator(".project-name")));
+  await open();
+  assert(await loaded(row("orchard-demo")));
+  assert.equal(await row("todo-app").locator("img").count(), 0);
+  await row("Project menu for orchard-demo").click();
+  await row("Project settings").click();
+  await row("Star").click();
+  await row("Save changes").click();
+  await page.locator(".project-name svg").waitFor();
+  assert.equal(await page.locator("img.project-image").count(), 0);
+  await row("Reset").click();
+  await row("Save changes").click();
+  assert(await loaded(page.locator(".project-name")));
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await message.click();
   await page.keyboard.type("An orchard draft");
   await message.getByText("An orchard draft").waitFor();
 

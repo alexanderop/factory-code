@@ -33,6 +33,7 @@ export interface PaletteItem {
   detail?: string;
   project?: string;
   profile?: import("../../../shared/contracts.ts").Project["profile"];
+  image?: string | undefined;
   shortcut?: string;
   submenu?: boolean;
   aliases?: string;
@@ -68,8 +69,8 @@ function extraActions(m: Model): PaletteItem[] {
     },
     {
       icon: "Palette",
-      label: "Project design",
-      aliases: "design system tokens prototypes",
+      label: "Design system",
+      aliases: "project design tokens colors typography",
       message: Msg.OpenSurface({ tab: "Design" }),
       available: availability(m).Design,
     },
@@ -393,6 +394,7 @@ export function paletteGroups(m: Model): PaletteGroup[] {
         icon: "MessageSquare",
         project: projects.get(run.project)?.name ?? "",
         profile: projects.get(run.project)?.profile,
+        image: projects.get(run.project)?.image,
         detail: run.branch,
         message: selectMatch(match),
       };

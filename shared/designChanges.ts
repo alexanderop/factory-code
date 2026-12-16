@@ -13,8 +13,8 @@ export interface Change {
 function describe(item: Finding) {
   if ("value" in item) {
     const value =
-      item.value === item.resolved
-        ? item.value
+      item.value.trim() === item.resolved.trim()
+        ? item.resolved.trim()
         : item.value + " → " + item.resolved;
 
     return [

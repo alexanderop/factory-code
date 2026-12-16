@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { chromium } from "playwright";
 import { once } from "node:events";
@@ -92,9 +93,20 @@ try {
   await click("Choose models");
   assert.equal(await page.getByText(/Shift-click a model/).count(), 0);
   await page.keyboard.press("Escape");
+  // A committed Start can lose its HTTP response while the live feed succeeds.
+  await page.route("**/api/action", async (route) => {
+    if (!Predicate.isTagged(route.request().postDataJSON(), "Start"))
+      return route.continue();
+    const response = await route.fetch();
+    assert(response.ok());
+    await button("Agent activity").waitFor();
+    await route.abort("connectionreset");
+  });
   await click("Send request");
   await done.waitFor();
+  await page.unroute("**/api/action");
   const cwd = read("directories");
+  assert.equal(cwd.split("\n").length, 1);
   assert(cwd.startsWith(join(home, "scratch") + "/"));
   assert.equal(existsSync(join(cwd, ".git")), false);
   assert.match(read("last-args"), /--skip-git-repo-check/);
@@ -113,6 +125,24 @@ try {
   await page.getByRole("textbox", { name: "Edit note.txt" }).click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("edited from scratch");
+  await button("Discard edits").waitFor();
+
+  const warned = page.waitForEvent("dialog").then(async (dialog) => {
+    assert.equal(dialog.type(), "beforeunload");
+    await dialog.accept();
+  });
+
+  await Promise.all([page.reload(), warned]);
+  await done.waitFor();
+  await click("Toggle thread details");
+  await click("Browse files");
+  await click("Open note.txt");
+  await page
+    .getByRole("textbox", { name: "Edit note.txt" })
+    .getByText("edited from scratch")
+    .waitFor();
+  await click("Compare with disk");
+  await page.getByText("first line", { exact: true }).waitFor();
   await click("Save file");
   await button("Reload file").waitFor();
   assert.equal(
@@ -173,8 +203,41 @@ try {
   assert.deepEqual(read("directories").split("\n"), [cwd, cwd, cwd]);
   await page.keyboard.press("Control+Alt+n");
   await field.fill("Temporary notes");
+  // Delivery is uncertain before any live acknowledgement. Simulate a delayed
+  // commit, then retry from the restored draft in the same tab.
+  await page.route("**/api/action", (route) =>
+    Predicate.isTagged(route.request().postDataJSON(), "Start")
+      ? route.abort("connectionreset")
+      : route.continue(),
+  );
+
+  const sent = page.waitForRequest(
+    (req) =>
+      req.url().endsWith("/api/action") &&
+      Predicate.isTagged(req.postDataJSON(), "Start"),
+  );
+
+  await click("Send request");
+  await page.getByText(/Could not confirm delivery/).waitFor();
+  const original = await sent;
+  await page.unroute("**/api/action");
+
+  const accepted = await page.request.post(original.url(), {
+    headers: original.headers(),
+    data: original.postData()!,
+  });
+
+  assert(accepted.ok());
+  await rail.getByRole("button", { name: /Temporary notes/ }).waitFor();
+  await page.reload();
+  await field.getByText("Temporary notes").waitFor();
   await click("Send request");
   await done.waitFor();
+  assert.equal(read("directories").split("\n").length, 4);
+  assert.equal(
+    await rail.getByRole("button", { name: /Temporary notes/ }).count(),
+    1,
+  );
   const kept = read("directories").split("\n").at(-1)!;
   await click("Thread options");
   await click("Archive");

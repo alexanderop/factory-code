@@ -4,7 +4,7 @@ import { cycle } from "../appearance/state.ts";
 import { SaveAppearance } from "../../app/ports.ts";
 import { undoDrafts } from "../drafts/sessions.ts";
 import { Action } from "../../../shared/contracts.ts";
-import { Request, SteerRequest } from "../../app/ports.ts";
+import { Request, TurnRequest, SteerRequest } from "../../app/ports.ts";
 import { pullUrl } from "../../../shared/linkedPulls.ts";
 import type { Model } from "../../app/model.ts";
 import { Workspace } from "../../app/definition.ts";
@@ -69,9 +69,11 @@ export const shortcutUpdates = {
             modal: "",
             error: "",
           }).run(SteerRequest.make({ action }))
-        : $.evolve({ busy: true, modal: "", error: "" }).run(
-            Request.make({ action }),
-          );
+        : $.evolve({
+            queuePending: { ...$.model.queuePending, [action.id]: true },
+            modal: "",
+            error: "",
+          }).run(TurnRequest.make({ action }));
     }
 
     const copy = copyCommand($.model, command);

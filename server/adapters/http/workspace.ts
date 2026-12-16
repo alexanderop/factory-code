@@ -22,6 +22,7 @@ import {
   type FolderListing,
 } from "../../../shared/projectPicker.ts";
 import { browseFolders } from "../projects/browse.ts";
+import { projectIcons } from "../projects/icon.ts";
 import { browserPolicy } from "../../../shared/daily.ts";
 import { tunnels } from "./tunnels.ts";
 import { relay } from "./relay.ts";
@@ -78,6 +79,7 @@ import {
 } from "../../../shared/terminal.ts";
 import { Action, type Reply } from "../../../shared/contracts.ts";
 import type { RunService } from "../../features/runs/service.ts";
+
 import { documentFor, policy } from "./html.ts";
 import { explain } from "../../domain/errors.ts";
 
@@ -136,6 +138,14 @@ export function listener(
   aws?: AwsHost,
 ) {
   const { store } = engine;
+  const icons = projectIcons();
+
+  function snapshot() {
+    const state = store.state();
+
+    return { ...state, projects: icons.withImages(state.projects) };
+  }
+
   const designs = designJobs(store);
   const machine = hostName();
 
@@ -248,6 +258,26 @@ export function listener(
         if (url === "/api/uploads" || url.startsWith("/api/uploads/"))
           return await uploadRequest(req, res, origin, uploads);
 
+        const image = /^\/api\/project-icon\/([^/?]+)(?:\?|$)/.exec(url);
+
+        if (image && req.method === "GET") {
+          const id = decodeURIComponent(image[1]);
+          const project = store.state().projects.find((p) => p.id === id);
+          const icon = project && icons.find(project.path);
+
+          if (!icon) return send(res, "Missing icon", 404);
+          const content = readFileSync(icon.file);
+          // An SVG opened on its own must not run scripts in this origin.
+          res.writeHead(200, {
+            "Content-Type": icon.type,
+            "Cache-Control": "private, max-age=86400",
+            "Content-Security-Policy":
+              "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+          });
+
+          return res.end(content);
+        }
+
         const version =
           /^\/api\/prototype\/([a-zA-Z0-9_-]+)\/(showcase|proposed|[a-f0-9-]+)$/.exec(
             url,
@@ -297,7 +327,7 @@ export function listener(
           req.headers["x-factory-code"] === "1" &&
           req.headers.origin === origin
         )
-          return send(res, store.state());
+          return send(res, snapshot());
 
         if (url === "/api/events" && req.method === "GET") {
           res.writeHead(200, {
@@ -309,7 +339,7 @@ export function listener(
             res.write(
               "data: " +
                 JSON.stringify({
-                  ...store.state(),
+                  ...snapshot(),
                   machine,
                   steering: engine.steering.snapshot(),
                   approvals: engine.permissions.snapshot(),
@@ -727,7 +757,7 @@ export function listener(
             shells.hasShell(id, true),
           );
 
-          return send(res, { ...result, state: store.state() });
+          return send(res, { ...result, state: snapshot() });
         }
 
         if (

@@ -58,7 +58,11 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
     pending.length,
   );
 
-  const locked = m.busy || !!m.steeringPending[run.id];
+  const stopping =
+    m.stopping[run.id] ===
+    run.entries.findLastIndex((e) => e.kind === "request");
+
+  const locked = m.busy || stopping || !!m.steeringPending[run.id];
 
   const project = factoryStage
     ? m.data.projects.find((p) => p.id === run.project)
@@ -482,18 +486,19 @@ function interruptedAnswers(h: H, m: Model, run: Run) {
 
   return h.details
     .class("question-panel question-recovery")
+    .attr("open", run.status === "cancelled" ? "" : undefined)
     .children(
       h.summary("Review unsent answers"),
       h.small(
-        "Copy any answers you want to keep before retrying. Nothing was sent.",
+        "Copy any answers you want to keep before the next turn. Nothing was sent.",
       ),
       drafts,
     );
 }
 
 export function questionPanel(h: H, m: Model, run: Run) {
-  if (run.interruptedQuestions && !run.archived)
-    return interruptedAnswers(h, m, run);
+  const recovery =
+    run.interruptedQuestions && !run.archived && interruptedAnswers(h, m, run);
 
   if (
     !run.questions?.length ||
@@ -501,7 +506,7 @@ export function questionPanel(h: H, m: Model, run: Run) {
     run.cloud ||
     (run.remote && !run.remote.interactive)
   )
-    return false;
+    return recovery;
 
   const first = primaryQuestion(run)!;
 
@@ -513,5 +518,5 @@ export function questionPanel(h: H, m: Model, run: Run) {
       (first.blocking || first.stageInput === "required") &&
         "focused-questions",
     )
-    .children(questionCard(h, m, run, first));
+    .children(recovery, questionCard(h, m, run, first));
 }

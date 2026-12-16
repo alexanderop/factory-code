@@ -3,7 +3,12 @@ import { promptIndex } from "../features/threads/promptIndex.ts";
 import { historyTarget } from "../features/threads/history.ts";
 import { formatKey } from "../features/shortcuts/shortcuts.ts";
 import { issueButton, issuePanel } from "../features/issues/view.ts";
-import { panelOf, visibleIssue } from "../features/workspacePanel/state.ts";
+import {
+  coversChat,
+  dockedIssue,
+  panelOf,
+  visibleIssue,
+} from "../features/workspacePanel/state.ts";
 import { workspacePanel } from "../features/workspacePanel/view.ts";
 import { workspaceStyle } from "../features/appearance/runtime.ts";
 import { factoryLink } from "../features/studio/runView.ts";
@@ -77,11 +82,7 @@ export function view(h: H, m: Model) {
   const show =
     panelAvailable && m.section === "Activity" && !issue && panel.open;
 
-  const panelCoversChat =
-    show &&
-    (panel.maximized ||
-      m.narrow ||
-      (panel.active === "Browser" && m.preview.large));
+  const panelCoversChat = show && coversChat(m, panel);
 
   const splitFiles = besideFiles(m);
   const shell = !!r && m.shell && canOpenTerminal(m);
@@ -153,7 +154,7 @@ export function view(h: H, m: Model) {
               )
               .on("click", set("modal", "Workspace"))
               .children(
-                ProjectMark(h, p.name, p.profile),
+                ProjectMark(h, p.name, p.profile, p.image),
                 h.span.class("truncate").children(p.name),
               ),
             h.span.class("slash").children("/"),
@@ -318,15 +319,7 @@ export function view(h: H, m: Model) {
                   (!show || !m.shellRight) &&
                   terminalPanel(h, m, r.remote?.name || r.branch || p.name),
               ),
-            issue &&
-              r &&
-              issuePanel(
-                h,
-                m,
-                r,
-                issue,
-                m.issue.pinned && !m.compact && m.viewport - width >= 820,
-              ),
+            issue && r && issuePanel(h, m, r, issue, dockedIssue(m)),
             show && workspacePanel(h, m, panel, files),
           ),
         ),

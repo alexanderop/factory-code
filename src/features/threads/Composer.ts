@@ -99,6 +99,10 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
 
   const interactive = local || (paired && !r?.archived);
 
+  const stopping =
+    !!r &&
+    m.stopping[r.id] === r.entries.findLastIndex((e) => e.kind === "request");
+
   const pendingQuestion = r && primaryQuestion(r);
 
   const focused =
@@ -129,7 +133,8 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
           h.div.class("line question-tools").children(
             pendingQuestion.blocking &&
               Button(h, {
-                label: "Stop",
+                label: stopping ? "Stopping…" : "Stop",
+                disabled: stopping || !m.online,
                 variant: "plain",
                 icon: "Square",
                 onClick: send(
@@ -154,7 +159,10 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
   const steering = live?.preferred;
 
   const pending =
-    !!r && (m.steeringPending[r.id] || m.data.steering?.[r.id]?.busy);
+    !!r &&
+    (m.queuePending[r.id] ||
+      m.steeringPending[r.id] ||
+      m.data.steering?.[r.id]?.busy);
 
   const submit = queueing
     ? Msg.Enqueue({ mode: steering ? "Steer" : "Queue" })
@@ -287,6 +295,7 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
         focused &&
         local &&
         h.div.class("line question-tools").children(
+          h.small.class("question-reminder").children("Questions pending"),
           Button(h, {
             label: "Hide follow-up",
             variant: "plain",
@@ -383,7 +392,9 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
               .attr("role", "status")
               .children(
                 Icon(h, "LoaderCircle", 14),
-                "Waiting for the agent to accept your message…",
+                r && m.queuePending[r.id]
+                  ? "Updating queue…"
+                  : "Waiting for the agent to accept your message…",
               ),
           !note && accessNote(h, m, m.draft),
           h.div
@@ -536,7 +547,8 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
                       running &&
                         r &&
                         Button(h, {
-                          label: "Stop",
+                          label: stopping ? "Stopping…" : "Stop",
+                          disabled: stopping || !m.online,
                           onClick: send(
                             Action.cases.Stop.make({
                               id: r.id,

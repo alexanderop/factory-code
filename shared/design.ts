@@ -46,8 +46,15 @@ export const Research = S.Struct({
 
 export type Research = typeof Research.Type;
 
+export const Starter = S.Literals([
+  "Quiet light",
+  "Compact dark",
+  "Warm editorial",
+]);
+
 export const System = S.Struct({
   ...Research.fields,
+  starter: S.optionalKey(Starter),
   tokens: S.Array(
     S.Struct({ ...Token.fields, resolved: S.String, verified: S.Boolean }),
   ),
@@ -58,22 +65,34 @@ export const System = S.Struct({
 
 export type System = typeof System.Type;
 
-export const Concept = S.Struct({
-  title: label,
-  description: detail,
-  html: S.NonEmptyString.check(S.isMaxLength(262144)),
-});
-
-export type Concept = typeof Concept.Type;
+export function needsStyle(kit: System) {
+  return (
+    !kit.starter &&
+    !kit.tokens.length &&
+    !kit.components.length &&
+    !kit.patterns.length
+  );
+}
 
 const notes = S.String.check(S.isMaxLength(4000));
 
+// Previously saved project prototypes remain available for viewing and source inspection.
 export const Version = S.Struct({
-  ...Concept.fields,
+  title: label,
+  description: detail,
+  html: S.NonEmptyString.check(S.isMaxLength(262144)),
+  check: S.optionalKey(
+    S.Struct({
+      repaired: S.Boolean,
+      issues: S.Array(S.String),
+    }),
+  ),
+  originalBrief: S.optionalKey(notes),
   id: S.String,
   created: S.Number,
   brief: notes,
   series: S.String,
+  option: S.optionalKey(S.Int.check(S.isGreaterThan(0))),
   revision: S.Int,
   favorite: S.Boolean,
   provider: S.String,
@@ -81,6 +100,21 @@ export const Version = S.Struct({
 });
 
 export type Version = typeof Version.Type;
+
+function optionName(index: number) {
+  let letters = "";
+
+  for (let i = index; i > 0; i = Math.floor((i - 1) / 26))
+    letters = String.fromCharCode(65 + ((i - 1) % 26)) + letters;
+
+  return "Option " + letters;
+}
+
+export function versionName(v: Version) {
+  const title = v.option ? optionName(v.option) + " · " + v.title : v.title;
+
+  return v.revision > 1 ? title + " · v" + v.revision : title;
+}
 
 export const DesignReview = S.Struct({
   checked: S.Number,
@@ -106,18 +140,19 @@ export const emptyBook: Book = {
   versions: [],
 };
 
-export const DesignAction = S.TaggedUnion({
-  Load: {},
+export const researchActions = {
+  Research: { provider: Designer },
   Review: { provider: Designer },
+};
+
+export const DesignAction = S.TaggedUnion({
+  ...researchActions,
+  Load: {},
   Apply: {},
   Dismiss: {},
   Stop: { id: S.String },
   Wait: { id: S.String },
-  Research: { provider: Designer },
   Guidance: { text: notes },
-  Create: { provider: Designer, brief: notes, base: S.String, pair: S.Boolean },
-  Save: { ...Concept.fields, base: S.String },
-  Favorite: { id: S.String },
   Delete: { id: S.String },
 });
 

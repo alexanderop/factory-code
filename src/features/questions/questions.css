@@ -209,3 +209,32 @@
   white-space: pre-wrap;
   user-select: text;
 }
+
+/* A question and an expanded follow-up share the space below the transcript. */
+.center > .bottom:has(.question-panel),
+.file-chat > .bottom:has(.question-panel) {
+  max-height: calc(100% - 6rem);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+@media (max-width: 600px), (max-height: 600px) {
+  .bottom:has(.composer) .question-panel.focused-questions {
+    max-height: clamp(110px, calc(100dvh - 420px), 38dvh);
+    margin-block: 0;
+  }
+}
+.question-reminder {
+  display: none;
+}
+@media (max-height: 500px) {
+  .question-reminder {
+    display: block;
+    margin-right: auto;
+  }
+  /* Hide follow-up switches back to the full question on a short screen. */
+  .bottom:has(.composer):has(.question-tools) .focused-questions {
+    display: none;
+  }
+}

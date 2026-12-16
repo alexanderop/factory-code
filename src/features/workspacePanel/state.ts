@@ -1,3 +1,5 @@
+import { besideFiles } from "../viewer/state.ts";
+import { sidebarWidth } from "../threads/width.ts";
 import { scratchId } from "../../../shared/contracts.ts";
 import { closedIssue } from "../issues/state.ts";
 import { canAsk } from "../../../shared/sideChats.ts";
@@ -220,4 +222,30 @@ export function toDrawer(m: Model): Model {
   const next = changePanel(m, { ...panel, open: !!panel.active });
 
   return { ...next, shell: true, shellRight: false, shellLarge: false };
+}
+
+export function dockedIssue(m: Model) {
+  return m.issue.pinned && !m.compact && m.viewport - sidebarWidth(m) >= 820;
+}
+
+export function coversChat(m: Model, panel: Panel) {
+  return (
+    panel.open &&
+    (m.narrow ||
+      panel.maximized ||
+      (panel.active === "Browser" && m.preview.large))
+  );
+}
+
+// Selection alone does not mean the user can see a new result.
+export function conversationVisible(m: Model) {
+  if (m.modal || m.mobileSidebar || (m.shell && m.shellLarge)) return false;
+
+  if (besideFiles(m)) return true;
+
+  if (m.section !== "Activity") return false;
+
+  if (visibleIssue(m)) return dockedIssue(m);
+
+  return !coversChat(m, panelOf(m));
 }

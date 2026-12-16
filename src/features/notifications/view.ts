@@ -1,3 +1,4 @@
+import { conversationVisible } from "../workspacePanel/state.ts";
 import { taskAction, taskTitle } from "../../../shared/tasks.ts";
 import { Action, type Run } from "../../../shared/contracts.ts";
 import { markable, unread, visit } from "../../../shared/attention.ts";
@@ -172,7 +173,7 @@ export function banners(h: H, m: Model) {
         if (
           !r ||
           !currentNotice(noticeRun(r, m.data), n.key) ||
-          m.thread === r.id
+          (m.thread === r.id && conversationVisible(m))
         )
           return;
 

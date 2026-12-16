@@ -39,8 +39,11 @@ export function delegationPanel(h: H, m: Model, parent: Run) {
             }),
             active(child) &&
               Button(h, {
-                label: "Stop subagent",
-                disabled,
+                label:
+                  m.stopping[child.id] !== undefined
+                    ? "Stopping…"
+                    : "Stop subagent",
+                disabled: !m.online || m.stopping[child.id] !== undefined,
                 onClick: send(
                   Action.cases.Stop.make({
                     id: child.id,

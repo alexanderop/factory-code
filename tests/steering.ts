@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { chooseProvider } from "./modelControls.ts";
 import { traceJourney, captureFailure } from "./journeyArtifacts.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -293,8 +294,44 @@ try {
     read("starts")[1],
     /First steer.*Selected task.*Oldest task.*Race completion/,
   );
+  // Hold a successful queue reply while navigating and stopping the turn.
+  const resume = Promise.withResolvers<void>();
+  await page.route("**/api/action", async (route) => {
+    if (!Predicate.isTagged(route.request().postDataJSON(), "Queue"))
+      return route.continue();
+    const response = await route.fetch();
+    await resume.promise;
+    await route.fulfill({ response });
+  });
+  await queue("Queued before stop");
+  await page.keyboard.press("Control+Alt+n");
+  await message.fill("Independent draft");
+  assert(await button("Send request").isEnabled());
+  await click("Agent activity");
+  const activity = page.getByRole("region", { name: "Agent activity" });
+  const origin = activity.getByRole("button", { name: /Initial prompt/ });
+  await origin.click();
   await click("Stop");
   await see("Stopped by you.");
+  await page.keyboard.press("Control+Alt+n");
+  await message.getByText("Independent draft").waitFor();
+
+  const received = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/action") &&
+      Predicate.isTagged(response.request().postDataJSON(), "Queue"),
+  );
+
+  resume.resolve();
+  await received;
+  await page.unroute("**/api/action");
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /Initial prompt/ })
+    .click();
+  await button("Resume queue").waitFor();
+  await page.getByText("Updating queue…").waitFor({ state: "hidden" });
+  assert.equal((await message.innerText()).trim(), "");
   await button("Resume queue").waitFor();
   await page.keyboard.press("Control+Alt+n");
   await chooseProvider(page, "claude-code");

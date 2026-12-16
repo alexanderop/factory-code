@@ -142,7 +142,7 @@ function identity(h: H, m: Model, p: Project) {
         ),
       ),
       h.div.class("project-preview").children(
-        ProjectMark(h, name, profile),
+        ProjectMark(h, name, profile, p.image),
         h.strong.class("truncate").children(name),
         Button(h, {
           label: "Reset",
@@ -228,7 +228,7 @@ export function projectPanel(h: H, m: Model, p: Project | undefined) {
   const title = h.div
     .class("project-title")
     .children(
-      ProjectMark(h, p.name, profile),
+      ProjectMark(h, p.name, profile, p.image),
       h.strong.class("truncate").children(p.name),
     );
 
@@ -438,7 +438,7 @@ export function projectPanel(h: H, m: Model, p: Project | undefined) {
               .class("plain")
               .on("click", Msg.ManageProject({ id: item.id, page: "Projects" }))
               .children(
-                ProjectMark(h, item.name, item.profile),
+                ProjectMark(h, item.name, item.profile, item.image),
                 h.span.class("truncate").children(item.name),
                 Icon(h, "ChevronRight", 14),
               ),

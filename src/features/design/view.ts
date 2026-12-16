@@ -2,8 +2,8 @@ import { Mount } from "@effect/ui";
 import { Stream } from "effect";
 import {
   Task,
+  DesignWork,
   designTitle,
-  taskAction,
   type DesignTask,
 } from "../../../shared/tasks.ts";
 import { elapsed } from "../tasks/view.ts";
@@ -12,8 +12,8 @@ import { Schema as S } from "effect";
 import {
   DesignAction,
   groups,
+  versionName,
   type System,
-  type Version,
 } from "../../../shared/design.ts";
 import {
   Button,
@@ -21,16 +21,7 @@ import {
   Segmented,
   inputStyle,
 } from "../../components/controls.ts";
-import {
-  Draft,
-  Event,
-  Model,
-  initial,
-  tabs,
-  update,
-  selected,
-  implementation,
-} from "./state.ts";
+import { Draft, Event, Model, initial, tabs, update } from "./state.ts";
 import { review } from "./review.ts";
 import { request } from "./request.ts";
 import "./design.css";
@@ -49,18 +40,9 @@ type H = Html.H<Event> & { readonly props: typeof props.Type };
 
 const actions = DesignAction.cases;
 const send = (action: DesignAction) => Event.Request({ action });
-const mode = (mode: Model["mode"]) => Event.Mode({ mode });
 
 const field = (
-  name:
-    | "search"
-    | "brief"
-    | "title"
-    | "html"
-    | "guidance"
-    | "group"
-    | "confirm"
-    | "compare",
+  name: "search" | "group" | "confirm" | "guidance" | "saved",
   value: string,
 ) => Event.Field({ name, value });
 
@@ -81,7 +63,7 @@ function provider(h: H, m: Model) {
 
 function entry(
   h: H,
-  name: "search" | "brief" | "title" | "html" | "guidance",
+  name: "search" | "guidance",
   value: string,
   placeholder: string,
   rows = 0,
@@ -89,13 +71,7 @@ function entry(
   const attrs = {
     "aria-label": placeholder,
     placeholder,
-    maxlength: {
-      html: "262144",
-      title: "120",
-      search: "4000",
-      brief: "4000",
-      guidance: "4000",
-    }[name],
+    maxlength: "4000",
   };
 
   if (rows)
@@ -130,11 +106,13 @@ function research(h: H, m: Model) {
           ].map((color) => h.i.style({ background: color })),
           h.b("Aa"),
         ),
-    h.h3(kit ? "Refresh the design system" : "Discover your project’s design"),
+    h.h3(
+      kit ? "Refresh the design system" : "Use your project’s styles in chat",
+    ),
     h.p(
       kit
-        ? "Research this checkout again. A successful result replaces the catalog and keeps your prototypes and guidance."
-        : "Find the colors, type, controls and interaction patterns your product already uses. Each finding includes a source location.",
+        ? "Read this checkout again to replace the catalog. Your guidance stays intact."
+        : "You can prototype directly in chat. Generate a design system if you want the agent to reuse your project’s colors, typography, spacing and components.",
     ),
     provider(h, m),
     h.small(
@@ -341,7 +319,7 @@ function system(h: H, m: Model, kit: System) {
               .class("ds-stack")
               .children(
                 h.p(t.usage),
-                t.value !== t.resolved && h.code(t.value),
+                t.value.trim() !== t.resolved && h.code(t.value),
                 h.small(
                   t.verified ? "CSS declaration verified" : "AI interpretation",
                 ),
@@ -358,265 +336,59 @@ function system(h: H, m: Model, kit: System) {
   );
 }
 
-function create(h: H, m: Model) {
-  const base = m.mode === "Revise" ? selected(m) : undefined;
-  const manual = m.mode === "HTML";
+function archive(h: H, m: Model) {
+  const versions = m.book.versions;
+  const item = versions.find((v) => v.id === m.saved) ?? versions[0];
 
-  return h.section.class("ds-stack ds-card").children(
-    h.h3(
-      manual
-        ? "Save a self-contained prototype"
-        : base
-          ? "Iterate on " + base.title
-          : "Explore an idea",
+  return h.section.class("ds-stack").children(
+    h.h3("Saved prototypes"),
+    h.p(
+      "Ask for new prototypes in chat. Your previous designs are still available here.",
     ),
-    manual
-      ? h.div
-          .class("ds-stack")
+    item &&
+      h.div.class("ds-stack ds-frame").children(
+        h.select
+          .class(inputStyle)
+          .attr("aria-label", "Saved prototype")
+          .value(item.id)
+          .on("change", (e) => field("saved", e.value))
           .children(
-            entry(h, "title", m.title, "Prototype title"),
-            entry(h, "html", m.html, "Self-contained HTML", 9),
-            h.small("Inline styles and scripts only. Up to 256 KiB."),
-          )
-      : h.div.class("ds-stack").children(
-          entry(
-            h,
-            "brief",
-            m.brief,
-            base ? "What should change?" : "Describe a screen or interaction",
-            4,
-          ),
-          provider(h, m),
-          Segmented(
-            h,
-            "Number of concepts",
-            m.pair ? "Two directions" : "One concept",
-            ["One concept", "Two directions"],
-            (value) =>
-              value === (m.pair ? "Two directions" : "One concept")
-                ? mode(m.mode)
-                : Event.Pair(),
-          ),
-          h.small(
-            "Uses your CLI, project sources, saved design system and guidance. Provider charges may apply.",
-          ),
-        ),
-    h.div.class("ds-row").children(
-      manual
-        ? Button(h, {
-            label: "Save prototype",
-            variant: "primary",
-            disabled: !!m.request || !m.title.trim() || !m.html.trim(),
-            onClick: send(
-              actions.Save.make({
-                base: "",
-                title: m.title.trim() || "Untitled",
-                html: m.html || " ",
-                description: "Imported HTML",
-              }),
-            ),
-          })
-        : Button(h, {
-            label: base ? "Generate revision" : "Generate prototypes",
-            icon: "Sparkle",
-            variant: "primary",
-            disabled: !!m.request || !m.brief.trim(),
-            onClick: send(
-              actions.Create.make({
-                provider: m.provider,
-                brief: m.brief,
-                base: base?.id ?? "",
-                pair: m.pair,
-              }),
-            ),
-          }),
-      Button(h, {
-        label: "Cancel",
-        variant: "plain",
-        onClick: mode("Browse"),
-      }),
-    ),
-  );
-}
-
-function frame(h: H, m: Model, v: Version) {
-  const active = selected(m)?.id === v.id;
-
-  return h.section
-    .key(v.id)
-    .class("ds-stack ds-frame")
-    .children(
-      h.div.class("ds-between").children(
-        h.strong(v.title + " · v" + v.revision),
-        active
-          ? Button(h, {
-              label: v.favorite ? "Remove favorite" : "Favorite",
-              icon: "Star",
-              selected: v.favorite,
-              variant: "icon",
-              disabled: !!m.request,
-              onClick: send(actions.Favorite.make({ id: v.id })),
-            })
-          : Button(h, {
-              label: "Select this version",
-              onClick: Event.Choose({ id: v.id }),
-            }),
-      ),
-      h.p(v.description),
-      m.source
-        ? h.pre.class("scroll").children(v.html)
-        : h.iframe.class(m.phone && "ds-phone").attrs({
-            title: v.title,
-            sandbox: "allow-scripts",
-            referrerpolicy: "no-referrer",
-            src: "/api/prototype/" + h.props.project + "/" + v.id,
-          }),
-      h.small(
-        v.provider +
-          " · " +
-          new Date(v.created).toLocaleString() +
-          (v.system && m.book.kit?.created !== v.system
-            ? " · Earlier design system"
-            : ""),
-      ),
-      v.brief && h.details.children(h.summary("Design brief"), h.p(v.brief)),
-    );
-}
-
-function prototypes(h: H, m: Model) {
-  const current = selected(m);
-
-  const other = m.book.versions.find(
-    (v) => v.id === m.compare && v.id !== current?.id,
-  );
-
-  if (m.mode !== "Browse") return create(h, m);
-
-  function picker(label: string, value: string, compare: boolean) {
-    return h.label.class("ds-stack").children(
-      label,
-      h.select
-        .class(inputStyle)
-        .attr("aria-label", label)
-        .value(value)
-        .on("change", (e) =>
-          compare ? field("compare", e.value) : Event.Choose({ id: e.value }),
-        )
-        .children(
-          compare &&
-            h.option
-              .attr("value", "")
-              .selected(!value)
-              .children("No comparison"),
-          m.book.versions.map(
-            (v) =>
-              (!compare || v.id !== current?.id) &&
+            versions.map((v) =>
               h.option
                 .attr("value", v.id)
-                .selected(v.id === value)
-                .children(
-                  (v.favorite ? "★ " : "") + v.title + " · v" + v.revision,
-                ),
-          ),
-        ),
-    );
-  }
-
-  return h.div.class("ds-stack").children(
-    h.div.class("ds-between").children(
-      h.div.class("ds-row").children(
-        Button(h, {
-          label: "New prototype",
-          variant: "primary",
-          icon: "Plus",
-          disabled: !m.book.kit,
-          onClick: mode("Create"),
-        }),
-        Button(h, {
-          label: "Import HTML",
-          variant: "plain",
-          onClick: mode("HTML"),
-        }),
-      ),
-      current &&
-        h.div.class("ds-row").children(
-          Button(h, {
-            label: "Phone width",
-            selected: m.phone,
-            variant: "icon",
-            icon: "Smartphone",
-            onClick: Event.Phone(),
-          }),
-          Button(h, {
-            label: "Show HTML",
-            selected: m.source,
-            variant: "icon",
-            icon: "CodeXml",
-            onClick: Event.Source(),
-          }),
-        ),
-    ),
-    !current
-      ? h.div
-          .class("ds-start")
-          .children(
-            Icon(h, "Columns2", 32),
-            h.h3("Explore before you build"),
-            h.p(
-              m.book.kit
-                ? "Generate one concept or compare two directions. Each iteration stays here across threads."
-                : "Generate a design system in System first, or bring in a self-contained HTML prototype.",
+                .selected(v.id === item.id)
+                .children((v.favorite ? "★ " : "") + versionName(v)),
             ),
-          )
-      : h.div.class("ds-stack").children(
-          h.div
-            .class("ds-pickers")
-            .children(
-              picker("Selected prototype", current.id, false),
-              m.book.versions.length > 1 &&
-                picker("Compare with", other?.id ?? "", true),
-            ),
-          h.div
-            .class("ds-frames", !!other && "paired")
-            .children(frame(h, m, current), other && frame(h, m, other)),
-          h.div.class("ds-row").children(
-            Button(h, {
-              label: "Implement in new draft",
-              icon: "ArrowUpRight",
-              variant: "primary",
-              onClick: Event.Implement({ text: implementation(current) }),
-            }),
-            Button(h, {
-              label: "Iterate",
-              icon: "Sparkle",
-              disabled: !m.book.kit,
-              onClick: mode("Revise"),
-            }),
-            Button(h, {
-              label: "Delete version",
-              disabled: !!m.request,
-              variant: "icon",
-              icon: "Trash2",
-              onClick: field("confirm", current.id),
-            }),
           ),
-          m.confirm === current.id &&
-            h.div.class("ds-row").children(
-              h.strong("Delete this version permanently?"),
+        h.p(item.description),
+        item.brief &&
+          h.details.children(h.summary("Design brief"), h.p(item.brief)),
+        h.iframe.key(item.id).attrs({
+          title: item.title,
+          src: "/api/prototype/" + h.props.project + "/" + item.id,
+          sandbox: "allow-scripts",
+          referrerpolicy: "no-referrer",
+        }),
+        h.details.children(
+          h.summary("HTML source"),
+          h.pre.class("scroll").children(item.html),
+        ),
+        m.confirm === item.id
+          ? h.div.class("ds-row").children(
               Button(h, {
                 label: "Delete permanently",
                 disabled: !!m.request,
-                onClick: send(actions.Delete.make({ id: current.id })),
+                onClick: send(actions.Delete.make({ id: item.id })),
               }),
-              Button(h, {
-                label: "Keep version",
-                onClick: field("confirm", ""),
-              }),
-            ),
-          h.small(
-            "Review the draft and select a local Codex or Claude Code workflow before sending. No code changes are started here.",
-          ),
-        ),
+              Button(h, { label: "Cancel", onClick: field("confirm", "") }),
+            )
+          : Button(h, {
+              label: "Delete saved prototype",
+              variant: "plain",
+              disabled: !!m.request,
+              onClick: field("confirm", item.id),
+            }),
+      ),
   );
 }
 
@@ -636,7 +408,7 @@ function currentTask(tasks: readonly DesignTask[], focus: string) {
   return (
     tasks.find((t) => t.status === "running") ??
     tasks.find((t) => t.id === focus) ??
-    tasks[0]
+    tasks.find((t) => !DesignWork.guards.Create(t.action))
   );
 }
 
@@ -654,10 +426,12 @@ function taskStatus(h: H, m: Model, task: DesignTask) {
         ? "Stopped"
         : "Ready";
 
-  const missing =
-    DesignAction.guards.Create(action) &&
-    action.base &&
-    !m.book.versions.some((v) => v.id === action.base);
+  if (
+    task.status === "completed" &&
+    m.tab === "System" &&
+    !DesignWork.guards.Create(action)
+  )
+    return false;
 
   return h.div
     .key(task.id)
@@ -696,28 +470,21 @@ function taskStatus(h: H, m: Model, task: DesignTask) {
               onClick: Event.Dismiss({ id: task.id }),
             }),
       ),
-      DesignAction.guards.Create(action) &&
-        h.small.class("truncate").children(action.brief),
+      DesignWork.guards.Create(action) &&
+        h.p.class("ds-brief").children(action.brief),
       running &&
         h.small(
           "Keep working here or switch threads. You’ll find the result in Agent activity.",
         ),
       task.error && h.p.class("ds-task-error").children(task.error),
       !running &&
-        h.div.class("ds-row").children(
-          Button(h, {
-            label: taskAction(task),
-            disabled: !!m.request,
-            onClick: Event.Inspect({ task }),
-          }),
-          task.status !== "completed" &&
-            !missing &&
-            Button(h, {
-              label: "Retry",
-              disabled: !!m.request,
-              onClick: send(action),
-            }),
-        ),
+        task.status !== "completed" &&
+        !DesignWork.guards.Create(action) &&
+        Button(h, {
+          label: "Retry",
+          disabled: !!m.request,
+          onClick: send({ ...action, provider: m.provider }),
+        }),
     );
 }
 
@@ -730,15 +497,9 @@ export const DesignPanel = Html.component({
 }).make({
   init: () => initial,
   update: ($, e) =>
-    Event.guards.Implement(e)
-      ? $.emit(Draft.Implement({ text: e.text }))
-      : Event.guards.Dismiss(e)
-        ? $.emit(Draft.Dismiss({ id: e.id }))
-        : update(
-            $.model,
-            e,
-            currentTask($.props.tasks, $.model.focus || $.props.target),
-          ),
+    Event.guards.Dismiss(e)
+      ? $.emit(Draft.Dismiss({ id: e.id }))
+      : update($.model, e),
   view: (h, m) => {
     const kit = m.book.kit;
     const action = m.request;
@@ -747,85 +508,93 @@ export const DesignPanel = Html.component({
     const target = h.props.tasks.find((t) => t.id === h.props.target);
 
     const starting =
-      action && DesignAction.isAnyOf(["Research", "Create", "Review"])(action);
+      action && DesignAction.isAnyOf(["Research", "Review"])(action);
 
-    return h.div.class("ds-panel scroll").children(
-      h.div.class("ds-body").children(
-        h.div
-          .class("ds-between")
-          .children(
+    const sections =
+      m.book.versions.length || m.tab === "Archive" ? tabs : tabs.slice(0, 2);
+
+    return h.div.class("ds-panel").children(
+      h.div.class("ds-content scroll").children(
+        h.div.class("ds-body").children(
+          h.div.class("ds-between ds-header").children(
             h.div
               .class("ds-row")
-              .children(Icon(h, "Palette", 18), h.h2(h.props.name)),
-            h.small("Project design"),
+              .children(
+                Icon(h, "Palette", 18),
+                h.h2.class("truncate").children(h.props.name),
+              ),
+            Segmented(h, "Design sections", m.tab, sections, (tab) =>
+              Event.Tab({ tab }),
+            ),
           ),
-        Segmented(h, "Design sections", m.tab, tabs, (tab) =>
-          Event.Tab({ tab }),
-        ),
-        m.error &&
-          h.div
-            .class("ds-warning")
-            .attr("role", "alert")
-            .children(
-              m.error,
-              Button(h, {
-                label: "Reload design",
-                onClick: send(actions.Load.make({})),
-              }),
-            ),
-        action &&
-          h.div
-            .key("request-" + m.attempt)
-            .attr("hidden", "")
-            .onMount(
-              request({
-                input: {
-                  project: h.props.project,
-                  revision: m.book.revision,
-                  action,
-                },
-                attempt: m.attempt,
-              }),
-            ),
-        target &&
-          h.div
-            .key("target-" + h.props.visit)
-            .attr("hidden", "")
-            .onMount(inspectTarget({ task: target })),
-        !action &&
-          !m.error &&
-          task?.status === "running" &&
-          h.div
-            .key("watch-" + task.id)
-            .attr("hidden", "")
-            .onMount(watch({ id: task.id })),
-        task && taskStatus(h, m, task),
-        starting &&
-          task?.status !== "running" &&
-          h.small.attr("role", "status").children("Starting design agent…"),
-        action && DesignAction.guards.Load(action)
-          ? h.div
-              .attr("role", "status")
-              .children(h.div.class("ds-progress"), "Loading design…")
-          : m.tab === "System"
-            ? !kit || m.confirm === "refresh"
-              ? research(h, m)
-              : system(h, m, kit)
-            : m.tab === "Prototypes"
-              ? prototypes(h, m)
-              : h.div.class("ds-stack ds-card").children(
-                  h.h3("Project guidance"),
-                  h.p(
-                    "Add design decisions the code cannot explain. Future prototypes and local agents can use these alongside the source findings.",
+          m.error &&
+            m.error !== task?.error &&
+            h.div
+              .class("ds-warning")
+              .attr("role", "alert")
+              .children(
+                m.error,
+                Button(h, {
+                  label: "Reload design",
+                  onClick: send(actions.Load.make({})),
+                }),
+              ),
+          action &&
+            h.div
+              .key("request-" + m.attempt)
+              .attr("hidden", "")
+              .onMount(
+                request({
+                  input: {
+                    project: h.props.project,
+                    revision: m.book.revision,
+                    action,
+                  },
+                  attempt: m.attempt,
+                }),
+              ),
+          target &&
+            h.div
+              .key("target-" + h.props.visit)
+              .attr("hidden", "")
+              .onMount(inspectTarget({ task: target })),
+          !action &&
+            !m.error &&
+            task?.status === "running" &&
+            h.div
+              .key("watch-" + task.id)
+              .attr("hidden", "")
+              .onMount(watch({ id: task.id })),
+          task && taskStatus(h, m, task),
+          starting &&
+            task?.status !== "running" &&
+            h.small.attr("role", "status").children("Starting design agent…"),
+          action && DesignAction.guards.Load(action)
+            ? h.div
+                .attr("role", "status")
+                .children(h.div.class("ds-progress"), "Loading design…")
+            : m.tab === "System"
+              ? !kit || m.confirm === "refresh"
+                ? research(h, m)
+                : system(h, m, kit)
+              : m.tab === "Archive"
+                ? archive(h, m)
+                : h.div.class("ds-stack ds-card").children(
+                    h.h3("Project guidance"),
+                    h.p(
+                      "Add design decisions the code cannot explain. Local agents can use these when you ask for a prototype or a UI change in chat.",
+                    ),
+                    entry(h, "guidance", m.guidance, "Design guidance", 7),
+                    Button(h, {
+                      label: "Save guidance",
+                      variant: "primary",
+                      disabled: !!m.request || m.guidance === m.book.guidance,
+                      onClick: send(
+                        actions.Guidance.make({ text: m.guidance }),
+                      ),
+                    }),
                   ),
-                  entry(h, "guidance", m.guidance, "Design guidance", 7),
-                  Button(h, {
-                    label: "Save guidance",
-                    variant: "primary",
-                    disabled: !!m.request || m.guidance === m.book.guidance,
-                    onClick: send(actions.Guidance.make({ text: m.guidance })),
-                  }),
-                ),
+        ),
       ),
     );
   },

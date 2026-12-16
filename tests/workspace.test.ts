@@ -44,6 +44,7 @@ it("sends immediately, ignores duplicate submits and keeps the draft on failure"
     story.expectExact(Request);
     story.send(Msg.Submit({ background: false })).expectExact(Request);
     expect(story.pending[0].command.args).toEqual({
+      draftKey: "new/project",
       action: Action.cases.Start.make({
         project: project.id,
         revision: "v1",

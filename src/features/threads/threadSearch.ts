@@ -72,7 +72,7 @@ export function threadSearch(h: H, m: Model) {
             })
             .on("click", selectMatch(match))
             .children(
-              ProjectMark(h, name, project?.profile),
+              ProjectMark(h, name, project?.profile, project?.image),
               h.span
                 .class("picker-text")
                 .children(

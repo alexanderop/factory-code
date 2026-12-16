@@ -66,8 +66,8 @@ export function headingView(h: H, m: Model, g: Heading) {
           .on("click", Msg.Fold({ key: g.key, collapsed: !g.collapsed }))
           .children(
             Icon(h, g.collapsed ? "ChevronRight" : "ChevronDown", 13),
-            project?.profile?.icon || project?.profile?.color
-              ? ProjectMark(h, project.name, project.profile)
+            project?.profile?.icon || project?.profile?.color || project?.image
+              ? ProjectMark(h, project.name, project.profile, project.image)
               : g.project && Icon(h, "Folder", 14),
             h.span
               .class("truncate")

@@ -29,6 +29,7 @@ import {
   currentDrafts,
   activeDraft,
   Drafts,
+  FileDraft,
   Stash,
   type Model,
 } from "../app/model.ts";
@@ -62,6 +63,27 @@ function bindings(): Record<string, string> {
     );
   } catch {
     return defaultKeys;
+  }
+}
+
+const fileKey = "factory-code.unsaved-files.v1";
+
+const decodeFiles = S.decodeSync(
+  S.fromJsonString(
+    S.Struct({
+      database: S.String,
+      documents: S.Array(FileDraft),
+    }),
+  ),
+);
+
+function restoreFiles() {
+  try {
+    const raw = sessionStorage.getItem(fileKey);
+
+    if (raw) return decodeFiles(raw);
+  } catch {
+    /* Invalid or unavailable session storage. */
   }
 }
 
@@ -204,9 +226,14 @@ export const saveRichTextLayer = SaveRichText.toLayer(
 );
 
 export function browserModel(): Model {
+  const files = restoreFiles();
+  const drafts = restoreDrafts();
+
   return {
     ...initial,
-    ...restoreDrafts(),
+    ...drafts,
+    documents: files?.documents ?? [],
+    fileDatabase: files?.database ?? "",
     outbox: outbox(),
     alerts: { ...initial.alerts, settings: preferences() },
     ...appearanceModel(),
@@ -561,12 +588,27 @@ export function browserEvents(state: BrowserState) {
           e.data.height > 0 &&
           !frame.closest(".expanded")
         )
-          frame.height = String(Math.min(2000, Math.max(80, e.data.height)));
+          frame.height = String(Math.min(20000, Math.max(80, e.data.height)));
+      }
+
+      function guardEdits(event: BeforeUnloadEvent) {
+        controls.enter((state) => {
+          if (!state.documents.some((d) => d.text !== d.draft)) return;
+          event.preventDefault();
+          event.returnValue = true;
+        });
       }
 
       function saveDrafts() {
         controls.enter((state) => {
           if (!state.database) return;
+
+          try {
+            // Reserve space for composer and answer drafts before editor snapshots.
+            sessionStorage.removeItem(fileKey);
+          } catch {
+            /* Session storage may be restricted. */
+          }
 
           try {
             const draftFocus = activeDraft(state);
@@ -593,6 +635,20 @@ export function browserEvents(state: BrowserState) {
             );
           } catch {
             /* In-memory drafts still work in restricted browser profiles. */
+          }
+
+          try {
+            const documents = state.documents
+              .filter((d) => d.text !== d.draft)
+              .map(({ disk: _disk, ...doc }) => doc);
+
+            if (documents.length)
+              sessionStorage.setItem(
+                fileKey,
+                JSON.stringify({ database: state.database, documents }),
+              );
+          } catch {
+            /* The unload guard is still available when storage is full. */
           }
         });
       }
@@ -678,6 +734,7 @@ export function browserEvents(state: BrowserState) {
 
       window.addEventListener("hashchange", linked);
       window.addEventListener("storage", syncStash);
+      window.addEventListener("beforeunload", guardEdits);
       window.addEventListener("pagehide", saveDrafts);
       window.addEventListener("message", frameEvent);
       window.addEventListener("keydown", queueShortcut, true);
@@ -699,6 +756,7 @@ export function browserEvents(state: BrowserState) {
         window.removeEventListener("keyup", selection);
         window.removeEventListener("hashchange", linked);
         window.removeEventListener("storage", syncStash);
+        window.removeEventListener("beforeunload", guardEdits);
         window.removeEventListener("pagehide", saveDrafts);
         window.removeEventListener("keydown", queueShortcut, true);
         window.removeEventListener("keydown", key);

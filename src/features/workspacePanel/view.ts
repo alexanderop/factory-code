@@ -164,7 +164,6 @@ function content(
         },
         onEmit: {
           Dismiss: ({ id }) => Msg.DismissTask({ id }),
-          Implement: ({ text }) => Msg.ImplementDesign({ project: p.id, text }),
         },
       });
     case "Browser":

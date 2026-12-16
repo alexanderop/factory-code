@@ -39,3 +39,12 @@
   text-decoration: underline;
   color: var(--text);
 }
+.disk-comparison {
+  max-height: 30%;
+  overflow: auto;
+  user-select: text;
+}
+.disk-comparison summary {
+  cursor: pointer;
+  color: var(--accent);
+}

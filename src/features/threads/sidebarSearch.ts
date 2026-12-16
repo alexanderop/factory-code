@@ -29,6 +29,7 @@ export function sidebarSearch(
       title: draft.title,
       project: draft.project,
       profile: draft.profile,
+      image: draft.image,
       subtitle: ["Draft", draft.project, draft.group]
         .filter(Boolean)
         .join(" · "),
@@ -45,6 +46,7 @@ export function sidebarSearch(
         title: run.title,
         project: name,
         profile: project?.profile,
+        image: project?.image,
         subtitle: [run.issueLinks?.items[0]?.key, name, run.branch]
           .filter(Boolean)
           .join(" · "),
@@ -133,8 +135,16 @@ export function sidebarSearch(
         })
         .children(
           matches.map((match, index) => {
-            const { key, title, project, profile, select, subtitle, excerpt } =
-              match;
+            const {
+              key,
+              title,
+              project,
+              profile,
+              image,
+              select,
+              subtitle,
+              excerpt,
+            } = match;
 
             return h.button
               .key(key)
@@ -151,7 +161,7 @@ export function sidebarSearch(
               })
               .on("click", select)
               .children(
-                ProjectMark(h, project, profile),
+                ProjectMark(h, project, profile, image),
                 h.span
                   .class("truncate")
                   .children(

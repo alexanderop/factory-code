@@ -80,6 +80,7 @@ import {
   DesktopWindow,
   Request,
   SteerRequest,
+  TurnRequest,
   CancelTransfer,
   Native,
   SaveDiffs,
@@ -104,7 +105,7 @@ import {
   promptLimit,
   workspaces,
 } from "../../shared/contracts.ts";
-import { actionResult, forgetProject } from "./actionResult.ts";
+import { queueResult, actionResult, forgetProject } from "./actionResult.ts";
 import { shortcutUpdates } from "../features/shortcuts/update.ts";
 import { studioUpdates } from "../features/studio/update.ts";
 import { threadUpdates } from "../features/threads/update.ts";
@@ -401,6 +402,10 @@ export const update = Workspace.update({
         m.questionPages = {};
       }
 
+      m.documents =
+        m.fileDatabase === state.database
+          ? m.documents.filter((d) => state.runs.some((run) => run.id === d.id))
+          : [];
       m.drafts = { ...m.drafts, ...stored };
       const focus = m.drafts[m.draftFocus] ? m.draftFocus : "";
 
@@ -1006,6 +1011,25 @@ export const update = Workspace.update({
       section: besideFiles(m) ? "Files" : "Activity",
     });
   },
+  CompareFile: ($, { path }) => {
+    if ($.model.busy || !$.model.online) return $.model;
+
+    const action = Action.cases.Files.make({
+      id: $.model.thread,
+      request: FileRequest.cases.Read.make({ path }),
+    });
+
+    return $.evolve({ busy: true, error: "" }).run(
+      Request.make({ action, compare: true }),
+    );
+  },
+  ComparedFile: ($, { id, file }) =>
+    $.evolve({
+      busy: false,
+      documents: $.model.documents.map((d) =>
+        d.id === id && d.path === file.path ? { ...d, disk: file } : d,
+      ),
+    }),
   DiscardFile: ($, { id, path, revision }) =>
     $.evolve({
       documents: $.model.documents.filter(
@@ -1084,9 +1108,60 @@ export const update = Workspace.update({
       ? $.evolve({ listing: "", error })
       : $.evolve({ listing: "", paths });
   },
+  TurnResult: ($, { action, error }) => {
+    const m = $.model;
+    const { id } = action;
+
+    if (Action.guards.Stop(action)) {
+      if (m.stopping[id] !== (action.turn ?? -1)) return m;
+      const stopping = { ...m.stopping };
+      delete stopping[id];
+
+      return $.evolve({ stopping, error: error || m.error });
+    }
+
+    const queuePending = { ...m.queuePending };
+    delete queuePending[id];
+
+    return error
+      ? $.evolve({ queuePending, error })
+      : queueResult({ ...m, queuePending }, action);
+  },
   Send: ($, { action }) => {
+    const m = $.model;
+
+    if (Action.guards.Stop(action)) {
+      const turn = action.turn ?? -1;
+
+      if (!m.online || m.stopping[action.id] === turn) return m;
+
+      return $.evolve({
+        stopping: { ...m.stopping, [action.id]: turn },
+        error: "",
+      }).run(TurnRequest.make({ action }));
+    }
+
+    if (Action.guards.Queue(action)) {
+      if (
+        !m.online ||
+        m.queuePending[action.id] ||
+        m.steeringPending[action.id]
+      )
+        return m;
+
+      return $.evolve({
+        queuePending: { ...m.queuePending, [action.id]: true },
+        error: "",
+      }).run(TurnRequest.make({ action }));
+    }
+
     if (Action.guards.Steer(action) || Action.guards.ReplyQuestion(action)) {
-      if ($.model.busy || $.model.steeringPending[action.id] || !$.model.online)
+      if (
+        $.model.busy ||
+        $.model.queuePending[action.id] ||
+        $.model.steeringPending[action.id] ||
+        !$.model.online
+      )
         return $.model;
 
       return $.evolve({

@@ -32,7 +32,7 @@ export function harnessInstructions(provider: string, design?: DesignScope) {
       provider +
       ".",
     "When asked to design or customize the Factory Code app theme, reply with one factory-theme fenced JSON block for the user to preview. Include name, appearance (dark or light), canvas and accent (six-digit hex). Optional colors map with hex foreground, sidebar, surface, composer, message, running, link, syntaxKey, syntaxString, syntaxKeyword, success, warning, error, terminalBackground and terminalForeground. Optional density (Compact, Comfortable or Spacious), radius (integer 0–20) and leading (integer 120–200). Never include CSS or scripts. The user must save the preview.",
-    "For requested charts, mockups or interactive visuals, use factory_code html_preview for self-contained HTML, then html_render with its title. Use inline CSS, scripts and data images only.",
+    "When asked to prototype a UI, try an idea visually, or show a mockup, chart or interactive visual, deliver it inline in this chat. Start directly without design-system setup. Use factory_code html_preview with inline HTML, inspect the screenshot and console, fix problems, then call html_render with the title to publish the checked page before your final reply. Do not start a server or edit project files for a mockup unless requested. Use self-contained CSS, JavaScript, SVG and data images. Make controls work with realistic sample data. Use the thread theme variables, fluid widths, natural content height and no extra outer frame. Avoid viewport-height units. Make one prototype unless the user asks for alternatives. Iterate by rendering a new reply in this thread. Only implement in the project when requested.",
   ]
     .filter(Boolean)
     .join("\n\n");

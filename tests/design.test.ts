@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { it, expect } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { Task } from "../shared/tasks.ts";
+import { Task, DesignWork } from "../shared/tasks.ts";
 import { DesignAction, emptyBook, type Research } from "../shared/design.ts";
 import { openStore } from "../server/adapters/sqlite.ts";
 import { inspect } from "../server/adapters/workspace.ts";
@@ -22,7 +22,7 @@ import {
   designJobs,
   designRequest,
 } from "../server/adapters/design/service.ts";
-import { readResearch, readConcepts } from "../server/adapters/design/agent.ts";
+import { readResearch } from "../server/adapters/design/agent.ts";
 import { attachments } from "../server/adapters/agents/attachments.ts";
 
 const token = {
@@ -86,14 +86,24 @@ it("checks actual declarations, follows local aliases, skips escaped sources and
   }
 });
 
-it("rejects malformed agent output and partial comparisons", () => {
+it("rejects malformed design systems", () => {
   expect(() => readResearch('{"tokens":["red"]}')).toThrow(/invalid design/);
-  expect(() =>
-    readConcepts(JSON.stringify({ concepts: [initial] }), true),
-  ).toThrow(/complete prototype/);
 });
 
-it("persists isolated projects, revisions and guidance and exposes the selected HTML through local MCP", async () => {
+const savedPrototype = {
+  ...initial,
+  id: "abc",
+  created: 1,
+  brief: "Pick one",
+  series: "one",
+  option: 1,
+  revision: 1,
+  favorite: true,
+  provider: "codex",
+  system: 1,
+};
+
+it("persists isolated projects, archived designs and guidance and exposes the selected HTML through local MCP", async () => {
   const root = mkdtempSync(join(tmpdir(), "design-project-"));
   let store = openStore(root, []);
   const a = DesignAction.cases;
@@ -129,34 +139,12 @@ it("persists isolated projects, revisions and guidance and exposes the selected 
     ).rejects.toThrow(/invalid design/);
     expect(store.designBook("one").kit?.tokens[0].resolved).toBe("#f09");
 
-    const pair = await act(
-      a.Create.make({
-        provider: "codex",
-        brief: "Pick one",
-        base: "",
-        pair: true,
-      }),
-      JSON.stringify({
-        concepts: [initial, { ...initial, title: "Alternative" }],
-      }),
-    );
-
-    const first = pair.book.versions[0];
-    await act(a.Favorite.make({ id: first.id }));
-    await act(
-      a.Create.make({
-        provider: "codex",
-        brief: "Revise",
-        base: first.id,
-        pair: false,
-      }),
-      JSON.stringify({ concepts: [{ ...initial, title: "Revision" }] }),
-    );
+    const first = savedPrototype;
+    store.saveDesign("one", { ...store.designBook("one"), versions: [first] });
     store.close();
     store = openStore(root, []);
     const book = store.designBook("one");
-    expect(book.versions.map((v) => v.revision)).toEqual([3, 1, 2]);
-    expect(book.versions[1].favorite).toBe(true);
+    expect(book.versions).toEqual([first]);
     expect(book.guidance).toContain("one primary");
     expect(store.designBook("two")).toEqual(emptyBook);
 
@@ -198,7 +186,7 @@ it("persists isolated projects, revisions and guidance and exposes the selected 
     }
 
     await act(a.Delete.make({ id: first.id }));
-    expect(store.designBook("one").versions).toHaveLength(2);
+    expect(store.designBook("one").versions).toHaveLength(0);
     store.remove("one");
     expect(store.designBook("one")).toEqual(emptyBook);
   } finally {
@@ -275,7 +263,7 @@ it("recovers interrupted briefs on restart without re-running or crossing projec
           status: "running",
           versions: [],
           error: "",
-          action: DesignAction.cases.Create.make({
+          action: DesignWork.cases.Create.make({
             brief: "Request for " + project,
             provider: "claude-code",
             base: "v1",
@@ -368,7 +356,8 @@ it("reviews uncited components and changed CSS, preserving the approved system u
     store.put(inspect("one", dir, false, true));
     await act(a.Research.make({ provider: "codex" }), JSON.stringify(system));
     await act(a.Guidance.make({ text: "Use project buttons." }));
-    const saved = (await act(a.Save.make({ ...initial, base: "" }))).book;
+    const saved = { ...store.designBook("one"), versions: [savedPrototype] };
+    store.saveDesign("one", saved);
     const clean = await check();
     expect(prompt).toContain('"changedFiles":[]');
     expect(prompt).toContain("--action");

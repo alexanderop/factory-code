@@ -142,7 +142,7 @@ export async function inspectEvidence(
         value,
         line: exact?.line ?? token.line,
         verified: !!exact,
-        resolved: expand(value),
+        resolved: expand(value).trim(),
       },
     ];
   });

@@ -1,11 +1,5 @@
 import { Result, Schema as S } from "effect";
-import {
-  Concept,
-  Research,
-  type Designer,
-  type Book,
-  type Version,
-} from "../../../shared/design.ts";
+import { Research, type Designer } from "../../../shared/design.ts";
 import { command } from "../agents/command.ts";
 import { quoteCodexSkills } from "../agents/codexSkills.ts";
 
@@ -85,37 +79,4 @@ export function readResearch(raw: string) {
     );
 
   return result.success;
-}
-
-export function prototypeTask(
-  book: Book,
-  brief: string,
-  base: Version | undefined,
-  pair: boolean,
-) {
-  const kit = book.kit;
-
-  if (!kit) throw Error("Generate a design system first.");
-
-  return `Design ${pair ? "two genuinely different interactive approaches" : "one polished interactive prototype"} for this request.
-${JSON.stringify({ brief, guidance: book.guidance, previous: base?.html, summary: kit.summary, tokens: kit.tokens, components: kit.components, patterns: kit.patterns })}
-Re-use these exact project styles and UI patterns. Check referenced source if needed. Render only the requested product UI, no design explanation inside it. Use realistic examples and implement meaningful clicks, transitions, empty and success states in local JavaScript. Responsive from 320px to 1100px. Include inline CSS defining the project variables and body colors. Inline JS and SVG only, no external resources, networking, links, storage, forms that submit, or host interaction. Return JSON {"concepts":[{"title":"short distinct title","description":"one sentence explaining this choice","html":"complete self-contained HTML string"}]} with exactly ${pair ? 2 : 1} item(s). Keep each HTML under 13000 characters and escape JSON correctly.`;
-}
-
-export function readConcepts(raw: string, pair: boolean) {
-  const schema = S.Struct({
-    concepts: S.Array(Concept).check(
-      S.isMinLength(pair ? 2 : 1),
-      S.isMaxLength(pair ? 2 : 1),
-    ),
-  });
-
-  const result = S.decodeUnknownResult(S.fromJsonString(schema))(raw);
-
-  if (Result.isFailure(result))
-    throw Error(
-      "Expected complete prototype HTML from the agent. Try a smaller request.",
-    );
-
-  return result.success.concepts;
 }

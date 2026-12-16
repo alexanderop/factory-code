@@ -328,6 +328,10 @@ try {
   writeFileSync(join(cwd, "from shell.txt"), "external edit");
   await click("Save file");
   await page.getByText(/File changed on disk/).waitFor();
+  await click("Compare with disk");
+  await page.getByText(/Changed on disk · your edits/).waitFor();
+  await page.getByText("external edit", { exact: true }).waitFor();
+  assert.match(await editor.innerText(), /changed/);
   assert.equal(
     readFileSync(join(cwd, "from shell.txt"), "utf8"),
     "external edit",

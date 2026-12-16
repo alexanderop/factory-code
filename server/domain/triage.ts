@@ -66,12 +66,23 @@ export function snooze(
 // All local, hosted and remote writes pass through this boundary. A log
 // update alone must not wake a thread or consume an approval version.
 export function wakeOnActivity(run: Run, now = Date.now()): Run {
-  // Keep the labels of unanswered stage questions for local draft recovery.
+  // Keep unanswered question labels for local draft recovery.
   // These snapshots never become live callbacks or actionable questions.
   const interrupted =
     !run.archived && (run.status === "failed" || run.status === "interrupted");
 
-  if (!interrupted && run.interruptedQuestions) {
+  const stopped = !run.archived && run.status === "cancelled";
+
+  if (stopped && run.questions?.some((q) => q.blocking && !q.factoryStage)) {
+    run = {
+      ...run,
+      interruptedQuestions: run.questions.filter(
+        (q) => q.blocking && !q.factoryStage,
+      ),
+    };
+  }
+
+  if (!stopped && !interrupted && run.interruptedQuestions) {
     const { interruptedQuestions: _expired, ...active } = run;
     run = active;
   }

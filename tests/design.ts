@@ -54,35 +54,29 @@ const research = {
   patterns: [],
 };
 
-const item = {
-  title: "Quick picker",
-  description: "Inline controls",
-  html: "<button onclick='this.textContent=&quot;Picked&quot;'>Pick</button>",
-};
-
-const pair = { concepts: [item, { ...item, title: "Menu" }] };
-
 writeFileSync(
   join(home, "codex"),
   `#!/bin/sh
-case "$*" in
- *"--sandbox read-only"*) ;;
- *) exit 1;;
-esac
+case "$1" in debug|--help) exit 0;; esac
+if [ "$1" = "app-server" ]; then exit 0; fi
 input=$(cat)
+if printf '%s' "$@" | grep -q 'developer_instructions='; then
+  case "$input" in
+    *"Match our colors"*) flag=--styled ;;
+    *"Rename the button"*) flag=--revision ;;
+    *) flag= ;;
+  esac
+  "${process.execPath}" "${join(import.meta.dirname, "tool-client.ts")}" --prototype-test $flag "$@" || exit 3
+  echo '{"type":"item.completed","item":{"type":"agent_message","text":"Try the calculator."}}'
+  echo '{"type":"turn.completed"}'
+  exit 0
+fi
+printf '%s' "$*" | grep -q -- '--sandbox read-only' || exit 1
+while test -e "$(dirname "$0")/hold"; do sleep 0.05; done
 if printf '%s' "$input" | grep -q 'Audit the saved design system'; then
 cat <<'PATCH'
 {"report":"Checked styles and components.","tokens":[],"components":[],"patterns":[],"remove":{"tokens":[],"components":[],"patterns":[]}}
 PATCH
-elif printf '%s' "$input" | grep -q 'genuinely different'; then
-while test -e "$(dirname "$0")/hold"; do sleep 0.05; done
-if printf '%s' "$input" | grep -q 'Unfinished idea'; then
-  echo 'Provider unavailable' >&2
-  exit 1
-fi
-cat <<'PAIR'
-${JSON.stringify(pair)}
-PAIR
 else
 cat <<'KIT'
 ${JSON.stringify(research)}
@@ -130,8 +124,57 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Add project", exact: true })
     .click();
-  await click("Project design");
+  const message = field("Message");
+  await message.fill("Prototype a calculator");
+  await click("Send request");
+  const calculator = page.frameLocator('iframe[title="Calculator"]');
+  await calculator.getByRole("button", { name: "Compute" }).click();
+  await calculator.getByText("42").waitFor();
+  await page
+    .getByText("Try the calculator.", { exact: true })
+    .first()
+    .waitFor();
+  await page.reload();
+  await calculator.getByText("Compute").waitFor();
+  await message.fill("Rename the button");
+  await message.press("Enter");
+  await page
+    .frameLocator('iframe[title="Revised calculator"]')
+    .getByText("Calculate")
+    .waitFor();
+  await calculator.getByText("Compute").waitFor();
+  await page.getByText("Try the calculator.", { exact: true }).nth(1).waitFor();
+  assert.equal(await button("Generate design system").count(), 0);
+  assert.deepEqual(
+    readdirSync(repo).filter((name) => name !== ".git"),
+    ["style.css"],
+  );
+
+  await page.keyboard.press("Control+k");
+  const search = field("Search commands and threads");
+  await search.fill("Design system");
+  await search.press("Enter");
+  await button("Generate design system").waitFor();
+  assert.equal(await button("Prototypes").count(), 0);
+  const hold = join(home, "hold");
+  writeFileSync(hold, "");
   await click("Generate design system");
+  await button("Stop generation").waitFor();
+  await click("Close Design tab");
+  await message.fill("Keep this draft");
+  await page.reload();
+  await click("Agent activity");
+  const tasks = page.getByRole("region", { name: "Agent activity" });
+  await tasks
+    .getByRole("button", { name: /Research design system.*Inspect/ })
+    .click();
+  await button("Stop generation").waitFor();
+  await click("Guidance");
+  await field("Design guidance").fill("Unsaved work");
+  rmSync(hold);
+  await page.getByText("Research design system · Ready").waitFor();
+  assert.equal(await field("Design guidance").inputValue(), "Unsaved work");
+  await click("System");
   await page.getByText("--action", { exact: true }).click();
   await page.getByText("CSS declaration verified").waitFor();
   await page.getByText("#ff6bed", { exact: true }).waitFor();
@@ -146,7 +189,6 @@ try {
   await page.getByText("1 proposed change").waitFor();
   await page.getByText("#ff6bed", { exact: true }).waitFor();
   await page.reload();
-  await click("Project design");
   await click("Apply update");
   await page.getByText("#123456", { exact: true }).waitFor();
   await click("Guidance");
@@ -155,124 +197,52 @@ try {
   await page
     .getByRole("button", { name: "Save guidance", disabled: true })
     .waitFor();
-  await click("Prototypes");
-  await click("New prototype");
-  await field("Describe a screen or interaction").fill("Choose a template");
-  const hold = join(home, "hold");
-  writeFileSync(hold, "");
-  await click("Generate prototypes");
-  await button("Stop generation").waitFor();
-  await click("Guidance");
-  assert.equal(
-    await field("Design guidance").inputValue(),
-    "Always use a single primary action.",
-  );
   await click("Close Design tab");
-  await field("Message").fill("Keep this draft");
-  await click("Agent activity");
-  const tasks = page.getByRole("region", { name: "Agent activity" });
+  assert.equal(await readPrompt(message), "Keep this draft");
+  await message.fill("Match our colors");
+  await message.press("Enter");
+  const branded = page.frameLocator('iframe[title="Branded calculator"]');
+  const calculate = branded.getByRole("button", { name: "Calculate" });
+  await calculate.waitFor();
+  assert.equal(
+    await calculate.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(18, 52, 86)",
+  );
+  await calculate.click();
+  await branded.getByText("42").waitFor();
+  await page.getByText("Try the calculator.", { exact: true }).nth(2).waitFor();
 
-  const prototypeTask = tasks.getByRole("button", {
-    name: /Generate 2 prototypes.*Inspect/,
+  // Scratch threads get neither the last project's tokens nor its HTML history.
+  await message.click();
+  await page.keyboard.press("Control+Alt+n");
+  await button("Scratch workspace").waitFor();
+  assert.equal(await button("Design system").count(), 0);
+  await message.fill("Prototype a calculator without a project");
+  await click("Send request");
+  await calculator.getByText("Compute").waitFor();
+  await page.getByText("Run completed", { exact: true }).waitFor();
+  // Full-height content plus the frame gutter must settle. Later user
+  // interactions should still resize the frame in both directions.
+  const body = calculator.locator("body");
+  await body.evaluate(async (el) => {
+    const main = document.createElement("main");
+    main.style.minHeight = "100vh";
+    el.append(main);
+
+    for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame);
   });
-
-  await prototypeTask.click();
-  await button("Stop generation").waitFor();
-  await click("System");
-  await page.getByText("#123456", { exact: true }).waitFor();
-  await page.getByText("Generate 2 prototypes · Working").waitFor();
-  await click("Close Design tab");
-  rmSync(hold);
-  await button("Hide task notification").waitFor();
-  await click("Agent activity");
-  await tasks
-    .getByRole("button", { name: /Generate 2 prototypes.*Compare prototypes/ })
-    .click();
-  assert.equal(await readPrompt(field("Message")), "Keep this draft");
-  const preview = page.frameLocator('iframe[title="Quick picker"]');
-  await preview.getByRole("button", { name: "Pick" }).click();
-  await preview.getByText("Picked").waitFor();
-  await page.frameLocator('iframe[title="Menu"]').getByText("Pick").waitFor();
-  await click("New prototype");
-  await field("Describe a screen or interaction").fill("Unfinished idea");
-  writeFileSync(hold, "");
-  await click("Generate prototypes");
-  await button("Stop generation").waitFor();
-  await preview.getByRole("button", { name: "Pick" }).waitFor();
-  await click("Close Design tab");
-  rmSync(hold);
-  await click("Agent activity");
-  await tasks
-    .getByRole("button", { name: /Generate 2 prototypes.*Edit brief/ })
-    .waitFor();
-  await page.reload();
-  await click("Agent activity");
-  await tasks
-    .getByRole("button", { name: /Generate 2 prototypes.*Edit brief/ })
-    .click();
-  await page.getByText("Provider unavailable", { exact: true }).waitFor();
-  assert.equal(
-    await field("Describe a screen or interaction").inputValue(),
-    "Unfinished idea",
-  );
-  writeFileSync(hold, "");
-  await click("Retry");
-  await button("Stop generation").waitFor();
-  await click("Stop generation");
-  await page.getByText("Generate 2 prototypes · Stopped").waitFor();
-  rmSync(hold);
-  await click("Dismiss design update");
-  await page
-    .getByText("Generate 2 prototypes · Stopped")
-    .waitFor({ state: "detached" });
-  await click("Dismiss design update");
-  await button("Compare prototypes").waitFor();
-  await click("Compare prototypes");
-  await click("Favorite");
-  await button("Remove favorite").waitFor();
-  // Returning through the activity menu must not keep following the job once
-  // someone has started editing in another section.
-  await click("New prototype");
-  await field("Describe a screen or interaction").fill("Second direction");
-  writeFileSync(hold, "");
-  await click("Generate prototypes");
-  await button("Stop generation").waitFor();
-  await click("Close Design tab");
-  await click("Agent activity");
-  await prototypeTask.click();
-  await button("Stop generation").waitFor();
-  await click("Guidance");
-  await field("Design guidance").fill("Unsaved work");
-  rmSync(hold);
-  await page.getByText("Generate 2 prototypes · Ready").waitFor();
-  await page
-    .getByRole("button", { name: "Save guidance", disabled: false })
-    .waitFor();
-  assert.equal(await field("Design guidance").inputValue(), "Unsaved work");
-  await click("Agent activity");
-  await tasks
-    .getByRole("button", { name: /Choose a template.*Compare prototypes/ })
-    .click();
-  await button("Remove favorite").waitFor();
-  await click("Phone width");
-  await page.reload();
-  await click("Project design");
-  await click("Prototypes");
-  await button("Favorite").waitFor();
-  await click("Close Design tab");
-  await click("Agent activity");
-  await tasks
-    .getByRole("button", { name: /Choose a template.*Compare prototypes/ })
-    .click();
-  await button("Remove favorite").waitFor();
-  await click("Implement in new draft");
-  const text = await readPrompt(field("Message"));
-  assert.match(text, /Quick picker/);
-  assert.match(text, /design_context/);
-  assert.deepEqual(readdirSync(repo).sort(), [".git", "style.css"]);
+  const frame = page.locator('iframe[title="Calculator"]');
+  const height = Number(await frame.getAttribute("height"));
+  assert.ok(height > 80 && height < 200, "viewport height should settle");
+  await calculator.locator("main").evaluate((el) => {
+    el.style.minHeight = "420px";
+  });
+  await page.locator('iframe[title="Calculator"][height^="4"]').waitFor();
+  await calculator.locator("main").evaluate((el) => el.remove());
+  await page.locator('iframe[title="Calculator"][height="80"]').waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Design research, comparison, sandbox, persistence and implementation draft passed.",
+    "Inline prototypes, follow-up edits, optional tokens and background research passed.",
   );
 } catch (error) {
   console.error(errors, (await page.locator("body").innerText()).slice(-900));

@@ -91,8 +91,22 @@ export class SteerRequest extends Command.Service<SteerRequest>()(
   },
 ) {}
 
+// Terminal actions must not wait behind a queue mutation or a slow checkout.
+export class TurnRequest extends Command.Service<TurnRequest>()(
+  "FactoryCode.turn",
+  {
+    args: { action: Schema.Union([Action.cases.Queue, Action.cases.Stop]) },
+    success: Msg,
+    mode: "concurrent",
+  },
+) {}
+
 export class Request extends Command.Service<Request>()("FactoryCode.action", {
-  args: { action: Action },
+  args: {
+    action: Action,
+    draftKey: Schema.optionalKey(Schema.String),
+    compare: Schema.optionalKey(Schema.Boolean),
+  },
   success: Msg,
   mode: "queue",
 }) {}

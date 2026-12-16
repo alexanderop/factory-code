@@ -1,4 +1,7 @@
 .ds-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   flex: 1;
   min-height: 0;
   font-size: 13px;
@@ -11,9 +14,7 @@
 .ds-stack,
 .ds-start,
 .ds-card,
-.ds-frames,
-.ds-grid,
-.ds-pickers {
+.ds-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -24,7 +25,7 @@
   padding: 18px;
   max-width: 1280px;
   margin: auto;
-  gap: 18px;
+  gap: 12px;
 }
 .ds-panel :is(h2, h3, p, pre) {
   margin: 0;
@@ -246,22 +247,12 @@
   padding: 14px;
   font: 12px/1.55 var(--mono);
 }
-.ds-pickers {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-}
-.ds-pickers label {
-  gap: 5px;
-}
 .ds-frame {
   gap: 7px;
   min-width: 0;
 }
 .ds-frame :is(iframe, pre) {
   height: clamp(415px, 55vh, 700px);
-}
-.ds-frame iframe.ds-phone {
-  max-width: 375px;
-  margin: auto;
 }
 .ds-frame summary {
   cursor: pointer;
@@ -293,15 +284,6 @@
   }
 }
 @container (min-width:780px) {
-  .ds-frames.paired {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-    align-items: start;
-  }
-  .ds-frames.paired .ds-frame {
-    grid-row: span 5;
-    grid-template-rows: subgrid;
-  }
   .ds-body {
     padding: 26px 32px;
   }
@@ -377,4 +359,30 @@
 .ds-task small {
   min-width: 0;
   font-variant-numeric: tabular-nums;
+}
+.ds-brief {
+  padding: 10px 12px;
+  background: var(--line);
+  border-radius: calc(var(--ds-round) * 0.7);
+  white-space: pre-wrap;
+  max-height: 9em;
+  overflow: auto;
+}
+.ds-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.ds-header > .ds-row {
+  flex-wrap: nowrap;
+  flex: 1 1 120px;
+}
+@media (max-height: 800px) {
+  .ds-body {
+    padding-block: 10px;
+    gap: 8px;
+  }
+  .ds-body .ds-stack {
+    gap: 7px;
+  }
 }

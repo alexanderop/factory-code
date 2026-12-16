@@ -28,6 +28,7 @@ export function queuePanel(h: H, m: Model, r: Run) {
     m.busy ||
     !m.online ||
     r.archived ||
+    !!m.queuePending[r.id] ||
     !!m.steeringPending[r.id] ||
     !!m.data.steering?.[r.id]?.busy;
 
@@ -175,7 +176,8 @@ export function queuePanel(h: H, m: Model, r: Run) {
 export function editQueued(h: H, m: Model) {
   const queue = selected(m)?.queue;
   const remote = !!selected(m)?.remote;
-  const stale = queue?.revision !== m.queueRevision;
+  const saving = !!m.queuePending[m.thread];
+  const stale = !saving && queue?.revision !== m.queueRevision;
 
   return h.div.attrs(uploadAttributes(m, !stale, true)).children(
     h.p(
@@ -204,7 +206,7 @@ export function editQueued(h: H, m: Model) {
               text: m.queueText,
               titles: titles(m, m.queueText),
               hint: "Edit a follow-up…",
-              locked: m.busy,
+              locked: saving || m.busy,
               queue: true,
               queueing: false,
               recalling: false,
@@ -213,6 +215,7 @@ export function editQueued(h: H, m: Model) {
               .class("queue-input input tw:w-full tw:p-[10px]")
               .attrs({ "aria-label": "Queued message", rows: "6" })
               .onMount(focus({}))
+              .disabled(saving)
               .value(m.queueText)
               .on("input", (e) => set("queueText", e.value)),
         menu(h, m, true),
@@ -234,6 +237,7 @@ export function editQueued(h: H, m: Model) {
             label: "Save message",
             variant: "primary",
             disabled:
+              saving ||
               m.busy ||
               !m.online ||
               uploading(m, true) ||

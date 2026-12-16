@@ -52,12 +52,19 @@ export function attachments(
   ask?: Ask,
   aws?: Grant,
   design?: import("../../../shared/design.ts").Book,
+  visuals: readonly HtmlCard[] = [],
   setup = false,
 ) {
   const dir = mkdtempSync(join(tmpdir(), "factory-code-html-"));
   const command = process.execPath;
 
   try {
+    if (visuals.length)
+      writeFileSync(join(dir, "visuals.json"), JSON.stringify(visuals), {
+        flag: "wx",
+        mode: 0o600,
+      });
+
     if (design)
       writeFileSync(
         join(dir, "design.json"),
@@ -95,6 +102,7 @@ export function attachments(
     target,
     scope,
     ...(design ? ["design"] : []),
+    ...(visuals.length ? ["visuals"] : []),
     ...(browser ? ["browser"] : []),
     ...(aws ? ["aws"] : setup ? ["aws-setup"] : []),
     ...(threads.length ? ["threads"] : []),
@@ -237,6 +245,7 @@ export function attachments(
           ? ["mcp__factory_code__cloudwatch_status"]
           : []),
       ...(design ? ["mcp__factory_code__design_context"] : []),
+      ...(visuals.length ? ["mcp__factory_code__html_read"] : []),
       "mcp__factory_code__html_preview",
       "mcp__factory_code__html_render",
       "mcp__factory_code__factory_inspect",

@@ -159,6 +159,7 @@ export function ThreadList(
         marked: m.marked.includes(r.id),
         project: project?.name ?? "",
         ...(project?.profile && { profile: project.profile }),
+        ...(project?.image && { image: project.image }),
         status: visibleStatus(r, awaiting),
         label,
         age: showTime ? age(r.updated, m.sidebarNow) : "",

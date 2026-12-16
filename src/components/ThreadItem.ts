@@ -19,7 +19,16 @@ export function ProjectMark<M>(
   h: Html.H<M>,
   name: string,
   profile?: ProjectProfile,
+  image?: string,
 ) {
+  if (image && !profile?.icon && !profile?.color)
+    return h.img
+      .key(image)
+      .class(
+        "project-image tw:size-[16px] tw:flex-none tw:rounded-label tw:object-contain",
+      )
+      .attrs({ src: image, alt: "" });
+
   const initials = name.split(/[^a-z0-9]+/i).filter(Boolean);
 
   const short =
@@ -69,6 +78,7 @@ export const ThreadItem = Html.component({
     updated: Schema.Number,
     project: Schema.String,
     profile: Schema.optionalKey(ProjectProfile),
+    image: Schema.optionalKey(Schema.String),
     dropCount: Schema.Int,
     selected: Schema.Boolean,
     unread: Schema.Boolean,
@@ -154,7 +164,7 @@ export const ThreadItem = Html.component({
               .class("thread-icon tw:flex tw:items-center tw:gap-[5px]")
               .children(
                 pinned && Icon(h, "Pin", 12),
-                ProjectMark(h, project, h.props.profile),
+                ProjectMark(h, project, h.props.profile, h.props.image),
               ),
             h.span.class("thread-project tw:truncate").children(project),
             h.span

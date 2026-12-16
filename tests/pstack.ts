@@ -271,7 +271,36 @@ try {
   writeFileSync(join(home, "finish-questions"), "");
   await see("Waiting for your decisions");
   assert.match(await message.innerText(), /Keep this draft/);
+
+  for (const [width, height] of [
+    [320, 568],
+    [390, 356],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => {
+      const feed = document.querySelector(".feed");
+      const queue = document.querySelector('[aria-label="Queue follow-up"]');
+
+      if (!feed || !queue || feed.clientHeight < 48) return false;
+      const rect = queue.getBoundingClientRect();
+
+      return (
+        rect.top >= 0 &&
+        rect.bottom <= innerHeight &&
+        queue.contains(
+          document.elementFromPoint(
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2,
+          ),
+        )
+      );
+    });
+  }
+
   await click("Hide follow-up");
+  await button("Continue with answers").waitFor();
+  await page.setViewportSize({ width: 1360, height: 875 });
   await click("Resume follow-up draft");
   assert.match(await message.innerText(), /Keep this draft/);
   await message.fill("");

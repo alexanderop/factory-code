@@ -12,7 +12,7 @@ import { FileRequest } from "../../../shared/files.ts";
 import { Action, type Run } from "../../../shared/contracts.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import { active, type H } from "../../app/ui.ts";
-import { Msg, send, set, type Model } from "../../app/model.ts";
+import { checkoutKey, Msg, send, set, type Model } from "../../app/model.ts";
 
 const request = (id: string, request: FileRequest) =>
   send(Action.cases.Files.make({ id, request }));
@@ -123,6 +123,7 @@ export function fileBrowser(h: H, m: Model, r: Run, panel = false) {
   const pending = m.busy || !m.online;
   const locked = active(r) || r.archived || !!occupant(m.data.runs, r);
   const dirty = edited.has(m.openPath);
+  const moved = !!doc?.checkout && doc.checkout !== checkoutKey(r);
 
   const Reader = readerFor(m.openPath);
   const media = documentKind(m.openPath) === "media";
@@ -264,6 +265,13 @@ export function fileBrowser(h: H, m: Model, r: Run, panel = false) {
                     }),
                   mention,
                   Button(h, {
+                    label: "Compare with disk",
+                    icon: "FileDiff",
+                    variant: "icon",
+                    disabled: pending || !dirty || unsaved.includes(doc.path),
+                    onClick: Msg.CompareFile({ path: doc.path }),
+                  }),
+                  Button(h, {
                     label: dirty ? "Discard edits" : "Reload file",
                     variant: "plain",
                     onClick:
@@ -281,7 +289,11 @@ export function fileBrowser(h: H, m: Model, r: Run, panel = false) {
                     className: preview && !dirty ? "viewer-save" : "",
                     variant: "primary",
                     disabled:
-                      pending || locked || !dirty || unsaved.includes(doc.path),
+                      pending ||
+                      moved ||
+                      locked ||
+                      !dirty ||
+                      unsaved.includes(doc.path),
                     onClick: request(
                       id,
                       FileRequest.cases.Save.make({
@@ -292,6 +304,23 @@ export function fileBrowser(h: H, m: Model, r: Run, panel = false) {
                     ),
                   }),
                 ),
+                moved &&
+                  h.small(
+                    "This draft belongs to another checkout. Copy your edits before discarding it.",
+                  ),
+                dirty &&
+                  doc.disk &&
+                  h.details
+                    .class("disk-comparison")
+                    .attr("open", "")
+                    .children(
+                      h.summary(
+                        doc.disk.revision === doc.revision
+                          ? "On disk · original version"
+                          : "Changed on disk · your edits are preserved below",
+                      ),
+                      h.pre(doc.disk.text),
+                    ),
                 locked &&
                   h.small("Read only while the run is active or archived."),
                 h.div
@@ -304,7 +333,7 @@ export function fileBrowser(h: H, m: Model, r: Run, panel = false) {
                       original: doc.text,
                       path: doc.path,
                       text: doc.draft,
-                      locked: locked || pending,
+                      locked: moved || locked || pending,
                       location:
                         !pending && !preview && m.fileJump?.path === doc.path
                           ? m.fileJump.location

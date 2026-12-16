@@ -2,7 +2,10 @@ import {
   currentSurface,
   syncSurface,
 } from "../features/workspacePanel/state.ts";
-import { afterSteer } from "../features/threads/steering.ts";
+import {
+  afterSteer,
+  clearSubmittedDraft,
+} from "../features/threads/steering.ts";
 import { defaultPreview, besideFiles } from "../features/viewer/state.ts";
 import { FileRequest } from "../../shared/files.ts";
 import { setupBrief } from "../features/studio/setup.ts";
@@ -17,6 +20,7 @@ import {
   hasProjectFactory,
 } from "../../shared/contracts.ts";
 import {
+  checkoutKey,
   activeDraft,
   draftAddress,
   choose,
@@ -324,41 +328,7 @@ export function actionResult(
     SetPermission: () => ({ ...ready, modal: "" }),
     ReplyQuestion: () => ready,
     Steer: (action) => afterSteer(ready, action, ""),
-    Queue: ({ change }) => {
-      if (id !== current.thread) return idle;
-
-      if (QueueChange.guards.Add(change))
-        return {
-          ...ready,
-          modal:
-            current.modal === "Queue with thread access" ||
-            (current.modal === "Thread goal" && !!change.resumeToken) ||
-            current.modal === "Change goal" ||
-            current.modal === "Compact context"
-              ? ""
-              : current.modal,
-          queueCollapsed: false,
-          draft: current.draft === change.prompt ? "" : current.draft,
-          attachments: current.attachments.filter(
-            (f) => !change.attachments?.some((a) => a.id === f.id),
-          ),
-          recall: -1,
-        };
-
-      if (
-        QueueChange.guards.Edit(change) &&
-        current.modal === "Edit queued message"
-      )
-        return {
-          ...ready,
-          modal: "",
-          queueText: "",
-          queueItem: "",
-          queueAttachments: [],
-        };
-
-      return ready;
-    },
+    Queue: (action) => queueResult(ready, action),
     Publish: ({ publication }) =>
       id === current.thread
         ? {
@@ -400,6 +370,7 @@ export function actionResult(
             : undefined),
         };
 
+      const run = current.data.runs.find((r) => r.id === id);
       const read = FileRequest.guards.Read(request);
       const old = current.openPath === file.path;
 
@@ -412,7 +383,15 @@ export function actionResult(
 
       return {
         ...ready,
-        documents: [...documents, { ...file, id, draft: file.text }],
+        documents: [
+          ...documents,
+          {
+            ...file,
+            id,
+            draft: file.text,
+            ...(run && { checkout: checkoutKey(run) }),
+          },
+        ],
         ...(changed
           ? {
               paths: files.paths,
@@ -669,4 +648,43 @@ export function actionResult(
         ? choose({ ...closed, draft: "", filter: "Threads" }, id)
         : idle,
   });
+}
+
+export function queueResult(
+  m: Model,
+  { id, change }: Extract<Action, { _tag: "Queue" }>,
+): Model {
+  if (QueueChange.guards.Add(change)) {
+    const next = clearSubmittedDraft(m, id, change);
+
+    if (m.thread !== id) return next;
+
+    return {
+      ...next,
+      modal:
+        m.modal === "Queue with thread access" ||
+        (m.modal === "Thread goal" && !!change.resumeToken) ||
+        m.modal === "Change goal" ||
+        m.modal === "Compact context"
+          ? ""
+          : m.modal,
+      queueCollapsed: false,
+    };
+  }
+
+  if (
+    id === m.thread &&
+    QueueChange.guards.Edit(change) &&
+    m.modal === "Edit queued message" &&
+    m.queueItem === change.item
+  )
+    return {
+      ...m,
+      modal: "",
+      queueText: "",
+      queueItem: "",
+      queueAttachments: [],
+    };
+
+  return m;
 }

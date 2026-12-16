@@ -1,5 +1,5 @@
-import { Task } from "../../shared/tasks.ts";
-import { Book, DesignAction, emptyBook } from "../../shared/design.ts";
+import { Task, DesignWork } from "../../shared/tasks.ts";
+import { Book, emptyBook } from "../../shared/design.ts";
 import { IssueSnapshot } from "../../shared/issues.ts";
 import type { SnapshotWrite } from "../features/runs/linkedIssues.ts";
 import { PermissionMode } from "../../shared/permissions.ts";
@@ -560,7 +560,7 @@ export function openStore(home: string, providers: readonly string[]) {
       if (
         Task.guards.Design(task) &&
         task.status === "completed" &&
-        !DesignAction.guards.Create(task.action)
+        !DesignWork.guards.Create(task.action)
       )
         db.prepare(
           `DELETE FROM agent_tasks WHERE project=? AND id<>?

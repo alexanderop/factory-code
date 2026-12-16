@@ -235,9 +235,16 @@ try {
   await page.setViewportSize({ width: 1360, height: 875 });
   await send("Stop while pending");
   await button("Dev").waitFor();
+  await answer.fill("Keep this note after cancellation");
   await click("Stop");
   await see("Stopped by you.");
   assert.equal(await button("Dev").count(), 0);
+  await page.reload();
+  await see("Review unsent answers");
+  await page
+    .getByText(/Which branch.*Keep this note after cancellation/)
+    .waitFor();
+  assert.equal(await button("Send answers").count(), 0);
   await message.fill("/side Other task");
   await click("Ask in side chat");
   await click("Send question");

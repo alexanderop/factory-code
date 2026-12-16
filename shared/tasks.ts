@@ -1,11 +1,20 @@
 import { Schema as S } from "effect";
-import { DesignAction } from "./design.ts";
+import { DesignAction, Designer, Starter, researchActions } from "./design.ts";
 
-export const DesignWork = S.Union([
-  DesignAction.cases.Create,
-  DesignAction.cases.Research,
-  DesignAction.cases.Review,
-]);
+export const DesignWork = S.TaggedUnion({
+  ...researchActions,
+  // Historical activity is still readable. New prototypes are thread entries.
+  Create: {
+    provider: Designer,
+    brief: S.String,
+    base: S.String,
+    pair: S.Boolean,
+    setup: S.optionalKey(S.Boolean),
+    starter: S.optionalKey(Starter),
+    alternate: S.optionalKey(S.Boolean),
+    point: S.optionalKey(S.String),
+  },
+});
 
 export type DesignWork = typeof DesignWork.Type;
 
@@ -28,6 +37,9 @@ export const Task = S.TaggedUnion({
     ...fields,
     action: DesignWork,
     versions: S.Array(S.String),
+    progress: S.optionalKey(S.String),
+    bookRevision: S.optionalKey(S.Int),
+    chooseStyle: S.optionalKey(S.Boolean),
   },
   Evaluation: {
     ...fields,
@@ -47,6 +59,8 @@ export function designTitle(action: DesignWork) {
 
   if (DesignAction.guards.Review(action)) return "Check for design changes";
 
+  if (action.alternate) return "Generate another option";
+
   if (action.base) return "Generate revision";
 
   return action.pair ? "Generate 2 prototypes" : "Generate prototype";
@@ -57,14 +71,9 @@ export function taskAction(task: Task) {
 
   if (Task.guards.Evaluation(task)) return "View results";
 
-  if (task.status !== "completed")
-    return DesignAction.guards.Create(task.action)
-      ? "Edit brief"
-      : "Review request";
+  if (DesignWork.guards.Create(task.action)) return "View archive";
 
-  if (!DesignAction.guards.Create(task.action)) return "View system";
-
-  return task.versions.length > 1 ? "Compare prototypes" : "View prototype";
+  return task.status === "completed" ? "View system" : "Review request";
 }
 
 export function taskTitle(task: Task) {

@@ -21,14 +21,11 @@ export const request = Mount.makeStream(
               "X-Factory-Code": "1",
             },
             body: JSON.stringify(input),
-            // Send a submitted brief even when its surface closes immediately.
+            // Send a research request even when its surface closes immediately.
             // Only explicit Stop cancels work accepted by the workspace server.
-            signal: DesignAction.isAnyOf([
-              "Create",
-              "Research",
-              "Review",
-              "Stop",
-            ])(input.action)
+            signal: DesignAction.isAnyOf(["Research", "Review", "Stop"])(
+              input.action,
+            )
               ? null
               : signal,
           });

@@ -25,6 +25,7 @@ export type BrowserState = Pick<
   | "recording"
   | "recall"
   | "attachments"
+  | "documents"
   | "questionDrafts"
   | "drafts"
   | "draftGroup"
@@ -260,6 +261,7 @@ export function workspace(initial: Model, inputs: WorkspaceInputs) {
         recall: model.recall,
         attachments: model.attachments,
         drafts: model.drafts,
+        documents: model.documents,
         questionDrafts: model.questionDrafts,
         draftGroup: model.draftGroup,
         draftSlot: model.draftSlot,

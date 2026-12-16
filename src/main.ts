@@ -42,6 +42,7 @@ import {
 import {
   requestLayer,
   steerLayer,
+  turnLayer,
   dismissTaskLayer,
   cancelTransferLayer,
   snapshots,
@@ -94,6 +95,7 @@ const app = workspace(browserModel(), {
       previewLayer,
       requestLayer,
       steerLayer,
+      turnLayer,
       dismissTaskLayer,
       cancelTransferLayer,
       nativeLayer,

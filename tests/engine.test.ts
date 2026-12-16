@@ -1665,6 +1665,37 @@ describe("Studio creation and scope", () => {
   });
 });
 
+it("returns the original accepted run on retry, including after a restart", async () => {
+  const home = temporary();
+  const first = boot(home);
+  await until(first, "waiting");
+  const project = first.store.state().projects[0];
+
+  const request = Action.cases.Start.make({
+    submissionId: crypto.randomUUID(),
+    project: project.id,
+    revision: project.revision,
+    provider: "example",
+    prompt: promptExample,
+    from: "",
+    model: "",
+  });
+
+  const id = first.act(request);
+  expect(first.act(request)).toBe(id);
+  await until(first, "waiting", id);
+  first.close();
+  const second = boot(home);
+  expect(second.act(request)).toBe(id);
+  expect(() => second.act({ ...request, prompt: "different" })).toThrow(
+    /submission ID/,
+  );
+  expect(second.store.state().runs).toHaveLength(2);
+  const other = second.act({ ...request, submissionId: crypto.randomUUID() });
+  expect(other).not.toBe(id);
+  await until(second, "waiting", other);
+});
+
 it("persists thread settings and snooze across restart without invalidating approval", async () => {
   const home = temporary();
   const first = boot(home);

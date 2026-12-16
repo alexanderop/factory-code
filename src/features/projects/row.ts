@@ -26,12 +26,6 @@ function projectKey(mac: boolean, shortcut: string) {
   );
 }
 
-function projectMark(h: H, name: string) {
-  return /^factory[- ]code$/i.test(name)
-    ? h.img.attrs({ src: "/mark.svg", alt: "", width: "16", height: "16" })
-    : ProjectMark(h, name);
-}
-
 export function pickerRow(
   h: H,
   m: Model,
@@ -42,7 +36,7 @@ export function pickerRow(
 ) {
   const id = row.id !== scratchId ? row.id : undefined;
 
-  const profile = m.data.projects.find((p) => p.id === id)?.profile;
+  const project = m.data.projects.find((p) => p.id === id);
   const prefix = id ? (row.current ? "Current · Local · " : "Local · ") : "";
 
   const description = prefix + row.detail;
@@ -73,9 +67,7 @@ export function pickerRow(
     .children(
       row.icon
         ? Icon(h, row.icon, projects ? 16 : 17)
-        : profile?.icon || profile?.color
-          ? ProjectMark(h, row.label, profile)
-          : projectMark(h, row.label),
+        : ProjectMark(h, row.label, project?.profile, project?.image),
       h.span
         .class("picker-text")
         .children(

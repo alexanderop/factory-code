@@ -3,7 +3,8 @@ import {
   navigateHistory,
   historyTarget,
 } from "../src/features/threads/history.ts";
-import { Project } from "../shared/contracts.ts";
+import { Project, Action, QueueChange } from "../shared/contracts.ts";
+import { queueResult } from "../src/app/actionResult.ts";
 import {
   activeDraft,
   currentDrafts,
@@ -45,6 +46,42 @@ const start = fresh(
 
 const primary = activeDraft(start);
 const remote = { text: "Written elsewhere", note: "", commit: "", created: 23 };
+
+it("clears only submitted content after leaving a thread with an outstanding queue request", () => {
+  const sent = { id: "sent", name: "one", size: 3, type: "text/plain" };
+  const added = { ...sent, id: "added", name: "two" };
+
+  const action = Action.cases.Queue.make({
+    id: "origin",
+    revision: 1,
+    change: QueueChange.cases.Add.make({
+      provider: "codex",
+      model: "",
+      prompt: "Queued text",
+      attachments: [sent],
+    }),
+  });
+
+  const origin = {
+    ...remote,
+    note: "Keep my decision",
+    attachments: [sent, added],
+  };
+
+  const next = queueResult(
+    {
+      ...start,
+      draft: "Queued text",
+      attachments: [sent],
+      drafts: { origin },
+    },
+    action,
+  );
+
+  expect(next.drafts.origin).toEqual({ ...origin, attachments: [added] });
+  expect(next.draft).toBe("Queued text");
+  expect(next.attachments).toEqual([sent]);
+});
 
 it("walks saved drafts across slots and skips discarded or empty ones", () => {
   const second = blankDraft({ ...start, draft: "First" }, project.id);

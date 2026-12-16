@@ -7,18 +7,13 @@ import {
   DesignAction,
   type DesignRequest,
   type DesignReply,
-  type Concept,
-  type Version,
+  type Book,
+  needsStyle,
 } from "../../../shared/design.ts";
 import { scratchId } from "../../../shared/contracts.ts";
 import type { Store } from "../../ports.ts";
 import { changedSources, inspectEvidence } from "./evidence.ts";
-import {
-  designAgent,
-  readResearch,
-  readConcepts,
-  prototypeTask,
-} from "./agent.ts";
+import { designAgent, readResearch } from "./agent.ts";
 
 // Own jobs at the workspace server so changing tabs does not discard paid work.
 export function designJobs(store: Store, generate = designAgent) {
@@ -64,7 +59,7 @@ export function designJobs(store: Store, generate = designAgent) {
 
       const controller = new AbortController();
 
-      if (!is.Research(action) && !is.Create(action) && !is.Review(action))
+      if (!is.Research(action) && !is.Review(action))
         return designRequest(store, request, controller.signal, generate);
 
       const task = Task.cases.Design.make({
@@ -78,17 +73,14 @@ export function designJobs(store: Store, generate = designAgent) {
       });
 
       store.saveTask(task);
+
       const result = designRequest(store, request, controller.signal, generate);
       jobs.set(project, { controller, result, id: task.id });
 
       try {
         const reply = await result;
 
-        const versions = is.Create(action)
-          ? reply.book.versions.slice(0, action.pair ? 2 : 1).map((v) => v.id)
-          : [];
-
-        if (!closed) store.saveTask({ ...task, versions, status: "completed" });
+        if (!closed) store.saveTask({ ...task, status: "completed" });
 
         return reply;
       } catch (error) {
@@ -130,6 +122,20 @@ export async function designRequest(
   const conflict = "Design changed in another window. Reload before saving.";
 
   if (request.revision !== book.revision) throw Error(conflict);
+
+  function save(next: Book) {
+    signal.throwIfAborted();
+
+    if (
+      store.designBook(project).revision !== next.revision - 1 ||
+      !store
+        .state()
+        .projects.some((item) => item.id === project && item.path === p?.path)
+    )
+      throw Error(conflict);
+    store.saveDesign(project, next);
+  }
+
   const next = { ...book, revision: book.revision + 1 };
 
   if (is.Review(action)) {
@@ -145,7 +151,12 @@ export async function designRequest(
     );
 
     const { catalog, report } = readReview(raw, kit);
-    const candidate = await inspectEvidence(p.path, action.provider, catalog);
+    const checked = await inspectEvidence(p.path, action.provider, catalog);
+
+    const candidate =
+      kit.starter && needsStyle(checked)
+        ? { ...checked, starter: kit.starter }
+        : checked;
 
     if (
       candidate.tokens.length !== catalog.tokens.length ||
@@ -189,74 +200,11 @@ export async function designRequest(
       readResearch(raw),
     );
   } else if (is.Guidance(action)) next.guidance = action.text.trim();
-  else if (is.Create(action) || is.Save(action)) {
-    const base = book.versions.find((v) => v.id === action.base);
-
-    if (action.base && !base) throw Error("Select an existing prototype.");
-    const brief = is.Create(action) ? action.brief.trim() : "";
-
-    if (is.Create(action) && !brief)
-      throw Error("Describe the interaction to explore.");
-
-    const items: readonly Concept[] = is.Create(action)
-      ? readConcepts(
-          await generate(
-            p.path,
-            action.provider,
-            signal,
-            prototypeTask(book, brief, base, action.pair),
-          ),
-          action.pair,
-        )
-      : [action];
-
-    const series = base?.series ?? randomUUID();
-
-    const last = Math.max(
-      0,
-      ...book.versions.map((v) => (v.series === series ? v.revision : 0)),
-    );
-
-    const added = items.map((item, index): Version => {
-      const { html, title, description } = item;
-
-      if (!html.trim() || !title.trim() || Buffer.byteLength(html) > 262144)
-        throw Error("Use a title and self-contained HTML up to 256 KiB.");
-
-      return {
-        id: randomUUID(),
-        title,
-        description,
-        html,
-        brief,
-        provider: is.Create(action) ? action.provider : "Saved HTML",
-        series,
-        revision: last + index + 1,
-        created: Date.now(),
-        favorite: false,
-        system: book.kit?.created ?? 0,
-      };
-    });
-
-    next.versions = [...added, ...book.versions];
-  } else if (is.Favorite(action)) {
-    next.versions = book.versions.map((v) =>
-      v.id === action.id ? { ...v, favorite: !v.favorite } : v,
-    );
-  } else if (is.Delete(action)) {
+  else if (is.Delete(action)) {
     next.versions = book.versions.filter((v) => v.id !== action.id);
   }
 
-  signal.throwIfAborted();
-
-  if (
-    store.designBook(project).revision !== book.revision ||
-    !store
-      .state()
-      .projects.some((item) => item.id === project && item.path === p.path)
-  )
-    throw Error(conflict);
-  store.saveDesign(project, next);
+  save(next);
 
   return {
     book: next,

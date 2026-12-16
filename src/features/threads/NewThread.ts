@@ -230,7 +230,7 @@ export function DraftActions(h: H, m: Model) {
           p.id !== scratchId &&
             !p.example &&
             Button(h, {
-              label: "Project design",
+              label: "Design system",
               icon: "Palette",
               variant: "plain",
               onClick: Msg.OpenSurface({ tab: "Design" }),

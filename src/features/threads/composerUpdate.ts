@@ -25,7 +25,13 @@ import { goalReview, goalControl } from "./goals.ts";
 import { submitCommand } from "../context/commands.ts";
 import { selected, type Model } from "../../app/model.ts";
 import { linkFragment, openLink, draftFromLink } from "./links.ts";
-import { CopyLink, Request, SteerRequest, SaveStash } from "../../app/ports.ts";
+import {
+  CopyLink,
+  Request,
+  TurnRequest,
+  SteerRequest,
+  SaveStash,
+} from "../../app/ports.ts";
 
 function appendToDraft(
   m: Model,
@@ -117,6 +123,7 @@ export const composerUpdates = {
 
     if (
       !run ||
+      m.queuePending[run.id] ||
       m.steeringPending[run.id] ||
       m.data.steering?.[run.id]?.busy ||
       (!m.draft.trim() && !m.attachments.length) ||
@@ -209,7 +216,10 @@ export const composerUpdates = {
       }),
     });
 
-    return $.evolve({ busy: true, error: "" }).run(Request.make({ action }));
+    return $.evolve({
+      queuePending: { ...m.queuePending, [run.id]: true },
+      error: "",
+    }).run(TurnRequest.make({ action }));
   }),
   EditQueued: Workspace.update("EditQueued", ($, { item }) => {
     if ($.model.busy) return $.model;

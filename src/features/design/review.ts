@@ -93,7 +93,7 @@ export function review(h: H, m: Model, kit: System, project: string) {
                 action: DesignAction.cases.Apply.make({}),
               }),
             }),
-            h.small("Your saved prototypes and guidance stay intact."),
+            h.small("Your project guidance stays intact."),
           ),
         ),
     );

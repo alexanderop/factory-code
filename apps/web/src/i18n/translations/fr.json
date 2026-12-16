@@ -8796,6 +8796,24 @@
   "3a703b6967707a9a": "Erreur d’écriture IndexedDB inconnue",
   "95f022c48452dc26": "Erreur de suppression IndexedDB inconnue",
   "209af684ae725118": "Erreur de curseur IndexedDB inconnue",
+  "d8ceb811e0abb50a": "Copier le texte dans un nouveau brouillon de fabrique locale pour le vérifier",
+  "ce3f8d944ab50a0a": "Fabriques",
+  "7e19760ab838edcb": "Espace des fabriques",
+  "657858937f230e51": "Fabriques",
+  "b5d1246ffd3d1a1d": "Activité des agents",
+  "c8802a418e299335": "Ouvrir un brouillon de fabrique",
+  "d762e6ed9c16bd95": "Choisissez un projet pour vérifier son flux de travail, utiliser PStack intégré ou concevoir une fabrique.",
+  "5f6f945bcbdb9943": "Inspecter",
+  "e5ffbd5ecf382dad": "Projets locaux",
+  "b5340dae985c2000": "Ouvrez un projet Git local ou explorez l’espace d’exemple.",
+  "c095033bfc786cdc": "Espace des fabriques",
+  "46e4008c78ea788b": "Studio global",
+  "0b2c13b126d6f1df": "Paramètres globaux par défaut",
+  "a8a06b667bbbff7a": "Retour au chat",
+  "bd65a70a2043e1fe": "Factory Studio",
+  "d57910a5b91a2425": "Évaluations",
+  "75c616d50f136c15": "Connexion à l’espace local des fabriques…",
+  "152609e0842257f1": "Accueil de Factory Code",
   "3d972ff4e82a7a4a": "Le stockage sécurisé de l’app desktop n’est pas disponible dans ce contexte système.",
   "fc37d0dc21caa8aa": [
     [
@@ -21529,7 +21547,6 @@
   "5d79960ab601b701": "Choisir un raccourci",
   "2fbd421139ce3c29": "Revenir en arrière",
   "c4828c33d09ed09c": "Avancer",
-  "18600b36873c0a35": "Accueil T3 Code",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

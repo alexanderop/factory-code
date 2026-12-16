@@ -1,0 +1,43 @@
+name: Factory Code upstream check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "19 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-upstream-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preview the upstream merge
+        id: merge
+        run: |
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git refs/heads/main:refs/remotes/upstream/main
+          count=$(git rev-list --count HEAD..upstream/main)
+          echo "Incoming commits: $count" >> "$GITHUB_STEP_SUMMARY"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          git merge-tree --write-tree --name-only HEAD upstream/main
+          git -c user.name="Factory Code" -c user.email="ci@example.invalid" merge --no-commit --no-ff upstream/main
+      - uses: ./.github/actions/setup-ci-deps
+        if: steps.merge.outputs.count != '0'
+      - name: Check the T3 integration against the merged tree
+        if: steps.merge.outputs.count != '0'
+        run: |
+          vp run check apps/web/src/factories apps/web/src/components/ChatView.tsx apps/web/src/components/Sidebar.tsx apps/web/src/routes/__root.tsx scripts/dev-runner.ts scripts/lib/factory-workspace.ts
+          vp run factory:install
+          cd factory-workspace
+          pnpm exec playwright install --with-deps chromium
+          cd ..
+          vp run factory:check

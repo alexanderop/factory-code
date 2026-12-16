@@ -8819,6 +8819,24 @@
   "3a703b6967707a9a": "Unbekannter IndexedDB-Schreibfehler",
   "95f022c48452dc26": "Unbekannter IndexedDB-Fehler beim Entfernen",
   "209af684ae725118": "Unbekannter IndexedDB-Cursorfehler",
+  "d8ceb811e0abb50a": "Prompt zur Prüfung in einen neuen lokalen Factory-Entwurf kopieren",
+  "ce3f8d944ab50a0a": "Factories",
+  "7e19760ab838edcb": "Factory-Arbeitsbereich",
+  "657858937f230e51": "Factories",
+  "b5d1246ffd3d1a1d": "Agentenaktivität",
+  "c8802a418e299335": "Factory-Entwurf öffnen",
+  "d762e6ed9c16bd95": "Wähle ein Projekt, um den Workflow zu prüfen, das integrierte PStack zu nutzen oder eine Factory zu entwerfen.",
+  "5f6f945bcbdb9943": "Ansehen",
+  "e5ffbd5ecf382dad": "Lokale Projekte",
+  "b5340dae985c2000": "Öffne ein lokales Git-Projekt oder erkunde den Beispielarbeitsbereich.",
+  "c095033bfc786cdc": "Factory-Arbeitsbereich",
+  "46e4008c78ea788b": "Globales Studio",
+  "0b2c13b126d6f1df": "Globale Standards",
+  "a8a06b667bbbff7a": "Zurück zum Chat",
+  "bd65a70a2043e1fe": "Factory Studio",
+  "d57910a5b91a2425": "Evaluierungen",
+  "75c616d50f136c15": "Verbindung zum lokalen Factory-Arbeitsbereich wird hergestellt…",
+  "152609e0842257f1": "Factory Code-Startseite",
   "3d972ff4e82a7a4a": "Der sichere Desktop-Speicher ist in diesem Systemkontext nicht verfügbar.",
   "fc37d0dc21caa8aa": [
     [
@@ -21501,7 +21519,6 @@
   "5d79960ab601b701": "Tastenkürzel wählen",
   "2fbd421139ce3c29": "Zurück",
   "c4828c33d09ed09c": "Vorwärts",
-  "18600b36873c0a35": "T3-Code-Startseite",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

@@ -1,3 +1,4 @@
+import { FactoryDraft } from "../factories/FactoryWorkspace";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -4361,6 +4362,21 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                               />
                             ) : null}
+                            {composerMounted &&
+                              !embedded &&
+                              !backgroundThread &&
+                              !poppedOut &&
+                              !activeProjectIsScratch &&
+                              activeProject &&
+                              activeProject.environmentId === primaryEnvironment?.environmentId && (
+                                <FactoryDraft
+                                  path={
+                                    activeProject.repositoryIdentity?.rootPath ??
+                                    activeProject.workspaceRoot
+                                  }
+                                  readPrompt={() => promptRef.current}
+                                />
+                              )}
                             {!composerMounted ? null : (
                               <ChatComposer
                                 canOperateThread={canOperateThread}

@@ -8746,6 +8746,24 @@
   "3a703b6967707a9a": "Error de escritura desconocido de IndexedDB",
   "95f022c48452dc26": "Error de eliminación desconocido de IndexedDB",
   "209af684ae725118": "Error de cursor desconocido de IndexedDB",
+  "d8ceb811e0abb50a": "Copiar el texto a un nuevo borrador de fábrica local para revisarlo",
+  "ce3f8d944ab50a0a": "Fábricas",
+  "7e19760ab838edcb": "Espacio de fábricas",
+  "657858937f230e51": "Fábricas",
+  "b5d1246ffd3d1a1d": "Actividad de agentes",
+  "c8802a418e299335": "Abrir borrador de fábrica",
+  "d762e6ed9c16bd95": "Elige un proyecto para revisar su flujo, usar PStack integrado o diseñar una fábrica.",
+  "5f6f945bcbdb9943": "Inspeccionar",
+  "e5ffbd5ecf382dad": "Proyectos locales",
+  "b5340dae985c2000": "Abre un proyecto Git local o explora el espacio de ejemplo.",
+  "c095033bfc786cdc": "Espacio de fábricas",
+  "46e4008c78ea788b": "Estudio global",
+  "0b2c13b126d6f1df": "Valores globales",
+  "a8a06b667bbbff7a": "Volver al chat",
+  "bd65a70a2043e1fe": "Factory Studio",
+  "d57910a5b91a2425": "Evaluaciones",
+  "75c616d50f136c15": "Conectando al espacio de fábricas local…",
+  "152609e0842257f1": "Inicio de Factory Code",
   "3d972ff4e82a7a4a": "El almacenamiento seguro del escritorio no está disponible en este contexto del sistema.",
   "fc37d0dc21caa8aa": [
     [
@@ -21408,7 +21426,6 @@
   "5d79960ab601b701": "Elegir atajo",
   "2fbd421139ce3c29": "Atrás",
   "c4828c33d09ed09c": "Adelante",
-  "18600b36873c0a35": "Inicio de T3 Code",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

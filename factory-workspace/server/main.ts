@@ -81,7 +81,7 @@ const serve = Effect.gen(function* () {
   if (address && !Predicate.isString(address)) {
     const origin = "http://127.0.0.1:" + address.port;
     browsers.start(origin);
-    aws.start(origin);
+    aws?.start(origin);
   }
 
   engine.initialize();
@@ -157,7 +157,7 @@ const home = resolve(
 );
 
 const browsers = browserHost(home);
-const aws = awsHost();
+const aws = process.env.FACTORY_CODE_PARENT ? undefined : awsHost();
 
 export async function runServer(demo?: Dependencies["workers"]["demo"]) {
   await Effect.runPromise(
@@ -167,7 +167,7 @@ export async function runServer(demo?: Dependencies["workers"]["demo"]) {
           engineLayer(
             home,
             tokens,
-            agentWithBrowser(browsers.grant, aws.grant),
+            agentWithBrowser(browsers.grant, aws?.grant),
             demo,
           ),
         ),

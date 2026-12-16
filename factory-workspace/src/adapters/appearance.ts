@@ -22,7 +22,9 @@ function restore() {
 
     return { ...parsed, custom: parsed.custom.filter(valid) };
   } catch {
-    return defaults;
+    return document.querySelector('meta[name="factory-parent"]')
+      ? { ...defaults, mode: "system" as const }
+      : defaults;
   }
 }
 

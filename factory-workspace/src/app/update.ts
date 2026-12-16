@@ -97,6 +97,7 @@ import {
   defaultsForm,
   selected,
   draftMode,
+  modeFor,
 } from "./model.ts";
 import { FileRequest } from "../../shared/files.ts";
 import {
@@ -1187,8 +1188,51 @@ export const update = Workspace.update({
       ? $.model
       : $.evolve({ busy: true, error: "" }).run(Request.make({ action }));
   },
+  HostDraft: ($, { path, prompt, pstack }) => {
+    if ($.model.busy || !$.model.online)
+      return $.evolve({
+        error: "Wait for the current action and open the factory draft again.",
+      });
+
+    return $.evolve({
+      busy: true,
+      hostDraft: { path, prompt, pstack },
+      error: "",
+    }).run(Request.make({ action: Action.cases.Add.make({ path }) }));
+  },
   Done: ($, result) => {
     const next = actionResult($.model, result);
+    const handoff = $.model.hostDraft;
+
+    if (
+      handoff &&
+      Action.guards.Add(result.action) &&
+      handoff.path === result.action.path
+    ) {
+      const base = { ...next, hostDraft: null };
+
+      if (
+        !result.id ||
+        !base.data.projects.some((project) => project.id === result.id)
+      ) {
+        return {
+          ...base,
+          error:
+            "Could not open this factory project. Your original draft is unchanged.",
+        };
+      }
+
+      const draft = fresh(base, result.id, "", crypto.randomUUID());
+
+      if (!handoff.pstack) return { ...draft, draft: handoff.prompt };
+
+      return {
+        ...draft,
+        ...modeFor(draft, true),
+        workflow: "pstack",
+        draft: handoff.prompt,
+      };
+    }
 
     if (
       !next.thread ||
@@ -1207,6 +1251,7 @@ export const update = Workspace.update({
   },
   Error: ($, { message }) => {
     const failure = {
+      hostDraft: null,
       error: message,
       busy: false,
       fileJump: null,

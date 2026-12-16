@@ -1,3 +1,4 @@
+import { factoryHost } from "./factoryHost.ts";
 import { submission, confirmedStart } from "./submissions.ts";
 import { RunningShells } from "../../shared/terminal.ts";
 import { ReplyPreview } from "../../shared/streaming.ts";
@@ -240,6 +241,7 @@ export const snapshots = Stream.callback<Msg>((queue) =>
             Msg.Error({ message: "Could not list installed editors." }),
           ),
         );
+      const host = factoryHost((msg) => Queue.offerUnsafe(queue, msg));
       const stream = new EventSource("/api/events");
       let loaded = false;
       const shells = S.decodeUnknownSync(S.fromJsonString(RunningShells));
@@ -295,6 +297,7 @@ export const snapshots = Stream.callback<Msg>((queue) =>
               : Msg.Live({ state, stored: loadDrafts(state.database) }),
           );
           loaded = true;
+          host?.publish(state);
         } catch {
           Queue.offerUnsafe(
             queue,
@@ -303,9 +306,15 @@ export const snapshots = Stream.callback<Msg>((queue) =>
         }
       };
 
-      stream.onerror = () => Queue.offerUnsafe(queue, Msg.Lost());
+      stream.onerror = () => {
+        host?.offline();
+        Queue.offerUnsafe(queue, Msg.Lost());
+      };
 
-      return () => stream.close();
+      return () => {
+        host?.close();
+        stream.close();
+      };
     }),
     (release) => Effect.sync(release),
   ),

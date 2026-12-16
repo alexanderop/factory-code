@@ -8774,6 +8774,24 @@
   "3a703b6967707a9a": "Erro desconhecido de gravação do IndexedDB",
   "95f022c48452dc26": "Erro desconhecido de remoção do IndexedDB",
   "209af684ae725118": "Erro desconhecido de cursor do IndexedDB",
+  "d8ceb811e0abb50a": "Copiar o texto para um novo rascunho de fábrica local para revisão",
+  "ce3f8d944ab50a0a": "Fábricas",
+  "7e19760ab838edcb": "Espaço de fábricas",
+  "657858937f230e51": "Fábricas",
+  "b5d1246ffd3d1a1d": "Atividade dos agentes",
+  "c8802a418e299335": "Abrir rascunho de fábrica",
+  "d762e6ed9c16bd95": "Escolha um projeto para revisar o fluxo, usar o PStack integrado ou criar uma fábrica.",
+  "5f6f945bcbdb9943": "Inspecionar",
+  "e5ffbd5ecf382dad": "Projetos locais",
+  "b5340dae985c2000": "Abra um projeto Git local ou explore o espaço de exemplo.",
+  "c095033bfc786cdc": "Espaço de fábricas",
+  "46e4008c78ea788b": "Estúdio global",
+  "0b2c13b126d6f1df": "Padrões globais",
+  "a8a06b667bbbff7a": "Voltar ao chat",
+  "bd65a70a2043e1fe": "Factory Studio",
+  "d57910a5b91a2425": "Avaliações",
+  "75c616d50f136c15": "Conectando ao espaço de fábricas local…",
+  "152609e0842257f1": "Início do Factory Code",
   "3d972ff4e82a7a4a": "O armazenamento seguro do desktop não está disponível neste contexto do sistema.",
   "fc37d0dc21caa8aa": [
     [
@@ -21437,7 +21455,6 @@
   "5d79960ab601b701": "Escolher atalho",
   "2fbd421139ce3c29": "Voltar",
   "c4828c33d09ed09c": "Avançar",
-  "18600b36873c0a35": "Início do T3 Code",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

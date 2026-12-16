@@ -531,10 +531,14 @@ export const Model = S.Struct({
   data: State,
   globalMode: Mode,
   globalEnabled: S.Boolean,
+  hostDraft: S.NullOr(
+    S.Struct({ path: S.String, prompt: S.String, pstack: S.Boolean }),
+  ),
   loaded: S.Boolean,
   online: S.Boolean,
   busy: S.Boolean,
   editors: S.Array(S.String),
+  embedded: S.Boolean,
   desktop: S.Boolean,
   mac: S.Boolean,
   narrow: S.Boolean,
@@ -715,10 +719,12 @@ export const initial: Model = {
       factory: null,
     },
   },
+  hostDraft: null,
   loaded: false,
   online: false,
   busy: false,
   editors: [],
+  embedded: false,
   desktop: false,
   mac: false,
   narrow: false,
@@ -750,6 +756,7 @@ export const initial: Model = {
 };
 
 export const Msg = UiSchema.TaggedEnum({
+  HostDraft: { path: S.String, prompt: S.String, pstack: S.Boolean },
   HideTaskNotice: { id: S.String },
   OpenTask: { id: S.String },
   DismissTask: { id: S.String },

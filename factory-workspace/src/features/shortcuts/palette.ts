@@ -78,7 +78,7 @@ function extraActions(m: Model): PaletteItem[] {
       icon: "Cloud",
       label: "AWS CloudWatch Logs",
       message: Msg.OpenSurface({ tab: "CloudWatch" }),
-      available: !!run && localThread(run) && !run.design,
+      available: availability(m).CloudWatch,
     },
     {
       icon: "FolderGit2",

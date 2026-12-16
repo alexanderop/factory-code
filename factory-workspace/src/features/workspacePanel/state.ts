@@ -35,7 +35,7 @@ export function availability(m: Model): Record<Surface, boolean> {
       p.id !== scratchId &&
       !p.example &&
       (r ? localThread(r) && !r.design : m.runner === "local"),
-    CloudWatch: !!r && localThread(r) && !r.design,
+    CloudWatch: !m.embedded && !!r && localThread(r) && !r.design,
     Terminal: canOpenTerminal(m),
     Files: workspace && !r.missing,
     Diff: !!r && !r.cloud && !r.missing && !r.folder,

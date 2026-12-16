@@ -250,6 +250,7 @@ export function browserModel(): Model {
     terminals: terminalLayouts(),
     panels: readPanels(),
     viewport: window.innerWidth,
+    embedded: !!document.querySelector('meta[name="factory-parent"]'),
     desktop: !!window.factoryCodeDesktop,
     mac:
       window.factoryCodeDesktop?.mac ??

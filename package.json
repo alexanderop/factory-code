@@ -3,6 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "upstream:check": "git fetch --no-tags https://github.com/pingdotgg/t3code.git refs/heads/main:refs/remotes/upstream/main && git log --oneline --first-parent HEAD..upstream/main && git merge-tree --write-tree --name-only HEAD upstream/main",
+    "upstream:sync": "git diff --quiet HEAD -- && pnpm run upstream:check && git merge --no-ff --no-edit upstream/main",
+    "factory:smoke": "cd factory-workspace && node tests/t3.ts",
+    "factory:install": "cd factory-workspace && pnpm install --frozen-lockfile",
+    "factory:check": "cd factory-workspace && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:journeys localFactory pstack evaluations activity",
     "prepare": "vp config --no-agent",
     "dev": "node scripts/dev-runner.ts dev",
     "profile:startup": "node scripts/profile-startup.mjs",

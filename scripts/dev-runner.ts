@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { startFactoryWorkspace } from "./lib/factory-workspace.ts";
 import * as NodeOS from "node:os";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
@@ -812,10 +813,16 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   // Trim before choosing: `--home-dir ""` is not a selection, and treating it
   // as one would skip the worktree default and land on the shared home —
   // exactly the outcome this precedence exists to prevent.
+  const localFactory =
+    (input.mode === "dev" || input.mode === "dev:desktop") &&
+    !input.share &&
+    input.devUrl === undefined;
   const resolvedT3Home =
     (input.t3Home?.trim() || undefined) ??
     worktreeHome ??
-    (hostEnvironment.T3CODE_HOME?.trim() || undefined);
+    (localFactory
+      ? (yield* Path.Path).join(yield* HostProcess.HomeDirectory, ".factory-code-t3")
+      : hostEnvironment.T3CODE_HOME?.trim() || undefined);
   const env = yield* createDevRunnerEnv({
     mode: input.mode,
     baseEnv: hostEnvironment,
@@ -948,6 +955,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
     env,
   });
 
+  const factoryExit = localFactory ? yield* startFactoryWorkspace(env, baseDir) : Effect.never;
   const args = [...(built ? BUILT_DEV_ARGS : MODE_ARGS[input.mode]), ...input.runArgs];
   const spawnCommand = yield* resolveSpawnCommand("vp", args, { env });
   const processContext = {
@@ -994,6 +1002,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
         }),
     ),
     Effect.raceFirst(enforceDevMemoryLimit(memoryLimitBytes)),
+    Effect.raceFirst(factoryExit),
   );
   if (exitCode !== 0) {
     return yield* new DevRunnerProcessExitError({

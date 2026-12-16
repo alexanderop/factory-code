@@ -105,22 +105,24 @@ function launcher(h: H, m: Model, panel: Panel, menu: boolean) {
             h.span("Reopen " + last.tab),
             shortcut && h.kbd(shortcut),
           ),
-      Surface.literals.map((tab) => {
-        const { icon, key, reason } = definitions[tab];
+      Surface.literals
+        .filter((tab) => tab !== "CloudWatch" || !m.embedded)
+        .map((tab) => {
+          const { icon, key, reason } = definitions[tab];
 
-        return h.button
-          .key(tab)
-          .class("surface-choice")
-          .attrs({
-            type: "button",
-            "aria-label": tab,
-            "data-surface-key": key,
-            title: available[tab] ? tab : reason,
-          })
-          .disabled(!available[tab])
-          .on("click", Msg.OpenSurface({ tab, add: true }))
-          .children(Icon(h, icon, 17), h.span(tab), h.kbd(key));
-      }),
+          return h.button
+            .key(tab)
+            .class("surface-choice")
+            .attrs({
+              type: "button",
+              "aria-label": tab,
+              "data-surface-key": key,
+              title: available[tab] ? tab : reason,
+            })
+            .disabled(!available[tab])
+            .on("click", Msg.OpenSurface({ tab, add: true }))
+            .children(Icon(h, icon, 17), h.span(tab), h.kbd(key));
+        }),
     );
 }
 

@@ -138,6 +138,10 @@ export function listener(
   aws?: AwsHost,
 ) {
   const { store } = engine;
+  const parent = process.env.FACTORY_CODE_PARENT;
+
+  if (parent && !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(parent))
+    throw Error("Invalid factory parent origin.");
   const icons = projectIcons();
 
   function snapshot() {
@@ -784,6 +788,27 @@ export function listener(
           "Content-Type",
           types.get(extname(file)) ?? "application/octet-stream",
         );
+
+        if (parent && url === "/") {
+          const policy = String(res.getHeader("Content-Security-Policy"));
+          res.setHeader(
+            "Content-Security-Policy",
+            policy.replace(
+              "frame-ancestors 'none'",
+              "frame-ancestors " + parent,
+            ),
+          );
+          res.setHeader("Cache-Control", "no-store");
+          res.end(
+            readFileSync(file, "utf8").replace(
+              "<head>",
+              '<head><meta name="factory-parent" content="' + parent + '">',
+            ),
+          );
+
+          return;
+        }
+
         res.end(readFileSync(file));
       } catch (e) {
         send(res, explain(e).slice(0, 800), 400);

@@ -352,6 +352,7 @@ export default defineConfig({
   },
   fmt: {
     ignorePatterns: [
+      "factory-workspace/**",
       ".repos/**",
       "infra/task-cache/vendor/**",
       // Macroscope requires one glob per line; Markdown formatting corrupts it.
@@ -389,6 +390,7 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns: [
+      "factory-workspace/**",
       ".repos",
       ".repos/**",
       "infra/task-cache/vendor/**",

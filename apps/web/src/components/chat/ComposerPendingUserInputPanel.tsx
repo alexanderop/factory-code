@@ -74,7 +74,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   );
 });
 
-const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
+export const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
   prompt,
   cwd,
   threadRef,
@@ -86,9 +86,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onAdvance,
   onDismiss,
 }: {
-  prompt: PendingUserInput;
+  prompt: Pick<PendingUserInput, "requestId" | "questions" | "responseCapability" | "dismissible">;
   cwd: string | undefined;
-  threadRef: ScopedThreadRef;
+  threadRef?: ScopedThreadRef;
   disabled: boolean;
   isResponding: boolean;
   answers: Record<string, PendingUserInputDraftAnswer>;
@@ -196,6 +196,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       if (event.defaultPrevented) return;
       const target = event.target;
       if (isInSideChatPane(target)) return;
+      const modal = ownerDocument.querySelector("dialog:modal");
+      if (modal && !modal.contains(optionsRef.current)) return;
       // Focus starts in the answer box, where a bare digit types, so a modifier selects there.
       let digit: number;
       if (isComposerEditorElement(target)) {
@@ -431,7 +433,7 @@ function isComposerEditorElement(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
     !isInSideChatPane(target) &&
-    target.closest('[data-testid="composer-editor"]') !== null
+    target.closest('[data-testid="composer-editor"], [data-pending-user-input-answer]') !== null
   );
 }
 

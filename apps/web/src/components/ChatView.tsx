@@ -3518,7 +3518,21 @@ export default function ChatView(props: ChatViewProps) {
     scrollToEnd,
     setThreadError,
   });
+  const execution = Plugins.useExecution(
+    routeThreadKey,
+    composerMounted &&
+      !embedded &&
+      !backgroundThread &&
+      !poppedOut &&
+      !activeProjectIsScratch &&
+      activeProject &&
+      activeProject.environmentId === primaryEnvironment?.environmentId
+      ? (activeProject.repositoryIdentity?.rootPath ?? activeProject.workspaceRoot)
+      : null,
+    () => promptRef.current,
+  );
   const { onSend, captureDetachedSend } = useComposerSend({
+    execution: execution.action,
     environmentId,
     workspaceMissing: missingWorkspace !== null,
     routeThreadKey,
@@ -4362,23 +4376,9 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                               />
                             ) : null}
-                            {composerMounted &&
-                              !embedded &&
-                              !backgroundThread &&
-                              !poppedOut &&
-                              !activeProjectIsScratch &&
-                              activeProject &&
-                              activeProject.environmentId === primaryEnvironment?.environmentId && (
-                                <Plugins.Composer
-                                  path={
-                                    activeProject.repositoryIdentity?.rootPath ??
-                                    activeProject.workspaceRoot
-                                  }
-                                  readPrompt={() => promptRef.current}
-                                />
-                              )}
                             {!composerMounted ? null : (
                               <ChatComposer
+                                executionControl={execution.control}
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
@@ -4557,7 +4557,12 @@ export default function ChatView(props: ChatViewProps) {
                             data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
                             className="relative z-0"
                           >
-                            {showComposerContextStrip && (
+                            {execution.action && (
+                              <div className="px-3 py-1.5 text-xs text-muted-foreground">
+                                {execution.action.description}
+                              </div>
+                            )}
+                            {!execution.action && showComposerContextStrip && (
                               <div className="pointer-events-auto">
                                 <BranchToolbar
                                   forceNewWorktree={multipleModelSelections !== null}

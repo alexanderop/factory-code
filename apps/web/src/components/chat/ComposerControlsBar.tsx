@@ -41,6 +41,7 @@ import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 const MODEL_TRIGGER_STATES = "data-popup-open:bg-accent data-popup-open:text-foreground";
 
 export function ComposerControlsBar(props: {
+  executionControl: ChatComposerProps["executionControl"];
   environmentId: EnvironmentId;
   workspaceCwd: string | null;
   routeKind: ChatComposerProps["routeKind"];
@@ -251,6 +252,8 @@ export function ComposerControlsBar(props: {
       {...(onAddProvider ? { onAddProvider } : {})}
     />
   );
+  const execution = props.executionControl;
+  if (execution?.selected) return execution.menu;
   return showProviderUnavailable ? (
     <ComposerControl
       type="button"
@@ -268,6 +271,7 @@ export function ComposerControlsBar(props: {
     </ComposerControl>
   ) : (
     <>
+      {execution?.menu}
       {composerModelPicker}
 
       <>

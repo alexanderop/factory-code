@@ -787,6 +787,8 @@ The [PStack blueprint](pstack/factory.yaml) works without a plugin install or ne
 
 ## Follow a local factory run
 
+When a project ends at a stage with the ID `blocked` whose routes all lead to `end`, Factory Code marks the work **Blocked** and pauses queued follow-ups. Review the report before resuming the queue. An intermediate stage with a recovery route can still continue normally.
+
 Without a saved or global override, new local threads select the detected factory by default. Existing direct chats keep using their original workflow. If a factory is detected, **Copy request to factory draft** opens the latest text request in a separate draft for review. It leaves the original worktree and conversation in place. Requests with attachments or thread references offer a blank draft instead. If the manifest fails validation, the chat shows the error and **Refresh factory** checks the project again after a fix.
 
 Open a trusted Git project with a supported `factory/factory.yaml`. Choose **Local** and the project factory under the composer. The workflow button above the prompt opens the blueprint. Check its stages, workers and approval gates before sending a request. **Factory defaults** uses the configured harness per worker.

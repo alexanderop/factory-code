@@ -167,7 +167,7 @@ export function selection(f: Factory, p: Progress) {
   return p.plan.stages.flatMap((id) => f.steps.filter((s) => s.id === id));
 }
 
-function stageHooks(f: Factory, s: Stage) {
+export function stageHooks(f: Factory, s: Stage) {
   const worker = f.workers.find((w) => w.id === s.worker);
 
   if (f.sketchcastRunner && worker?.role === "foreman") return [];

@@ -1,3 +1,6 @@
+.topbar.host-studio {
+  display: none;
+}
 .studio {
   min-width: 0;
 }

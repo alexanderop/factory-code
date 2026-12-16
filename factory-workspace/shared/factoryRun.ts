@@ -2,15 +2,23 @@ import { needsAnswer } from "./questions.ts";
 import { currentCursor } from "./recovery.ts";
 import type { Entry, Factory, Run, Stage } from "./contracts.ts";
 
+// A project can also use "blocked" as an intermediate step before recovery.
+export function isBlockedStage(factory: Factory | undefined, id?: string) {
+  if (!factory || id !== "blocked") return false;
+
+  if (factory.builtIn) return true;
+  const step = factory.steps.find((s) => s.id === id);
+
+  return (
+    !!factory.path && !!step && step.edges.every((edge) => edge.to === "end")
+  );
+}
+
 // A blocked report ends execution successfully but leaves the user's task open.
 export function blocked(
   run: Pick<Run, "status"> & Partial<Pick<Run, "stage" | "factory">>,
 ) {
-  return (
-    run.status === "completed" &&
-    !!run.factory?.builtIn &&
-    run.stage === "blocked"
-  );
+  return run.status === "completed" && isBlockedStage(run.factory, run.stage);
 }
 
 // Persistence records process state. All activity surfaces use the same
@@ -113,6 +121,7 @@ export function nextStep(f: Factory, step: Stage) {
 
 export interface Visit {
   start: Entry;
+  reply?: Entry;
   result?: Entry;
   gate?: Entry;
   answer?: Entry;
@@ -158,6 +167,9 @@ export function factoryProgress(factory: Factory, run?: Run) {
     if (!last) continue;
 
     switch (event.kind) {
+      case "steer":
+        if (event.stageAnswer?.required) last.reply = event;
+        break;
       case "result":
         last.result = event;
         break;
@@ -183,10 +195,32 @@ export function factoryProgress(factory: Factory, run?: Run) {
   const active = run?.status === "running" || run?.status === "waiting";
   const failed = run?.status === "failed" || run?.status === "interrupted";
 
+  const visitStatus = (visit: Visit) => {
+    if (visit.error) return "failed";
+    const current = visit === trail.at(-1) && run?.stage === visit.start.stage;
+
+    if (current && blocked(run)) return "blocked";
+
+    if (current && run.status === "cancelled") return "cancelled";
+
+    if (visit.answer) return "answered";
+
+    if (visit.gate && current) return run.status;
+
+    if (visit.result) return "completed";
+
+    if (current) return visibleStatus(run);
+
+    return visit.reply ? "answered" : "interrupted";
+  };
+
   const status = (step: Stage) => {
     const last = visits.get(step.id)?.at(-1);
 
     if (run && blocked(run) && run.stage === step.id) return "blocked";
+
+    if (last && last === trail.at(-1) && run?.status === "cancelled")
+      return "cancelled";
 
     if (last?.result) return "completed";
 
@@ -211,6 +245,7 @@ export function factoryProgress(factory: Factory, run?: Run) {
     plan,
     routing,
     status,
+    visitStatus,
     gates,
     completed,
   };

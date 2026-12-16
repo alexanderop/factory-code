@@ -1,3 +1,4 @@
+import type { ExecutionControl } from "@factory-code/plugin-host/web";
 import { copySnapshot } from "./copySnapshot";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";
@@ -477,6 +478,7 @@ export interface ChatComposerHandle {
 }
 
 export interface ChatComposerProps {
+  readonly executionControl?: ExecutionControl | null;
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
   canOperateThread: boolean;
@@ -3272,6 +3274,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
+        executionControl={props.executionControl}
         environmentId={environmentId}
         workspaceCwd={gitCwd}
         routeKind={typeof composerDraftTarget === "string" ? "draft" : routeKind}

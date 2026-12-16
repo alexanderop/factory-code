@@ -533,6 +533,7 @@ export const Model = S.Struct({
   globalEnabled: S.Boolean,
   hostDraft: S.NullOr(
     S.Struct({
+      studio: S.Boolean,
       path: S.String,
       prompt: S.String,
       source: S.NullOr(FactorySource),
@@ -761,6 +762,7 @@ export const initial: Model = {
 
 export const Msg = UiSchema.TaggedEnum({
   HostDraft: {
+    studio: S.Boolean,
     path: S.String,
     prompt: S.String,
     source: S.NullOr(FactorySource),

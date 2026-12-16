@@ -1,3 +1,5 @@
+import { previewFor } from "../features/activity/replies.ts";
+import { hostRun } from "../adapters/hostRun.ts";
 import { taskMenu } from "../features/tasks/view.ts";
 import { promptIndex } from "../features/threads/promptIndex.ts";
 import { historyTarget } from "../features/threads/history.ts";
@@ -67,6 +69,7 @@ export function view(h: H, m: Model) {
     (m.section === "Studio" || m.section === "Global Studio") &&
     !!target.factory;
 
+  const studioBar = m.embedded && editing && "host-studio";
   const panel = panelOf(m);
 
   const panelAvailable =
@@ -117,7 +120,30 @@ export function view(h: H, m: Model) {
         )
         .attr("inert", m.modal ? "" : undefined)
         .children(
-          h.header.class("topbar").children(
+          m.embedded &&
+            r?.factory.path &&
+            !r.cloud &&
+            m.section === "Activity" &&
+            !show &&
+            h.span
+              .key("host-run-" + r.id)
+              .attr("hidden", "")
+              .onMount(
+                hostRun({
+                  run: r,
+                  disabled: m.busy || !m.online || !!m.modal,
+                  covered:
+                    !!m.modal ||
+                    !!m.data.approvals?.some((job) => job.id === r.id) ||
+                    m.followUp,
+                  tools: m.activity.tools,
+                  stopping:
+                    m.stopping[r.id] ===
+                    r.entries.findLastIndex((e) => e.kind === "request"),
+                  preview: previewFor(m, r) ?? null,
+                }),
+              ),
+          h.header.class("topbar", studioBar).children(
             !width &&
               Button(h, {
                 label: "Show sidebar",
@@ -126,7 +152,8 @@ export function view(h: H, m: Model) {
                 icon: "PanelLeft",
                 variant: "icon",
               }),
-            !m.narrow &&
+            !m.embedded &&
+              !m.narrow &&
               h.div.class("chat-history").children(
                 Button(h, {
                   label: "Go back in chats",
@@ -277,7 +304,8 @@ export function view(h: H, m: Model) {
                   !r.cloud &&
                   m.section === "Activity" &&
                   (r.factory.path
-                    ? (!show || panel.active !== "Factory") &&
+                    ? (!m.embedded || show) &&
+                      (!show || panel.active !== "Factory") &&
                       factoryLink(h, r.factory, r)
                     : directFactoryNotice(h, m, r, p)),
                 editing

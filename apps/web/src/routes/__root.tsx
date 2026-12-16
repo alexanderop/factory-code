@@ -38,7 +38,7 @@ import { DesktopAppActivationCoordinator } from "../components/desktop/DesktopAp
 import { DesktopWebLinkCoordinator } from "../components/desktop/DesktopWebLinkCoordinator";
 import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
-import { isShellLessPage } from "../components/sidebar/mainAppLocation";
+import { isAppModalPage, isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
@@ -226,9 +226,11 @@ function RootRouteBranch() {
   const appShell = (
     <CommandPalette>
       {/* Setup starts with an empty workspace, so the Welcome page has no thread list. */}
-      <Plugins.Root>
+      <Plugins.Root routeKey={isAppModalPage(pathname) || pathname === "/" ? "" : pathname}>
         <AppSidebarLayout showSidebar={!isWelcome}>
-          <Outlet />
+          <Plugins.Content>
+            <Outlet />
+          </Plugins.Content>
         </AppSidebarLayout>
       </Plugins.Root>
       {/* Beside the layout, so a pop-out does not read the main window's sidebar state. */}

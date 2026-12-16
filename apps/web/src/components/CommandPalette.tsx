@@ -1,3 +1,4 @@
+import { Plugins } from "../plugins";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
@@ -2069,6 +2070,17 @@ function OpenCommandPaletteDialog(props: {
       );
     },
   });
+
+  for (const command of Plugins.commands) {
+    actionItems.push({
+      kind: "action",
+      value: "action:" + command.id,
+      searchTerms: command.searchTerms,
+      title: messages(command.title),
+      icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
+      run: async () => command.run(),
+    });
+  }
 
   if (workflowsReachable) {
     actionItems.push({

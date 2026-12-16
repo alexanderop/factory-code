@@ -161,19 +161,17 @@ export function factoryLink(h: H, f: Factory, run: Run) {
         .class("link-trail")
         .attr("aria-hidden", "true")
         .children(
-          p.trail
-            .slice(-7)
-            .map((v) =>
-              h.span.class(
-                blocked(run) && v.start.stage === run.stage
-                  ? "failed-segment"
-                  : v.result
-                    ? "done"
-                    : v.error
-                      ? "failed-segment"
-                      : "live",
-              ),
-            ),
+          p.trail.slice(-7).map((v) => {
+            const status = p.visitStatus(v);
+
+            return h.span.class(
+              status === "running" || status === "waiting"
+                ? "live"
+                : status === "completed" || status === "answered"
+                  ? "done"
+                  : "failed-segment",
+            );
+          }),
         ),
       h.span.class("truncate").children(headline(run, p)),
       Icon(h, "ChevronRight", 14),

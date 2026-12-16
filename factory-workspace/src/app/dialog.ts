@@ -1,3 +1,5 @@
+import { hostControls, Panel } from "../adapters/hostControls.ts";
+import { modelTarget, pickerProviders } from "../features/models/catalog.ts";
 import { Task } from "../../shared/tasks.ts";
 import { restoreDraftFocus } from "./picker.ts";
 import { projectPanel } from "../features/projects/management.ts";
@@ -126,6 +128,25 @@ export function dialog(h: H, m: Model) {
       variant: "primary",
       disabled: m.busy || !m.online,
     });
+
+  if (modal === "Quick models") {
+    const target = modelTarget(m);
+
+    return h.div.key("models/" + m.thread + "/" + m.project).onMount(
+      hostControls({
+        disabled: m.busy || !m.online,
+        panel: Panel.cases.Models.make({
+          path: p?.path ?? "",
+          provider: m.provider,
+          model: m.model,
+          providers: target.providers.filter(
+            (id) => id === "codex" || id === "claude-code",
+          ),
+          workers: pickerProviders(m).includes("factory"),
+        }),
+      }),
+    );
+  }
 
   if (modal === "Choose models") return modelPicker(h, m);
   const settings = isSettingsPage(modal);

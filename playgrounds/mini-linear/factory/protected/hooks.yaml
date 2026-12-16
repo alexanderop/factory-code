@@ -1,0 +1,3 @@
+afterWorker:
+  - name: Protect workflow and lockfile
+    protect: ["factory/", "pnpm-lock.yaml"]

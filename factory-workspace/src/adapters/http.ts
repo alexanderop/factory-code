@@ -241,7 +241,7 @@ export const snapshots = Stream.callback<Msg>((queue) =>
             Msg.Error({ message: "Could not list installed editors." }),
           ),
         );
-      const host = factoryHost((msg) => Queue.offerUnsafe(queue, msg));
+      const host = factoryHost((msg) => Queue.offerUnsafe(queue, msg), request);
       const stream = new EventSource("/api/events");
       let loaded = false;
       const shells = S.decodeUnknownSync(S.fromJsonString(RunningShells));

@@ -13,7 +13,11 @@ import {
   localStages,
 } from "../../../shared/stageDecisions.ts";
 import { runnerTrusted } from "../../../shared/contracts.ts";
-import { currentTurn, maxFactorySteps } from "../../../shared/factoryRun.ts";
+import {
+  currentTurn,
+  isBlockedStage,
+  maxFactorySteps,
+} from "../../../shared/factoryRun.ts";
 import { sessionUsage } from "../../domain/sessionUsage.ts";
 import { beginGoal, pauseGoal, reportGoal } from "./goals.ts";
 import { prepareSummary } from "../../domain/compaction.ts";
@@ -543,7 +547,7 @@ export function execution(
     const foreman = factory.workers.find((w) => w.role === "foreman")!;
 
     function finishTurn() {
-      if (factory.builtIn && run.stage === "blocked") run = pauseQueue(run);
+      if (isBlockedStage(factory, run.stage)) run = pauseQueue(run);
       const next = consume(pauseGoal(run), store.state().providers);
 
       if (next?.status === "running") {

@@ -8,6 +8,7 @@ import { styleCard } from "../features/appearance/runtime.ts";
 import { appearanceModel, appearanceEvents } from "./appearance.ts";
 import { pricesKey, readPrices } from "./usage.ts";
 import { activityKey, activitySettings } from "./activity.ts";
+import { hostOrigin } from "./factoryHost.ts";
 import { Answer } from "../../shared/questions.ts";
 import { persist, syncStorage } from "./drafts.ts";
 import { alertEvents, preferences } from "./notifications.ts";
@@ -250,7 +251,8 @@ export function browserModel(): Model {
     terminals: terminalLayouts(),
     panels: readPanels(),
     viewport: window.innerWidth,
-    embedded: !!document.querySelector('meta[name="factory-parent"]'),
+    embedded: !!hostOrigin(),
+    side: !hostOrigin(),
     desktop: !!window.factoryCodeDesktop,
     mac:
       window.factoryCodeDesktop?.mac ??

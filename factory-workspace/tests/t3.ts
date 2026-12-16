@@ -55,7 +55,16 @@ set -eu
 case "$1" in debug|--help|--version) exit 0;; esac
 cat >/dev/null
 touch "$FACTORY_CODE_HOME/started"
+if [ -e "$FACTORY_CODE_HOME/fail" ]; then
+  echo 'Fixture worker interrupted' >&2
+  exit 1
+fi
+echo '{"type":"item.started","item":{"type":"command_execution","id":"read","command":"cat README.md"}}'
+echo '{"type":"item.updated","item":{"type":"command_execution","id":"read","aggregated_output":"Reading the fixture"}}'
+echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}'
+echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Drafting the fixture plan"}}}'
 until [ -e "$FACTORY_CODE_HOME/release" ]; do sleep 0.1; done
+echo '{"type":"item.completed","item":{"type":"command_execution","id":"read","aggregated_output":"Fixture contents","exit_code":0}}'
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"Offline fixture plan"}}'
 `,
     { mode: 0o755 },
@@ -123,7 +132,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Offline fi
         .first()
         .waitFor();
       assert.equal(await button("Factories").count(), 0);
-      assert.equal(await button("Open factory draft").count(), 0);
+      assert.equal(await button("Workflow · Direct agent").count(), 0);
       assert.equal(
         await page.locator('iframe[title="Factory workspace"]').count(),
         0,
@@ -136,8 +145,12 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Offline fi
       return;
     }
 
-    await button("Factories").click();
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByRole("combobox").fill("> Open factory runs");
+    await palette.getByText("Open factory runs", { exact: true }).click();
     await button("Factory workspace").click();
+    await inside("Show sidebar").click();
     await inside("Add project").first().click();
     await workspace
       .getByRole("textbox", { name: "~/Projects/my-app" })
@@ -146,16 +159,37 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Offline fi
       .getByRole("dialog")
       .getByRole("button", { name: "Add project", exact: true })
       .click();
+
+    if (await inside("Hide sidebar").isVisible())
+      await inside("Hide sidebar").click();
     await inside("View factory workflow").getByText("Factory ready").waitFor();
     await workspace
       .getByRole("textbox", { name: "Message", exact: true })
       .fill("Check offline fixture");
     await inside("Send request").click();
-    await workspace
+    await page
       .getByRole("status")
-      .filter({ hasText: "Running" })
+      .filter({ hasText: "running" })
       .first()
       .waitFor();
+    await button("Blueprint").click();
+    await page.getByText("Always", { exact: false }).first().waitFor();
+    await button("This run").click();
+
+    const inspector = page.getByRole("complementary", {
+      name: "Factory inspector",
+    });
+
+    const plan = inspector.getByRole("button", { name: /Plan/i });
+    await plan.click();
+    await page.locator("summary").filter({ hasText: "cat README.md" }).click();
+    await page.getByText("Reading the fixture", { exact: true }).waitFor();
+    await page
+      .getByText("Drafting the fixture plan", { exact: true })
+      .waitFor();
+    await button("Definition").click();
+    await page.getByText(/Inspect the project and propose/).waitFor();
+    await button("Back to run").click();
     await button("Back to chat").click();
 
     const activity = page.getByRole("button", { name: /Agent activity/ });
@@ -166,18 +200,60 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Offline fi
     await activity.click();
     await page.getByText("waiting", { exact: true }).waitFor();
     assert.ok(existsSync(join(runtime, "started")));
-    await button("Inspect").click();
-    await inside("Approve & continue").waitFor();
+
+    const waiting = page.getByRole("button", {
+      name: /Check offline fixture.*waiting/,
+    });
+
+    await waiting.click();
+    const approve = page.getByRole("button", { name: /Approve & continue/ });
+    await approve.waitFor();
+    await plan.click();
+    await page.locator("summary").filter({ hasText: "cat README.md" }).click();
+    await page.getByText("Fixture contents", { exact: true }).waitFor();
+    assert.equal(
+      await page
+        .getByText("Drafting the fixture plan", { exact: true })
+        .count(),
+      0,
+    );
+    await button("Result").click();
+    await page
+      .getByText("Offline fixture plan", { exact: true })
+      .first()
+      .waitFor();
+    await button("Back to run").click();
+    await button("Conversation").click();
+    assert.equal(await inside("Approve & continue").count(), 0);
+    const reason = page.getByRole("textbox", { name: /Reason for/ });
+    await page.getByRole("region", { name: "Proceed with this plan?" }).focus();
+    await page.keyboard.press("2");
+    const reject = page.getByRole("button", { name: /Reject/ });
+    await page.getByRole("button", { name: /Reject/, pressed: true }).waitFor();
+    await reason.fill("Include the export instructions");
+    await button("Back to chat").click();
+    await activity.click();
+    await waiting.click();
+    assert.equal(await reason.inputValue(), "Include the export instructions");
+    await reject.click();
+    await approve.waitFor({ state: "hidden" });
+    await workspace
+      .getByText("Rejected · Include the export instructions", { exact: false })
+      .first()
+      .waitFor();
     await button("Back to chat").click();
     assert.equal(await composer.innerText(), "Unrelated T3 draft");
-    await button("Open factory draft").click();
+    await button("Workflow · Direct agent").first().click();
+    await page.getByRole("menuitem", { name: "Open factory draft" }).click();
     await workspace
       .getByRole("textbox", { name: "Message", exact: true })
       .getByText("Unrelated T3 draft")
       .waitFor();
     await button("Back to chat").click();
-    await button("Choose a workflow for this draft").click();
+    await button("Workflow · Direct agent").first().click();
     await page.getByRole("menuitem", { name: "PStack" }).click();
+    await button("Workflow · PStack").first().click();
+    await page.getByRole("menuitem", { name: "Open factory draft" }).click();
     await inside("Set as project default").waitFor();
     const workflow = workspace.getByRole("combobox", { name: "Workflow" });
     await workflow
@@ -189,7 +265,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Offline fi
     await page.reload();
     await button("Factories").click();
     await page
-      .getByRole("dialog", { name: "Factories" })
+      .getByRole("region", { name: "Factories" })
       .getByText("PStack", { exact: true })
       .waitFor();
     await button("Back to chat").click();
@@ -201,9 +277,71 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Offline fi
       .waitFor();
     await button("Back to chat").click();
     await composer.waitFor();
+    await page.keyboard.press("ControlOrMeta+k");
+    await palette.getByRole("combobox").fill("> Add project");
+    await palette.getByText("Add project", { exact: true }).click();
+    await palette.getByText("Local folder", { exact: true }).click();
+    await palette.getByRole("combobox").fill(repo);
+    await page.keyboard.press("Enter");
+    await palette.waitFor({ state: "hidden" });
+    await page
+      .getByText("Publish repository", { exact: true })
+      .filter({ visible: true })
+      .first()
+      .waitFor();
+    await button("Workflow · Direct agent").first().click();
+    await page
+      .getByRole("menuitem", { name: "Edit project blueprint" })
+      .click();
+    await button("YAML").click();
+    await workspace.locator(".cm-editor").first().waitFor();
+    await button("Back to chat").click();
+    await composer.fill("Launch from T3");
+    await button("Workflow · Direct agent").first().click();
+    await page.getByRole("menuitem", { name: "Project factory" }).click();
+    await page
+      .getByText("New local run · Factory worker and permission defaults")
+      .waitFor();
+    writeFileSync(join(runtime, "fail"), "1");
+    await composer.press("Enter");
+    await page.getByText("Retry stage", { exact: true }).click();
+    rmSync(join(runtime, "fail"));
+    await button("Confirm and continue").click();
+    await page.getByRole("button", { name: /Approve & continue/ }).waitFor();
+    assert.equal(await plan.count(), 2);
+    await plan.first().click();
+    await button("Result").click();
+    await page
+      .getByRole("region", { name: "Plan · #1" })
+      .getByText(/Fixture worker interrupted/)
+      .waitFor();
+    await plan.last().click();
+    await button("Result").click();
+    await page
+      .getByText("Offline fixture plan", { exact: true })
+      .first()
+      .waitFor();
+    await approve.click();
+    await inspector
+      .getByRole("button", { name: /Review.*completed/i })
+      .waitFor();
+    await page.getByRole("heading", { name: "Plan · #2" }).waitFor();
+    await page.getByText("#1 · Always → Implement", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /Latest stage/ }).click();
+    await page.getByRole("heading", { name: /Review/ }).waitFor();
+    await button("Back to run").click();
+    await button("Conversation").click();
+    await workspace
+      .getByText("Launch from T3", { exact: true })
+      .first()
+      .waitFor();
+    await button("Hide factory").click();
+    await button("Show factory").click();
+    await button("YAML").click();
+    await workspace.getByRole("dialog").waitFor();
     assert.equal(git(repo, "status", "--short"), "");
     console.log(
-      "Factory drafts, PStack selection, project defaults, Settings, background runs and approval recovery passed.",
+      "Factory launches, live stages, retry history, routing, Studio, drafts, PStack, defaults, background runs and approval recovery passed.",
     );
   } finally {
     clearTimeout(deadline);

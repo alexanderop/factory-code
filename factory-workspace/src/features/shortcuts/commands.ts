@@ -9,6 +9,7 @@ import {
 import { emptyPicker, enterPicker } from "../projects/state.ts";
 import { savedLayout } from "../terminal/update.ts";
 import {
+  modelDialog,
   activeChoices,
   optionsFor,
   setEffort,
@@ -81,7 +82,7 @@ export function execute(m: Model, command: string): Model {
         ...base,
         modelFilter: "",
         effortTarget: "",
-        modal: "Choose models",
+        modal: modelDialog(m),
       };
     case "effortUp":
     case "effortDown": {

@@ -34,6 +34,7 @@ import {
 } from "@t3tools/client-runtime/state/composer-dispatch";
 
 interface PendingActionState {
+  submitLabel?: string;
   questionIndex: number;
   isLastQuestion: boolean;
   canAdvance: boolean;
@@ -78,17 +79,13 @@ interface ComposerPrimaryActionsProps {
 }
 
 const formatPendingPrimaryActionLabel = (
-  input: {
-    compact: boolean;
-    isLastQuestion: boolean;
-    isResponding: boolean;
-    questionIndex: number;
-  },
+  input: PendingActionState & { compact: boolean },
   resolve: MessageResolver,
 ) => {
   if (input.isResponding) {
     return resolve(msg("Submitting..."));
   }
+  if (input.isLastQuestion && input.submitLabel) return input.submitLabel;
   if (input.compact) {
     return input.isLastQuestion
       ? resolve(msg({ context: "verb, submits answers" })`Submit`)
@@ -397,15 +394,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
                 : !pendingAction.canAdvance))
           }
         >
-          {formatPendingPrimaryActionLabel(
-            {
-              compact,
-              isLastQuestion: pendingAction.isLastQuestion,
-              isResponding: pendingAction.isResponding,
-              questionIndex: pendingAction.questionIndex,
-            },
-            m,
-          )}
+          {formatPendingPrimaryActionLabel({ compact, ...pendingAction }, m)}
         </button>
         {canInterrupt || stopPhase === "pending" || stopPhase === "timedOut"
           ? renderStopGenerationButton(true)

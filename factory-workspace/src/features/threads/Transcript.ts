@@ -8,7 +8,7 @@ import {
   localStageName,
   localDescription,
 } from "../studio/runPath.ts";
-import { blocked } from "../../../shared/factoryRun.ts";
+import { blocked, isBlockedStage } from "../../../shared/factoryRun.ts";
 import { ProviderMark } from "../../components/ProviderMark.ts";
 import { compacted } from "../context/sessions.ts";
 import { editableTurn } from "../../../shared/rewind.ts";
@@ -341,7 +341,7 @@ export function Transcript(
         .key(String(i))
         .class(
           "decision-event",
-          !!r.factory.builtIn && choice.to === "blocked" && "blocked",
+          isBlockedStage(r.factory, choice.to) && "blocked",
         )
         .attr("title", "View blueprint")
         .on("click", set("section", "Blueprint"))

@@ -1,3 +1,4 @@
+import { hostControls, Panel } from "../../adapters/hostControls.ts";
 import { Approval } from "../../components/Approval.ts";
 import { currentTurn, nextStep } from "../../../shared/factoryRun.ts";
 import { factoryQuestion, primaryQuestion } from "../../../shared/questions.ts";
@@ -45,28 +46,55 @@ import { type H, focus, statusLabel } from "../../app/ui.ts";
 
 import { runPicker } from "../environments/view.ts";
 
-function approvalPanel(h: H, m: Model, r: Run) {
+function approvalPanel(h: H, m: Model, r: Run, hosted?: { followUp: boolean }) {
   const currentStage = r.factory.steps.find((s) => s.id === r.stage);
   const lastGate = r.entries.findLast((e) => e.kind === "gate");
 
+  const turn = currentTurn(r);
+
+  const props = {
+    decisions: turn
+      .filter((e) => e.stageAnswer)
+      .map((e) => e.text)
+      .join("\n\n"),
+    question: lastGate?.text ?? "Continue?",
+    transition:
+      currentStage && r.factory.path
+        ? currentStage.label + " → " + nextStep(r.factory, currentStage)
+        : "",
+    description:
+      r.provider === "example"
+        ? "Run the three local tests in this worktree."
+        : (currentStage?.gate?.answers ?? ""),
+    disabled: m.busy || !m.online,
+  };
+
+  const key = r.id + ":" + r.updated;
+
+  if (hosted) {
+    if (m.modal) return false;
+    const { disabled, ...details } = props;
+
+    return h.div.key(key).onMount(
+      hostControls({
+        disabled,
+        panel: Panel.cases.Decision.make({
+          id: r.id,
+          version: r.updated,
+          report:
+            turn.findLast((e) => e.kind === "result" && e.stage === r.stage)
+              ?.text ?? "",
+          ...details,
+          note: m.note,
+          followUp: hosted.followUp,
+        }),
+      }),
+    );
+  }
+
   return Approval(h, {
-    key: r.id + ":" + r.updated,
-    props: {
-      decisions: currentTurn(r)
-        .filter((e) => e.stageAnswer)
-        .map((e) => e.text)
-        .join("\n\n"),
-      question: lastGate?.text ?? "Continue?",
-      transition:
-        currentStage && r.factory.path
-          ? currentStage.label + " → " + nextStep(r.factory, currentStage)
-          : "",
-      description:
-        r.provider === "example"
-          ? "Run the three local tests in this worktree."
-          : (currentStage?.gate?.answers ?? ""),
-      disabled: m.busy || !m.online,
-    },
+    key,
+    props,
     onEmit: {
       Decided: ({ approve }) =>
         send(
@@ -153,7 +181,32 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
       ),
     );
 
+  const hostedGate = !!(
+    gate &&
+    m.embedded &&
+    !r.remote &&
+    !r.cloud &&
+    r.id === m.thread &&
+    !pendingQuestion
+  );
+
   const note = gate && (!interactive || !m.followUp);
+
+  if (hostedGate && note && r) {
+    return h.div
+      .class("bottom")
+      .children(
+        h.div
+          .class("stream")
+          .children(
+            local && pendingFindings(h, m, r),
+            interactive && approvalCards(h, m, r),
+            interactive && !r.missing && queuePanel(h, m, r),
+            approvalPanel(h, m, r, { followUp: interactive }),
+          ),
+      );
+  }
+
   const queueing = interactive && (running || (waiting && !note));
   const live = r && queueing ? draftControl(m, r) : undefined;
   const steering = live?.preferred;
@@ -302,9 +355,10 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
             onClick: set("questionChat", "hide/" + pendingQuestion.key),
           }),
         ),
-      r && gate && approvalPanel(h, m, r),
+      r && gate && !hostedGate && approvalPanel(h, m, r),
       r &&
         gate &&
+        !hostedGate &&
         h.div.class("compact-note").children(
           Button(h, {
             label:
@@ -319,14 +373,17 @@ export function Composer(h: H, m: Model, r: Run | undefined) {
         ),
       h.div
         .key("composer")
-        .class("composer", gate && m.expandedGate !== r?.id && "compact-gate")
+        .class(
+          "composer",
+          gate && !hostedGate && m.expandedGate !== r?.id && "compact-gate",
+        )
         .attrs(uploadAttributes(m, attachable && !m.modal))
         .children(
           gate &&
             interactive &&
             h.div.class("line prompt-mode").children(
               Button(h, {
-                label: "Decision note",
+                label: hostedGate ? "Review decision" : "Decision note",
                 variant: "plain",
                 selected: note,
                 disabled: note,

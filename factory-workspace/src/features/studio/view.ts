@@ -1,3 +1,4 @@
+import { hostControls, Panel } from "../../adapters/hostControls.ts";
 import { Patch } from "../../components/Patch.ts";
 import { Select } from "../../components/Select.ts";
 import {
@@ -561,15 +562,34 @@ export function studio(
             Icon(h, "Settings2"),
             h.strong.class("truncate").children(name),
           ),
-        ["Stages", "Routes", "YAML"].map((t) =>
-          Button(h, {
-            label: t,
-            onClick: set("studioTab", t),
-            selected: t === m.studioTab,
-            variant: "plain",
-          }),
-        ),
+        m.embedded
+          ? !m.modal &&
+              h.span.attr("hidden", "").onMount(
+                hostControls({
+                  panel: Panel.cases.Studio.make({
+                    tab: m.studioTab,
+                    name: p.name,
+                    global,
+                  }),
+                  disabled: m.busy,
+                }),
+              )
+          : ["Stages", "Routes", "YAML"].map((t) =>
+              Button(h, {
+                label: t,
+                onClick: set("studioTab", t),
+                selected: t === m.studioTab,
+                variant: "plain",
+              }),
+            ),
         h.div.class("right").children(
+          m.embedded &&
+            Button(h, {
+              label: "Activity",
+              icon: "MessageSquare",
+              variant: "plain",
+              onClick: set("section", "Activity"),
+            }),
           !global &&
             !creating &&
             Button(h, {

@@ -3714,7 +3714,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
-            <Plugins.Sidebar />
+            <Plugins.Sidebar
+              paths={
+                scopedProjectKeys === null
+                  ? null
+                  : scopedProjectGroups.flatMap((group) =>
+                      group.memberProjects
+                        .filter((project) => project.environmentId === primaryEnvironmentId)
+                        .map(
+                          (project) =>
+                            project.repositoryIdentity?.rootPath ?? project.workspaceRoot,
+                        ),
+                    )
+              }
+              query={threadSearchQuery}
+              onNavigate={() => {
+                if (isMobile) setOpenMobile(false);
+              }}
+            />
           </SidebarGroup>
         }
       >

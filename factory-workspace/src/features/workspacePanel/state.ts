@@ -69,7 +69,9 @@ export function panelOf(m: Model): Panel {
       saved?.active && tabs.includes(saved.active)
         ? saved.active
         : (tabs.at(-1) ?? null),
-    open: m.compact ? m.overlayOpen : (saved?.open ?? enabled.Factory),
+    open: m.compact
+      ? m.overlayOpen
+      : (saved?.open ?? (enabled.Factory && !m.embedded)),
     maximized: saved?.maximized ?? false,
     width: saved?.width ?? 0,
   };
@@ -183,7 +185,10 @@ export function changePanel(m: Model, panel: Panel): Model {
   const previous = m.panels[key];
 
   const next = m.compact
-    ? { ...panel, open: previous?.open ?? availability(m).Factory }
+    ? {
+        ...panel,
+        open: previous?.open ?? (availability(m).Factory && !m.embedded),
+      }
     : panel;
 
   const panels = { ...m.panels, [key]: next };

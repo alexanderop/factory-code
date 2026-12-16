@@ -11,6 +11,16 @@ const navigate = Mount.make("NavigatePrompts", {}, (menu: HTMLElement) =>
 
     yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
 
+    // Embedded workspaces cannot autofocus across origins.
+    menu.addEventListener(
+      "toggle",
+      () => {
+        if (menu.matches(":popover-open"))
+          menu.querySelector("button")?.focus();
+      },
+      { signal },
+    );
+
     menu.addEventListener(
       "click",
       (event) => {
@@ -125,7 +135,6 @@ export function promptIndex(h: H, run: Run) {
             h.button
               .key(String(index))
               .attrs({ type: "button", "data-prompt": String(index) })
-              .attr("autofocus", i === 0 ? "" : undefined)
               .children(
                 h.span.class("truncate").children(i + 1 + ". " + prompt),
                 reply && h.small.class("truncate").children("↳ " + reply),

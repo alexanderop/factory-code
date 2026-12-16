@@ -26,6 +26,7 @@ import {
   optionsFor,
   pickerProviders,
   pickerRows,
+  modelDialog,
   activeChoices,
   acpCatalog,
 } from "./catalog.ts";
@@ -73,7 +74,7 @@ export function modelTrigger(h: H, m: Model) {
         "Choose models · " + formatKey(m.mac, m.keys.models) + "\n" + title,
     })
     .disabled(m.busy)
-    .on("click", set("modal", "Choose models"))
+    .on("click", set("modal", modelDialog(m)))
     .children(
       h.span
         .class("model-marks")

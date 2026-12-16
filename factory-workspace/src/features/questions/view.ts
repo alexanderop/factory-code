@@ -19,10 +19,17 @@ import { Msg, send, set as field, type Model } from "../../app/model.ts";
 import type { H } from "../../app/ui.ts";
 import { Button, Icon } from "../../components/controls.ts";
 import { picker, shelf } from "../attachments/view.ts";
+import { hostQuestions } from "./host.ts";
 import { questionNavigation } from "./navigation.ts";
 import { keyFor, responses } from "./state.ts";
 
-function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
+function questionCard(
+  h: H,
+  m: Model,
+  run: Run,
+  set: QuestionSet,
+  hosted: boolean,
+) {
   const { items, blocking, factoryStage } = set;
 
   const stage = run.factory.steps.find(
@@ -169,6 +176,146 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
     start: "Start new turn with answers",
   }[mode];
 
+  const last = index === items.length - 1;
+  const confirming = m.discardQuestions === set.key;
+
+  const dismiss =
+    dirty && !confirming
+      ? field("discardQuestions", set.key)
+      : required
+        ? stop
+        : message("dismiss");
+
+  const disabled = locked || !m.online;
+
+  const canSubmit =
+    !disabled && !unavailable && !pending.length && missing === -1;
+
+  const review =
+    items.length > 1 &&
+    last &&
+    h.details.class("question-review").children(
+      h.summary(
+        "Review answers · " +
+          filled.filter(Boolean).length +
+          " of " +
+          items.length +
+          " answered",
+      ),
+      answers.map((a, i) =>
+        h.button
+          .key(String(i))
+          .class("question-nav")
+          .on("click", page(i))
+          .children(
+            h.small(questionLabel(items[i])),
+            h.span(
+              [
+                ...a.choices.map((n) => items[i].options[n]?.label),
+                a.text,
+                ...a.attachments.map((f) => f.name),
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Unanswered",
+            ),
+          ),
+      ),
+    );
+
+  const runner = [
+    factoryStage &&
+      !available &&
+      h.small(
+        "The local project runner is unavailable. Check the project’s factory before answering.",
+      ),
+    changed &&
+      h.small(
+        "The project runner changed. Rerunning will use the updated blueprint and runner.",
+      ),
+    available && !runnerTrusted(project) && runnerTrust(h, project, disabled),
+  ];
+
+  const notice = [
+    required &&
+      last &&
+      (moreRequired
+        ? "Save these answers to review the next request."
+        : "This stage will continue with your answers in another agent call. Charges may apply."),
+    run.remote &&
+      "Answers and included files go to " +
+        run.remote.name +
+        " · " +
+        run.remote.project,
+    factoryStage &&
+      last &&
+      "The factory will restart at Intake with your original request and answers. This may incur charges.",
+    mode === "start" &&
+      (unavailable
+        ? "Finish the current work before starting another turn."
+        : "This starts another agent turn and may incur charges."),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const header =
+    stageName +
+    (required
+      ? "Needs your input"
+      : set.stageInput
+        ? "Optional · Agent working"
+        : blocking
+          ? factoryStage
+            ? "Waiting for your input"
+            : "Waiting for your answer"
+          : idle
+            ? "Open question"
+            : "Agent can keep working");
+
+  const confirmLabel =
+    required || factoryStage
+      ? "Discard answers and stop"
+      : "Discard all answers";
+
+  if (hosted) {
+    if (m.modal) return false;
+
+    return h.div
+      .key(set.key)
+      .class("question-content")
+      .onMount(
+        hostQuestions({
+          set,
+          submit: message(mode),
+          dismiss,
+          input: {
+            index,
+            selected: answer.choices,
+            text: answer.text,
+            header,
+            disabled,
+            canAdvance: last ? canSubmit : filled[index],
+            submitLabel: label,
+            confirming,
+            dismissLabel: confirming ? confirmLabel : discard,
+            notice,
+          },
+        }),
+      )
+      .children(
+        !factoryStage &&
+          item.custom &&
+          h.div
+            .class("line")
+            .attrs({
+              "data-upload-owner": locked ? "" : key,
+              "data-count": String(count),
+            })
+            .children(picker(h, m, true), shelf(h, answer.attachments, m, key)),
+        review,
+        runner,
+      );
+  }
+
   const progress = index + 1 + " of " + items.length;
 
   return h.details
@@ -191,20 +338,7 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
           h.small
             .class("question-state")
             .attr("role", "status")
-            .children(
-              stageName,
-              required
-                ? "Needs your input"
-                : set.stageInput
-                  ? "Optional · Agent working"
-                  : blocking
-                    ? factoryStage
-                      ? "Waiting for your input"
-                      : "Waiting for your answer"
-                    : idle
-                      ? "Open question"
-                      : "Agent can keep working",
-            ),
+            .children(header),
           items.length > 1 && h.small(progress),
           h.small
             .class("question-preview truncate")
@@ -329,78 +463,15 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                   multiple: false,
                 }),
               }),
-            items.length > 1 &&
-              index === items.length - 1 &&
-              h.details.class("question-review").children(
-                h.summary(
-                  "Review answers · " +
-                    filled.filter(Boolean).length +
-                    " of " +
-                    items.length +
-                    " answered",
-                ),
-                answers.map((a, i) =>
-                  h.button
-                    .key(String(i))
-                    .class("question-nav")
-                    .on("click", page(i))
-                    .children(
-                      h.small(questionLabel(items[i])),
-                      h.span(
-                        [
-                          ...a.choices.map((n) => items[i].options[n]?.label),
-                          a.text,
-                          ...a.attachments.map((f) => f.name),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || "Unanswered",
-                      ),
-                    ),
-                ),
-              ),
-            required &&
-              index === items.length - 1 &&
-              h.small(
-                moreRequired
-                  ? "Save these answers to review the next request."
-                  : "This stage will continue with your answers in another agent call. Charges may apply.",
-              ),
+            review,
           ),
-        run.remote &&
-          h.small(
-            "Answers and included files go to " +
-              run.remote.name +
-              " · " +
-              run.remote.project,
-          ),
-        factoryStage &&
-          !available &&
-          h.small(
-            "The local project runner is unavailable. Check the project’s factory before answering.",
-          ),
-        changed &&
-          h.small(
-            "The project runner changed. Rerunning will use the updated blueprint and runner.",
-          ),
-        available &&
-          !runnerTrusted(project) &&
-          runnerTrust(h, project, locked || !m.online),
-        factoryStage &&
-          index === items.length - 1 &&
-          h.small(
-            "The factory will restart at Intake with your original request and answers. This may incur charges.",
-          ),
-        mode === "start" &&
-          h.small(
-            unavailable
-              ? "Finish the current work before starting another turn."
-              : "This starts another agent turn and may incur charges.",
-          ),
+        runner,
+        notice && h.small(notice),
         h.div
           .key(mode + "-" + index)
           .class("line question-actions")
           .children(
-            m.discardQuestions === set.key
+            confirming
               ? [
                   Button(h, {
                     label: "Keep editing",
@@ -408,12 +479,9 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                     onClick: field("discardQuestions", ""),
                   }),
                   Button(h, {
-                    label:
-                      required || factoryStage
-                        ? "Discard answers and stop"
-                        : "Discard all answers",
-                    disabled: locked || !m.online,
-                    onClick: required ? stop : message("dismiss"),
+                    label: confirmLabel,
+                    disabled,
+                    onClick: dismiss,
                   }),
                 ]
               : Button(h, {
@@ -421,12 +489,8 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                   accessibleLabel: discard,
                   variant: "plain",
                   className: "question-dismiss",
-                  disabled: locked || !m.online,
-                  onClick: dirty
-                    ? field("discardQuestions", set.key)
-                    : required
-                      ? stop
-                      : message("dismiss"),
+                  disabled,
+                  onClick: dismiss,
                 }),
             index > 0 &&
               Button(h, {
@@ -452,12 +516,7 @@ function questionCard(h: H, m: Model, run: Run, set: QuestionSet) {
                 : Button(h, {
                     label,
                     variant: "primary",
-                    disabled:
-                      locked ||
-                      !m.online ||
-                      unavailable ||
-                      pending.length > 0 ||
-                      missing !== -1,
+                    disabled: !canSubmit,
                     onClick: message(mode),
                   }),
           ),
@@ -510,13 +569,16 @@ export function questionPanel(h: H, m: Model, run: Run) {
 
   const first = primaryQuestion(run)!;
 
+  const hosted =
+    m.embedded && run.id === m.thread && !!run.factory.path && !run.remote;
+
   return h.div
     .key("questions-" + run.id)
     .class(
-      "question-panel scroll",
+      hosted ? "scroll" : "question-panel scroll",
       !!first.factoryStage && "factory-questions",
       (first.blocking || first.stageInput === "required") &&
         "focused-questions",
     )
-    .children(recovery, questionCard(h, m, run, first));
+    .children(recovery, questionCard(h, m, run, first, hosted));
 }

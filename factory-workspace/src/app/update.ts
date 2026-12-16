@@ -1188,7 +1188,7 @@ export const update = Workspace.update({
       ? $.model
       : $.evolve({ busy: true, error: "" }).run(Request.make({ action }));
   },
-  HostDraft: ($, { path, prompt, source }) => {
+  HostDraft: ($, { path, prompt, source, studio }) => {
     if ($.model.busy || !$.model.online)
       return $.evolve({
         error: "Wait for the current action and open the factory draft again.",
@@ -1196,7 +1196,7 @@ export const update = Workspace.update({
 
     return $.evolve({
       busy: true,
-      hostDraft: { path, prompt, source },
+      hostDraft: { path, prompt, source, studio },
       error: "",
     }).run(Request.make({ action: Action.cases.Add.make({ path }) }));
   },
@@ -1223,6 +1223,8 @@ export const update = Workspace.update({
       }
 
       const draft = fresh(base, result.id, "", crypto.randomUUID());
+
+      if (handoff.studio) return edit(draft, "project");
 
       if (!handoff.source) return { ...draft, draft: handoff.prompt };
 

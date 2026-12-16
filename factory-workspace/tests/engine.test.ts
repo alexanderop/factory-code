@@ -2,7 +2,11 @@ import { terminals } from "../server/adapters/terminal.ts";
 import { trackAgent } from "../server/adapters/listeners.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { factoryProgress, retryTarget } from "../shared/factoryRun.ts";
+import {
+  factoryProgress,
+  retryTarget,
+  visibleStatus,
+} from "../shared/factoryRun.ts";
 import { DailyChange, workspaceDefaults } from "../shared/daily.ts";
 import { goalAction } from "../shared/goals.ts";
 import { handoff } from "../server/domain/handoff.ts";
@@ -344,6 +348,13 @@ describe("factory execution", () => {
     const gate = await until(engine, "waiting", id);
     expect(calls).toEqual(["intake", "intake", "feature", "approve"]);
     expect(gate.questions).toHaveLength(0);
+    const progress = factoryProgress(gate.factory, gate);
+    expect(progress.trail.map(progress.visitStatus)).toEqual([
+      "answered",
+      "completed",
+      "completed",
+      "waiting",
+    ]);
     engine.act(
       Action.cases.Answer.make({
         id,
@@ -352,7 +363,15 @@ describe("factory execution", () => {
         note: "Pause",
       }),
     );
-    expect(engine.store.get(id).questions).toHaveLength(0);
+    const rejected = engine.store.get(id);
+    expect(rejected.questions).toHaveLength(0);
+    const stopped = factoryProgress(rejected.factory, rejected);
+    expect(stopped.trail.map(stopped.visitStatus)).toEqual([
+      "answered",
+      "completed",
+      "completed",
+      "cancelled",
+    ]);
   });
 
   it.each([
@@ -1368,7 +1387,7 @@ describe("factory execution", () => {
 describe("OFS reader", () => {
   function fixture() {
     const dir = temporary();
-    cpSync("tests/fixtures/example", dir, { recursive: true });
+    cpSync(join(import.meta.dirname, "fixtures/example"), dir, { recursive: true });
 
     const file = join(dir, "factory/factory.yaml"),
       source = readFileSync(file, "utf8");
@@ -2890,6 +2909,48 @@ describe("thread follow-ups", () => {
     expect(
       result.entries.filter((e) => e.kind === "request").map((e) => e.text),
     ).toEqual(["First", "Third", "Edited"]);
+  });
+
+  it("keeps queued follow-ups paused when a project ends at blocked", async () => {
+    const folder = temporary();
+    const engine = boot(folder, async () => "Report");
+    await until(engine, "waiting");
+    const file = join(folder, "todo-app", "factory", "factory.yaml");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replaceAll("verify", "blocked"),
+    );
+    const project = inspect("fixture", join(folder, "todo-app"), true);
+
+    const id = engine.act(
+      Action.cases.Start.make({
+        project: project.id,
+        revision: project.revision,
+        prompt: "Check changes",
+        provider: "factory",
+        model: "",
+        from: "",
+      }),
+    );
+
+    const gate = await until(engine, "waiting", id);
+    engine.act(queue(engine, id, add("Ship changes")));
+    engine.act(
+      Action.cases.Answer.make({
+        id,
+        version: gate.updated,
+        approve: true,
+        note: "",
+      }),
+    );
+    const run = await until(engine, "completed", id);
+    expect(visibleStatus(run)).toBe("blocked");
+    const progress = factoryProgress(run.factory, run);
+    expect(progress.visitStatus(progress.trail.at(-1)!)).toBe("blocked");
+    expect(run.queue?.paused).toBe(true);
+    expect(run.queue?.items.map((item) => item.prompt)).toEqual([
+      "Ship changes",
+    ]);
   });
 
   it("preserves the approval version, waits across restart, and pauses on rejection", async () => {

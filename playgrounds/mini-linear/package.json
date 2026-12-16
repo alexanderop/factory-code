@@ -1,0 +1,33 @@
+{
+  "name": "mini-linear",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5187",
+    "build": "vue-tsc --noEmit && vite build",
+    "test": "vitest run tests/board.test.ts",
+    "test:browser": "playwright test",
+    "check": "pnpm test && pnpm build && pnpm test:browser",
+    "sandbox": "node scripts/sandbox.mjs",
+    "test:factory": "node scripts/demo.mjs --test",
+    "demo": "node scripts/demo.mjs",
+    "demo:t3": "node scripts/demo.mjs --t3",
+    "sandbox:bug": "node scripts/sandbox.mjs --bug"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.92.0",
+    "dexie": "^4.4.7",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^4.1.12",
+    "vue-tsc": "^3.4.1"
+  }
+}

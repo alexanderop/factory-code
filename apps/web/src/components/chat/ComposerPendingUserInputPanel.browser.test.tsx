@@ -73,6 +73,25 @@ it.each<{ focus: string; control: ReactNode; toggles: boolean }>([
   },
 );
 
+it("routes a digit only to the modal question when a chat question is also open", async () => {
+  const chat = vi.fn(() => true);
+  const modal = vi.fn(() => true);
+  await using screen = await render(
+    <>
+      {panel(chat)}
+      <dialog aria-label="Workspace">
+        <button type="button" aria-label="Focused" />
+        {panel(modal)}
+      </dialog>
+    </>,
+  );
+  const dialog = screen.container.querySelector("dialog")!;
+  dialog.showModal();
+  await userEvent.keyboard("1");
+  expect(modal.mock.calls).toEqual([["question", "Incremental"]]);
+  expect(chat).not.toHaveBeenCalled();
+});
+
 it("picks an option with Alt+1 from the answer box while keeping bare digits typing", async () => {
   const onToggleOption = vi.fn(() => true);
   await using screen = await render(

@@ -1,4 +1,4 @@
-import { canChooseModels } from "../models/catalog.ts";
+import { canChooseModels, modelDialog } from "../models/catalog.ts";
 import { emptyPicker } from "../projects/state.ts";
 import { canGoal } from "../../../shared/goals.ts";
 import { matchRank } from "../../../shared/projectPicker.ts";
@@ -203,7 +203,7 @@ export function openCommand(m: Model, value: string, draft = ""): Model {
         ...emptyPicker,
       };
     case "/model":
-      return { ...next, modal: "Choose models" };
+      return { ...next, modal: modelDialog(m) };
     case "/stash":
       return { ...next, modal: "Prompt stash" };
     case "/context":

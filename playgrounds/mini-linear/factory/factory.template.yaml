@@ -1,0 +1,92 @@
+schemaVersion: "0.2.0"
+name: Mini Linear
+repositories: []
+hooks:
+  - format: factory-code
+    path: "__LOCAL_HOOK__"
+    strict: true
+workerDefaults:
+  harness: { type: codex, model: "" }
+blueprint:
+  worker: foreman
+  start: { to: intake }
+  stages:
+    intake:
+      displayName: Intake
+      worker: analyst
+      prompt: Read the request and inspect the board. Ask through ask_user for any essential unresolved product choice. For label search, clarify exact versus partial matches unless already specified. Reuse earlier answers. Choose Bug, Refactor or Feature. Do not edit.
+      outputs: Route, testable acceptance criteria and user decisions.
+      to:
+        - { stage: reproduce, when: A reported behavior is broken or a regression is requested }
+        - { stage: contract, when: Refactoring while preserving behavior }
+        - { stage: plan, when: New behavior or other product change }
+    reproduce:
+      displayName: Reproduce
+      worker: analyst
+      prompt: Install dependencies with pnpm install --frozen-lockfile if missing. Run the relevant check. Document expected and actual behavior and the smallest reproduction. Leave sources untouched.
+      to: plan
+    contract:
+      displayName: Behavior contract
+      worker: analyst
+      prompt: Identify observable behavior and edge cases to preserve. Read tests and specify how to prove equivalence before and after the edit.
+      to: plan
+    plan:
+      displayName: Plan
+      worker: designer
+      prompt: Propose a small change, incorporating the user’s answers. Describe affected files, risks, test cases and how to inspect the result. Wait for approval before modifying code.
+      outputs: Scope, approach and test plan.
+      gates:
+        approval:
+          prompt: Approve the plan and start implementation?
+          outputs: Approve this scope or reject to end the run.
+      to: build
+    build:
+      displayName: Implement
+      worker: builder
+      inputs: Approved scope, decisions and any findings from earlier attempts.
+      prompt: Implement only the approved change in this worktree. Add a focused regression test. Address any previous actionable findings. Never edit the factory. Install with pnpm install --frozen-lockfile if needed.
+      outputs: Changed files, rationale and tests.
+      to: verify
+    verify:
+      displayName: Verify
+      worker: verifier
+      prompt: Run pnpm test and pnpm build. Compare actual results to acceptance criteria. Report PASS, REWORK with reproducible evidence, or BLOCKED for setup issues or a second failed verification. Never edit the source or tests.
+      to:
+        - { stage: blocked, when: BLOCKED or repeated failed verification }
+        - { stage: build, when: REWORK due to an actionable defect }
+        - { stage: review, when: PASS with evidence }
+    review:
+      displayName: Review
+      worker: reviewer
+      prompt: Inspect git diff and untracked tests. Check scope, regression coverage, keyboard access and local data persistence. Give a clear verdict and a concrete reason. Escalate a repeated problem to BLOCKED.
+      to:
+        - { stage: blocked, when: BLOCKED or same unresolved problem }
+        - { stage: build, when: REWORK with a concrete defect }
+        - { stage: visual, when: PASS }
+    visual:
+      displayName: Visual QA
+      worker: verifier
+      prompt: Run pnpm test:browser. Inspect the affected path on desktop and a phone viewport. Report evidence, limitations and PASS, REWORK or BLOCKED. Distinguish missing Chromium from an implementation defect. Escalate repeat failures.
+      to:
+        - { stage: blocked, when: BLOCKED or repeated failure }
+        - { stage: build, when: REWORK with a reproducible UI defect }
+        - { stage: accept, when: PASS }
+    accept:
+      displayName: Final approval
+      worker: reviewer
+      prompt: Summarize the patch, decisions, checks and limitations for a human. Include exact local steps for trying the result. Do not publish, merge or commit.
+      gates:
+        approval:
+          prompt: Accept the verified changes for local handoff?
+          outputs: Approve the report or reject to stop. The patch stays in the worktree.
+      to: deliver
+    deliver:
+      displayName: Handoff
+      worker: reviewer
+      prompt: Report the final state, checks actually run and any outstanding limitations. Leave all changes local.
+      to: end
+    blocked:
+      displayName: Blocked
+      worker: reviewer
+      prompt: Stop. Summarize the blocker and the smallest safe next action without claiming success.
+      to: end

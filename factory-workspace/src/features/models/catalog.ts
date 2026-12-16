@@ -119,10 +119,27 @@ export function catalog(m: Model) {
   return [...seen.values()];
 }
 
+export function modelDialog(m: Model) {
+  return m.embedded &&
+    modelTarget(m).environment === "local" &&
+    !m.comparisons.length &&
+    !isAcpProvider(m.provider)
+    ? "Quick models"
+    : "Choose models";
+}
+
 export function canChooseModels(m: Model) {
   const run = selected(m);
 
-  if (!run) return m.runner !== "github";
+  if (!run)
+    return (
+      m.runner !== "github" &&
+      (m.runner !== "local" ||
+        usesDirect(m) ||
+        !projectOf(m)?.factory?.sketchcastRunner)
+    );
+
+  if (!run.remote && run.factory.sketchcastRunner) return false;
 
   return (
     !run.archived &&

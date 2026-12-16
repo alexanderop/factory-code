@@ -1,0 +1,19 @@
+diff --git a/ios/Observability.swift b/ios/Observability.swift
+--- a/ios/Observability.swift
++++ b/ios/Observability.swift
+@@ -383,5 +383,5 @@
+     isInSample: Bool
+   ) -> Bool {
+-    let dispatchingEnabled = config?.dispatchingEnabled ?? true
++    let dispatchingEnabled = config?.dispatchingEnabled ?? false
+     let dispatchInDebug = config?.dispatchInDebug ?? false
+     return dispatchingEnabled && isInSample && (!isDev || dispatchInDebug)
+diff --git a/android/src/main/java/expo/modules/observe/ObservabilityManager.kt b/android/src/main/java/expo/modules/observe/ObservabilityManager.kt
+--- a/android/src/main/java/expo/modules/observe/ObservabilityManager.kt
++++ b/android/src/main/java/expo/modules/observe/ObservabilityManager.kt
+@@ -388,4 +388,4 @@
+   private fun shouldDispatch(config: PersistedConfig?, rate: Double?): Boolean {
+-    val dispatchingEnabled = config?.dispatchingEnabled ?: true
++    val dispatchingEnabled = config?.dispatchingEnabled ?: false
+     val dispatchInDebug = config?.dispatchInDebug ?: false
+     // `isDev` is the OR of the JS-bundle dev flag (pushed via `setBundleDefaults` on JS

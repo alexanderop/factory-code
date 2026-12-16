@@ -39,6 +39,18 @@ describe("web runtime relay telemetry policy", () => {
       exports: false,
     },
     {
+      surface: "hosted browser before its server has answered",
+      location: { href: "https://app.example.test/" },
+      desktopBridge: undefined,
+      exports: false,
+    },
+    {
+      surface: "browser whose server opted in",
+      desktopBridge: undefined,
+      server: true,
+      exports: true,
+    },
+    {
       surface: "browser whose server opted out",
       desktopBridge: undefined,
       server: false,

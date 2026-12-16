@@ -2,6 +2,8 @@
 
 An unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code) with a bundled Factory plugin for Open Factory Spec 0.2.0. Factory Code is independent of T3 Tools, Inc.
 
+Product analytics, relay tracing, and mobile crash reports are off by default. See [Product usage data and diagnostics](docs/user/telemetry.md) to opt in.
+
 ## Run locally
 
 Use the repository's [Vite+ setup](docs/operations/00_development.md#first-checkout) and pnpm.

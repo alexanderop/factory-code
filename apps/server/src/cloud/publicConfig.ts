@@ -87,7 +87,8 @@ export function resolveRelayClientTracingConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
   fallback = buildTimeRelayClientTracing,
 ) {
-  if (!isRelayTracingEnabled(env)) {
+  // The desktop login shell can still opt in. The relay layer gates each span until then.
+  if (env.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING !== "1" && !isRelayTracingEnabled(env)) {
     return null;
   }
 

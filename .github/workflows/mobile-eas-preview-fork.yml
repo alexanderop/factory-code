@@ -41,7 +41,7 @@ jobs:
       # label first, that removal wins.
       - id: consume
         name: Consume the deployment label
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             try {
@@ -77,7 +77,7 @@ jobs:
       - id: pin
         name: Name the commit to build
         if: steps.consume.outputs.consumed == 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           ENVIRONMENT: mobile-preview-fork
         with:
@@ -147,7 +147,7 @@ jobs:
       MOBILE_VERSION_POLICY: fingerprint
     steps:
       - name: Confirm the PR is still open
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { data: pull } = await github.rest.pulls.get({
@@ -174,7 +174,7 @@ jobs:
       # to read.
       - name: Checkout reviewed commit
         if: steps.expo-token.outputs.present == 'true'
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.request.outputs.sha }}
           fetch-depth: 0
@@ -185,7 +185,7 @@ jobs:
       # Scripts and actions come from main, not from the PR.
       - name: Checkout trusted scripts
         if: steps.expo-token.outputs.present == 'true'
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .trusted
           sparse-checkout: |
@@ -201,7 +201,7 @@ jobs:
       # trusted workflows with other secrets would restore what PR code wrote.
       - name: Setup Vite+
         if: steps.expo-token.outputs.present == 'true'
-        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        uses: voidzero-dev/setup-vp@18364cd6654b7cbd8e66ce9e864c858e19681f28 # v1.23.1
         with:
           node-version-file: package.json
           cache: false
@@ -219,7 +219,7 @@ jobs:
 
       - name: Setup EAS
         if: steps.expo-token.outputs.present == 'true'
-        uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8.2.1
+        uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # v9.0.2
         with:
           eas-version: latest
           eas-cache: false
@@ -341,7 +341,7 @@ jobs:
       ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
     steps:
       - name: Confirm the PR is still open
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { data: pull } = await github.rest.pulls.get({
@@ -352,7 +352,7 @@ jobs:
             if (pull.state !== "open") core.setFailed(`PR #${pull.number} is no longer open; not building.`);
 
       - name: Checkout reviewed commit
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.request.outputs.sha }}
           fetch-depth: 0
@@ -361,7 +361,7 @@ jobs:
 
       # Scripts and actions come from main, not from the PR.
       - name: Checkout trusted scripts
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .trusted
           sparse-checkout: |
@@ -418,7 +418,7 @@ jobs:
       FINGERPRINT: ${{ needs.preview.outputs.ios_fingerprint }}
     steps:
       - name: Confirm the PR is still open
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { data: pull } = await github.rest.pulls.get({
@@ -429,7 +429,7 @@ jobs:
             if (pull.state !== "open") core.setFailed(`PR #${pull.number} is no longer open; not building.`);
 
       - name: Checkout reviewed commit
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.request.outputs.sha }}
           fetch-depth: 0
@@ -438,7 +438,7 @@ jobs:
 
       # Scripts and actions come from main, not from the PR.
       - name: Checkout trusted scripts
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .trusted
           sparse-checkout: |
@@ -488,7 +488,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout comment script
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
 
